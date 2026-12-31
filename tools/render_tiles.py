@@ -77,6 +77,7 @@ def load():
     G["surface"]["apron"], G["surface"]["paved"] = (boxed([poly(r) for r in rs]) for rs in airfield(m))
     for name, want in (("enterable", True), ("building", False)):
         G["surface"][name] = boxed([poly(r) for i, r in enumerate(m["surface"].get("building", [])) if (i in inside) == want])
+    G["roofs"] = {name: boxed([poly(m["surface"]["building"][i]) for i in m.get("roofs", []) if (i in inside) == want]) for name, want in (("enterable", True), ("building", False))}      # station halls and sheds over the tracks (map.json "roofs")
     # per class: paths of the lines with >= 2 points, and per path (by id) its width, kind and whether it is in a tunnel.
     # Every per-class list in map.json (widths, pairgap, oneway, tunnel, kind) is indexed like roads[class].
     G["roads"], G["width"], G["kind"], G["tunnel"], G["nogap"] = {}, {}, {}, set(), {}
@@ -425,8 +426,8 @@ def render(job):
     rails("tunnel")
     order = [k for k in ROADS if z >= ROADS[k][2] and k in G["roads"]]
     width = {k: max(ROADS[k][1] * px, ROADS[k][0] * M) for k in order}
-    edge = lambda w: w + (2 * px if w / px >= 4 else 1 * px if w / px >= 2 else .6 * px)
     low = z < 4                                          # zoomed out: every highway is as wide as its own carriageway, without the gap to the other one
+    edge = lambda w, k=None: w + (2 * px if w / px >= 4 else 1.1 * px if low and k in HIGH else 1 * px if w / px >= 2 else .6 * px)      # a highway keeps an outline that shows
     def wk(k, p):
         if low and k in HIGH: return max(ROADS[k][1] * px, G["nogap"].get(k, {}).get(id(p), ROADS[k][0]) * M)
         return max(ROADS[k][1] * px, G["width"][k][id(p)] * M) if id(p) in G["width"].get(k, {}) else width[k]
@@ -459,11 +460,11 @@ def render(job):
             for k in ks:
                 cap = skia.Paint.kButt_Cap if k in FLAT else skia.Paint.kRound_Cap; col = P["road"][k][part] if part or low <= (k in FLAT) else P["far"]      # streets are hairlines when zoomed out, so they are brighter there
                 for p in roads[k]:
-                    w = wk(k, p); q = stroke(col, edge(w) if part else w, cap=cap); c.drawPath(p, q)
-                    if part and k in FLAT: tips(p, (edge(w) - w) / 2, q)
+                    w = wk(k, p); q = stroke(col, edge(w, k) if part else w, cap=cap); c.drawPath(p, q)
+                    if part and k in FLAT: tips(p, (edge(w, k) - w) / 2, q)
                 for u, v, w in G["joins"].get(k, []) if k in FLAT else []:
                     w = max(ROADS[k][1] * px, w * M)
-                    if box[0] - w <= u <= box[2] + w and box[1] - w <= v <= box[3] + w: c.drawCircle(u, v, (edge(w) if part else w) / 2, fill(col))
+                    if box[0] - w <= u <= box[2] + w and box[1] - w <= v <= box[3] + w: c.drawCircle(u, v, (edge(w, k) if part else w) / 2, fill(col))
                 for p in pick(G["tapers"][k], box, 1) if k in FLAT and not low else []: c.drawPath(p, stroke(col, 2 * px) if part else fill(col))
             if part and ground:                          # paved ground (plazas, car parks, junction aprons) is road surface: same casing, fill under the road fills
                 for p in pv: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
@@ -473,7 +474,7 @@ def render(job):
     rails("ground")
     if z < ROADS["motorway_link"][2]:                    # the ramps a highway goes on over, before ramps are drawn
         w = max(ROADS["trunk"][1] * px, ROADS["motorway_link"][0] * M); ps = pick(G["through"], box, 1)
-        for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][1], edge(w)))
+        for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][1], edge(w, "trunk")))
         for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][0], w))
     draw_roads([k for k in paved if k in HIGH])
     def draw_medians(layer):
@@ -496,6 +497,11 @@ def render(job):
     else:
         for layer in sorted(G["bridge_layers"]): draw_rails(G["bridge_layers"][layer], casing=True, wide=VIADUCT)
     rails("bridge", casing=True)
+    if z >= 3:                                           # roofs over the tracks: a train goes in under them
+        for k, group in G["roofs"].items():
+            for p in pick(group, box):
+                c.drawPath(p, fill(P[k]))
+                if z >= 4: c.drawPath(p, stroke(P[k + "Line"], px))
     if z >= 5 and G["points"]:                           # level crossings: a small cross
         r = max(2 * px, 3 * M); cp = stroke(P["crossing"], max(.8 * px, .5 * M))
         for u, v in G["points"]:
