@@ -148,12 +148,11 @@ final class TilesTests: XCTestCase {
     func testWriteFrames() throws {
         guard let dir = ProcessInfo.processInfo.environment["ATLAS_SHOTS"] else { throw XCTSkip("set TEST_RUNNER_ATLAS_SHOTS to write frames") }
         let t = try imagery(MapStyle(rawValue: ProcessInfo.processInfo.environment["ATLAS_STYLE"] ?? "") ?? .game)
-        struct L: Decodable { struct P: Decodable { let name: String; let x: Double; let y: Double }; struct S: Decodable { let name: String; let points: [[Double]] }
-            let locations: [P]; let landmarks: [P]; let sections: [S] }
         let data = repo.appendingPathComponent("data")
-        let l = try JSONDecoder().decode(L.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
+        let l = try JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
         let overlay = try XCTUnwrap(MapOverlay.load(vector: data.appendingPathComponent("vector.json"), roads: data.appendingPathComponent("roads.json")))
-        overlay.setOutlines(l.sections.map { ($0.name, $0.points) })
+        overlay.setDistricts(l.sections)
+        let plan = LabelPlan(overlay.names + MapLabel.districts(l.sections) + MapLabel.landmarks(l.landmarks))
         let shots: [(String, CGPoint, CGFloat)] = [("island", GameWorld.point(x: 0, y: 0), 26), ("bay", GameWorld.point(x: 500, y: 1000), 5), ("street", GameWorld.point(x: 1500, y: 1000), 1)]
         for theme in [MapTheme.light, .dark] { for (name, c, units) in shots {      // TEST_RUNNER_ATLAS_STYLE=atlas writes our drawn map instead
             let w = 2560, h = 1600, scale = CGFloat(2) / units          // a 1280 x 800 pt window on a 2x screen
@@ -169,12 +168,16 @@ final class TilesTests: XCTestCase {
             }
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             // known places on top, to see that they sit where the picture says
-            for p in l.landmarks + l.locations.enumerated().filter({ $0.offset % 25 == 0 }).map(\.element) {
-                let q = GameWorld.point(x: p.x, y: p.y)
+            for q in l.landmarks.map({ GameWorld.point(x: $0.x, y: $0.y) }) + l.locations.enumerated().filter({ $0.offset % 25 == 0 }).map({ GameWorld.point(x: $0.element.x, y: $0.element.y) }) {
                 guard r.contains(q) else { continue }
                 let at = CGPoint(x: (q.x - r.minX) * scale, y: CGFloat(h) - (q.y - r.minY) * scale)
                 ctx.setFillColor(CGColor(srgbRed: 1, green: 0.1, blue: 0.5, alpha: 1)); ctx.setStrokeColor(CGColor(gray: 1, alpha: 1)); ctx.setLineWidth(2)
                 ctx.addEllipse(in: CGRect(x: at.x - 7, y: at.y - 7, width: 14, height: 14)); ctx.drawPath(using: .fillStroke)
+            }
+            for p in plan.placed(LabelPlan.step(units)) {
+                let q = p.box.offsetBy(dx: p.label.at.x / units, dy: p.label.at.y / units), at = CGPoint(x: (q.midX * units - r.minX) * scale, y: CGFloat(h) - (q.midY * units - r.minY) * scale)
+                guard at.x > 0, at.y > 0, at.x < CGFloat(w), at.y < CGFloat(h), let i = LabelArt.image(p, .of(theme, t.style), scale: 2) else { continue }
+                ctx.draw(i, in: CGRect(x: at.x - CGFloat(i.width) / 2, y: at.y - CGFloat(i.height) / 2, width: CGFloat(i.width), height: CGFloat(i.height)))
             }
             print("frame \(name) \(theme == .dark ? "dark" : "light"): z\(z), \(blocks) blocks composed in \(ms) ms")
             let url = URL(fileURLWithPath: dir).appendingPathComponent("apple-tiles-\(t.style.rawValue)-\(name)-\(theme == .dark ? "dark" : "light").png")

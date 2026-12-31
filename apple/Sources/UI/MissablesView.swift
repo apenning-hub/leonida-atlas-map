@@ -67,7 +67,8 @@ struct MissablesView: View {
                 Button { withAnimation(.snappy) { atlas.tick(entry) } } label: {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Color.accentColor : .secondary).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(on ? "Done" : "Not done").accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).accessibilityLabel(entry.name).accessibilityValue(on ? "Done" : "Not done").accessibilityAddTraits(on ? .isSelected : [])
+                VStack(alignment: .leading, spacing: 4) {
                 Button { atlas.showMissable(entry) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -76,19 +77,27 @@ struct MissablesView: View {
                         }
                         if let d = entry.deadline { Label(d, systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
                         if let n = entry.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                        if let a = entry.available { Text(a).font(.caption).foregroundStyle(.tertiary) }
-                        if entry.confidence == "low" || entry.confidence == "medium" { Text("Reports differ on this one.").font(.caption).foregroundStyle(.tertiary) }
-                        if let s = entry.sources, !s.isEmpty {
-                            HStack(spacing: 10) { ForEach(Array(s.prefix(3).enumerated()), id: \.offset) { _, u in
-                                if let url = URL(string: u) { Link(url.host()?.replacingOccurrences(of: "www.", with: "") ?? "Source", destination: url).font(.caption) }
-                            } }
-                        }
+                        if let a = entry.available { Text(a).font(.caption).foregroundStyle(.secondary) }
+                        if entry.confidence == "low" || entry.confidence == "medium" { Text("Reports differ on this one.").font(.caption).foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityHint("Shows it on the map")
+                sources
+                }
             }
             .padding(.vertical, 2)
+        }
+
+        /// Outside the row's button, or a tap on one would open the map instead.
+        @ViewBuilder private var sources: some View {
+            let urls = (entry.sources ?? []).prefix(3).compactMap(URL.init)
+            if !urls.isEmpty {
+                HStack(spacing: 14) { ForEach(urls, id: \.self) { u in
+                    Link(u.host()?.replacingOccurrences(of: "www.", with: "") ?? "Source", destination: u).font(.caption).lineLimit(1).padding(.vertical, 6).contentShape(Rectangle())
+                } }
+                .buttonStyle(.borderless)
+            }
         }
 
         @ViewBuilder private var badge: some View {

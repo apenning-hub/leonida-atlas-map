@@ -62,7 +62,7 @@ final class TileImagery: @unchecked Sendable {
         return CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
 
-    /// A block as it appears on the map: sea, then the picture, then the district lines and names. `size` is the context's side in pixels.
+    /// A block as it appears on the map: sea, then the picture, then the district borders. `size` is the context's side in pixels.
     func compose(_ k: TileKey, _ theme: MapTheme, overlay: MapOverlay?, into ctx: CGContext, size: Int) {
         ctx.setFillColor(sea(theme)); ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
         if let i = image(k, theme) { ctx.draw(i, in: CGRect(x: 0, y: 0, width: size, height: size)); darken(ctx, theme, CGRect(x: 0, y: 0, width: size, height: size)) }

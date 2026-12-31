@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import SwiftUI      // EdgeInsets
 
 /// The whole game world is a 32768-unit square centred on 0, x east and y north. "World" points below are the same
 /// square measured from its top-left corner with y down, which is how the map imagery is laid out.
@@ -32,6 +33,14 @@ struct MapCamera: Equatable {
         let w = world(p, in: s)
         units = min(Self.farthest, max(Self.closest, units / factor))
         center = CGPoint(x: w.x - (p.x - s.width / 2) * units, y: w.y - (p.y - s.height / 2) * units)
+    }
+
+    /// Moved just enough, at the same zoom, for a world point to be `margin` clear of what covers the edges.
+    func showing(_ p: CGPoint, in s: CGSize, clear e: EdgeInsets, margin: CGFloat) -> MapCamera {
+        let q = screen(p, in: s)
+        func off(_ v: CGFloat, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat { lo > hi ? v - (lo + hi) / 2 : v < lo ? v - lo : v > hi ? v - hi : 0 }
+        let dx = off(q.x, e.leading + margin, s.width - e.trailing - margin), dy = off(q.y, e.top + margin, s.height - e.bottom - margin)
+        return MapCamera(center: CGPoint(x: center.x + dx * units, y: center.y + dy * units), units: units)
     }
 
     /// Frame `r` inside the part of the view not covered by the panel and tab bar.

@@ -315,5 +315,7 @@ button{font:inherit;color:inherit}
 .wcard b{display:block;font:600 17px var(--font);margin-bottom:2px}.wcard span{font:15px/1.35 var(--font);color:var(--label2)}
 .wgo{padding:4px 16px 8px}
 .bigbtn{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--bluefill);color:#fff;font:600 17px var(--font);cursor:pointer}
+#mapkey{list-style:none;margin:10px 16px;padding:6px 16px;border-radius:12px;background:var(--cell);display:grid;grid-template-columns:1fr 1fr;column-gap:12px;font:15px/1.25 var(--font)}
+#mapkey li{display:flex;align-items:center;gap:10px;min-height:34px}#mapkey li:first-child{grid-column:1/-1}#mapkey svg{flex:none;border-radius:5px}
 .testres{min-height:1.4em}#progRes:empty{display:none}.testres.ok{color:var(--greenink)}.testres.bad{color:var(--redink)}
 .list>li.row{min-height:48px}

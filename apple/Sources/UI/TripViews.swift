@@ -14,7 +14,7 @@ struct TripCard: View {
                 Text(trip.seconds < 50 ? "< 1 min" : Trip.clock(trip.seconds)).font(.system(size: 34, weight: .heavy)).tracking(-1).contentTransition(.numericText())
                 Text(Bearing.format(trip.metres)).font(.title3).foregroundStyle(.secondary)
                 Spacer()
-                if live { Button { withAnimation(.snappy) { atlas.trip = nil } } label: { Image(systemName: "xmark").fontWeight(.bold) }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close trip") }
+                if live { Button { withAnimation(.snappy) { atlas.trip = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close trip") }
             }
             Text("to \(trip.to.name)").font(.callout.weight(.semibold)).lineLimit(1)
             GeometryReader { g in
@@ -73,7 +73,7 @@ struct RaceCard: View {
                 .buttonBorderShape(.capsule).controlSize(.large)
             }
         }
-        .padding(16).frame(width: 360)
+        .padding(16).frame(maxWidth: 360)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     private func clock(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }

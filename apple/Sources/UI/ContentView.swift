@@ -7,17 +7,30 @@ struct ContentView: View {
     @AppStorage("panelWidthLow") private var lowWidth = 350.0
     @State private var dragStart: Double?
     @State private var tall = false
+    @State private var whole: Whole?            // the room there is when no keyboard is up
+    @State private var card: CGFloat = 0        // how high what sits over the tab bar is
+    @Environment(\.dynamicTypeSize) private var type
+
+    private struct Whole: Equatable { let size: CGSize, safe: EdgeInsets }
+    #if os(macOS)
+    private static let touch = false
+    #else
+    private static let touch = true
+    #endif
 
     var body: some View {
         GeometryReader { g in
-            let wide = g.size.width >= 820
+            let w = whole ?? Whole(size: g.size, safe: g.safeAreaInsets)
+            let p = ScreenPlan(size: w.size, keyboard: w.size.height - g.size.height, touch: Self.touch)
             ZStack {
-                MapArea(atlas: atlas, insets: insets(g.size, wide), wide: wide, panelWidth: wide && atlas.panelOpen ? width(g.size) + 12 : 0)
-                if wide { sidebar(g.size) } else { sheet(g.size) }
+                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(p) + 12 : 0, card: $card)
+                    .ignoresSafeArea(.keyboard)
+                if p.wide { sidebar(p) } else { sheet(p) }
             }
-            #if os(iOS)
-            .onChange(of: g.size, initial: true) { _, s in atlas.low = s.width >= 600 && (s.height < 800 || s.width < 820) }
-            #endif
+            .onChange(of: p, initial: true) { _, p in if atlas.low != p.low { atlas.low = p.low }; if atlas.phone != p.phone { atlas.phone = p.phone } }
+        }
+        .background {
+            Color.clear.onGeometryChange(for: Whole.self) { Whole(size: $0.size, safe: $0.safeAreaInsets) } action: { whole = $0 }.ignoresSafeArea(.keyboard)
         }
         #if os(macOS)
         .frame(minWidth: 820, minHeight: 600)
@@ -27,27 +40,30 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { atlas.showSettings }, set: { atlas.showSettings = $0 })) { SettingsView(atlas: atlas) }
     }
 
-    private func width(_ s: CGSize) -> CGFloat { atlas.low ? min(max(lowWidth, 310), s.width * 0.45) : min(max(panelWidth, 360), min(680, s.width - 400)) }
+    private func side(_ p: ScreenPlan) -> CGFloat { p.sidebar(normal: panelWidth, low: lowWidth) }
 
-    private func insets(_ s: CGSize, _ wide: Bool) -> EdgeInsets {
-        if wide { return EdgeInsets(top: 60, leading: atlas.panelOpen ? width(s) + 36 : 30, bottom: atlas.low ? atlas.run == nil ? 78 : 262 : 100, trailing: 70) }
-        return EdgeInsets(top: 60, leading: 24, bottom: atlas.panelOpen ? s.height * 0.5 + 20 : atlas.run != nil ? 260 : 110, trailing: 24)
+    /// How much of the map is covered, from the edges of the screen.
+    private func insets(_ p: ScreenPlan, _ safe: EdgeInsets) -> EdgeInsets {
+        let calm = ScreenPlan(size: p.size, touch: p.touch)          // the map stays where it is while you type or pull the sheet up
+        let beside = atlas.panelShown ? side(p) : p.phone && (atlas.selected != nil || atlas.me != nil) ? ScreenPlan.card : 0
+        let c = calm.covered(side: beside, sheet: atlas.panelShown ? calm.sheet(tall: false, bigText: type.isAccessibilitySize) : 0, card: card)
+        return EdgeInsets(top: c.top + safe.top, leading: c.leading + safe.leading, bottom: c.bottom + safe.bottom, trailing: c.trailing + safe.trailing)
     }
 
-    private func sidebar(_ s: CGSize) -> some View {
+    private func sidebar(_ p: ScreenPlan) -> some View {
         HStack(spacing: 0) {
-            if atlas.panelOpen {
+            if atlas.panelShown {
                 PanelView(atlas: atlas)
-                    .frame(width: width(s))
+                    .frame(width: side(p))
                     .frame(maxHeight: .infinity)
                     .background(Theme.panel)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .overlay(alignment: .trailing) { resizer }
-                    .padding(atlas.low ? 8 : 12)
+                    .padding(p.low ? 8 : 12)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            VStack { Spacer(); AtlasTabBar(atlas: atlas).padding(.bottom, atlas.low ? 6 : 24) }
+            VStack { Spacer(); if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: atlas.panelShown ? side(p) + 16 : 0)).padding(.bottom, p.low ? 6 : 24) } }
                 .frame(maxWidth: .infinity)
         }
     }
@@ -57,37 +73,58 @@ struct ContentView: View {
         Capsule().fill(.secondary.opacity(0.5)).frame(width: 4, height: 40)
             .padding(.horizontal, 5).frame(maxHeight: .infinity).contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { v in if dragStart == nil { dragStart = atlas.low ? lowWidth : panelWidth }; let w = (dragStart ?? 460) + v.translation.width; if atlas.low { lowWidth = min(max(w, 310), 510) } else { panelWidth = min(max(w, 360), 680) } }
+                .onChanged { v in resize(to: (dragStart ?? (atlas.low ? lowWidth : panelWidth)) + v.translation.width, from: v) }
                 .onEnded { _ in dragStart = nil })
             .onTapGesture(count: 2) { panelWidth = 460; lowWidth = 350 }
             #if os(macOS)
             .pointerStyle(.columnResize)
             #endif
-            .accessibilityLabel("Resize sidebar")
+            .accessibilityElement().accessibilityLabel("Sidebar width").accessibilityValue("\(Int(atlas.low ? lowWidth : panelWidth)) points")
+            .accessibilityAdjustableAction { d in resize(to: (atlas.low ? lowWidth : panelWidth) + (d == .increment ? 40 : -40), from: nil) }
+    }
+    private func resize(to w: Double, from drag: DragGesture.Value?) {
+        if drag != nil, dragStart == nil { dragStart = atlas.low ? lowWidth : panelWidth }
+        if atlas.low { lowWidth = min(max(w, 310), 510) } else { panelWidth = min(max(w, 360), 680) }
     }
 
-    private func sheet(_ s: CGSize) -> some View {
+    private func sheet(_ p: ScreenPlan) -> some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            if atlas.panelOpen {
+            if atlas.panelShown {
                 VStack(spacing: 0) {
-                    Capsule().fill(.secondary.opacity(0.5)).frame(width: 36, height: 5).padding(8).frame(maxWidth: .infinity).contentShape(Rectangle())
-                        .gesture(DragGesture().onEnded { v in
-                            withAnimation(.snappy) {
-                                if v.translation.height < -30 { tall = true }
-                                else if v.translation.height > 30 { if tall { tall = false } else { atlas.panelOpen = false } }
-                            }
-                        })
+                    grabber(p.typing)
                     PanelView(atlas: atlas)
                 }
-                .frame(maxWidth: 760).frame(height: s.height * (tall ? 0.82 : 0.48))
+                .frame(maxWidth: 760).frame(height: p.sheet(tall: tall, bigText: type.isAccessibilitySize))
                 .background(Theme.panel)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal, 8).padding(.bottom, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            AtlasTabBar(atlas: atlas).padding(.bottom, 8)
+            if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: 0)).padding(.bottom, 8).transition(.opacity) }
         }
+        .animation(.snappy(duration: 0.25), value: p.typing)
+    }
+
+    /// The handle on top of the sheet: pull up for more, down for less, down again to put it away.
+    private func grabber(_ typing: Bool) -> some View {
+        Capsule().fill(.secondary.opacity(0.5)).frame(width: 36, height: 5).padding(.vertical, 9).frame(maxWidth: .infinity).contentShape(Rectangle())
+            .gesture(DragGesture().onEnded { v in
+                if typing { hideKeyboard() } else if v.translation.height < -30 { step(up: true) } else if v.translation.height > 30 { step(up: false) }
+            })
+            .onTapGesture { if typing { hideKeyboard() } else { step(up: !tall) } }
+            .accessibilityElement().accessibilityLabel("Panel").accessibilityValue(tall ? "Full height" : "Half height")
+            .accessibilityAdjustableAction { step(up: $0 == .increment) }
+    }
+    private func step(up: Bool) {
+        withAnimation(.snappy) {
+            if up { tall = true } else if tall { tall = false } else { atlas.panelOpen = false }
+        }
+    }
+    private func hideKeyboard() {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
     }
 }

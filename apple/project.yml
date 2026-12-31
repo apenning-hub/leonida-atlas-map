@@ -48,9 +48,19 @@ targets:
       - path: ../data/water.bin
         group: Data
         buildPhase: resources
-      - path: ../tiles
+      # the map pictures, one folder reference each, so tiles/terrain (62 MB, not used here) stays out of the app
+      - path: ../tiles/game
         type: folder
-        buildPhase: resources
+        buildPhase: { copyFiles: { destination: resources, subpath: tiles } }
+      - path: ../tiles/day
+        type: folder
+        buildPhase: { copyFiles: { destination: resources, subpath: tiles } }
+      - path: ../tiles/night
+        type: folder
+        buildPhase: { copyFiles: { destination: resources, subpath: tiles } }
+      - path: ../tiles/index.json
+        group: Data
+        buildPhase: { copyFiles: { destination: resources, subpath: tiles } }
       - path: ../data/missables.json
         group: Data
         buildPhase: resources
@@ -64,12 +74,19 @@ targets:
       path: Sources/App/Info.plist
       properties:
         CFBundleDisplayName: Leonida Atlas
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: { UIColorName: LaunchSea }
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         LSApplicationCategoryType: public.app-category.reference
@@ -93,7 +110,10 @@ targets:
       - path: Tests
       - path: Sources/Map/Coordinates.swift
       - path: Sources/Map/MapOverlay.swift
+      - path: Sources/Map/MapLabels.swift
+      - path: Sources/Map/BlipStyle.swift
       - path: Sources/Map/TileImagery.swift
+      - path: Sources/Map/TilePlan.swift
       - path: Sources/Data/TextUtil.swift
       - path: Sources/Data/AtlasData.swift
       - path: Sources/Data/Models.swift
@@ -101,6 +121,7 @@ targets:
       - path: Sources/Data/Roads.swift
       - path: Sources/Data/Tour.swift
       - path: Sources/Data/Finder.swift
+      - path: Sources/UI/ScreenPlan.swift
       - path: Sources/Chat/QuickAnswers.swift
       - path: ../data/roadworks.json
         group: Data
@@ -133,4 +154,7 @@ schemes:
       targets:
         LeonidaAtlas: all
     test:
+      # On a Mac without developer mode, a debugger can't attach to tests in the simulator and they wait for ever.
+      # Tick "Debug executable" in the scheme's Test action if you want breakpoints in tests.
+      debugEnabled: false
       targets: [LeonidaAtlasTests]

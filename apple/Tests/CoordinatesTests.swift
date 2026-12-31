@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 
 final class CoordinatesTests: XCTestCase {
     let size = CGSize(width: 1000, height: 600)
@@ -42,5 +43,15 @@ final class CoordinatesTests: XCTestCase {
         }
         // a long trip pulls back on the way
         XCTAssertGreaterThan(Flight(a, MapCamera(center: CGPoint(x: 20000, y: 18000), units: 2), width: w).at(0.5).units, 4)
+    }
+    /// A tapped pin slides out from under the card that comes up over it, and no further.
+    func testShowingMovesOnlyAsFarAsNeeded() {
+        let c = MapCamera(center: CGPoint(x: 10000, y: 10000), units: 2), clear = EdgeInsets(top: 60, leading: 24, bottom: 300, trailing: 24)
+        XCTAssertEqual(c.showing(c.world(CGPoint(x: 500, y: 200), in: size), in: size, clear: clear, margin: 30), c, "already in sight")
+        let p = c.world(CGPoint(x: 500, y: 550), in: size), moved = c.showing(p, in: size, clear: clear, margin: 30)
+        XCTAssertEqual(moved.screen(p, in: size).y, size.height - 330, accuracy: 0.01); XCTAssertEqual(moved.screen(p, in: size).x, 500, accuracy: 0.01)
+        XCTAssertEqual(moved.units, c.units)
+        let tight = c.showing(p, in: size, clear: EdgeInsets(top: 400, leading: 0, bottom: 300, trailing: 0), margin: 30)       // no room at all: the middle of what's left
+        XCTAssertTrue(tight.center.y.isFinite)
     }
 }

@@ -2,35 +2,31 @@ import SwiftUI
 
 struct MapArea: View {
     @Bindable var atlas: AtlasModel
-    var insets: EdgeInsets
-    var wide: Bool
+    var plan: ScreenPlan
+    var insets: EdgeInsets            // covered, from the edges of the screen
     var panelWidth: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Binding var card: CGFloat        // how high the card over the tab bar is
     static let credit = "Places: Open GTA 6 Map · Map tiles, districts: gtadb.org · CC BY 4.0"
 
     var body: some View {
         ZStack {
             AtlasMapView(layer: atlas.layer, shown: atlas.shown, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, command: atlas.mapCommand,
-                         sections: atlas.data?.sections ?? [],
+                         sections: atlas.data?.sections ?? [], landmarks: atlas.data?.landmarks ?? [],
                          me: atlas.me, route: atlas.run?.tour != nil ? [] : atlas.run.map { Array($0.stops[min($0.at, $0.stops.count)...]) } ?? [], guide: guide, tour: atlas.run.flatMap { r in r.tour.map { t in (t.id.uuidString + "\(r.at)", { t.path(from: r.at) }) } } ?? ("", { [] }), trip: atlas.trip, circling: atlas.circling,
-                         onSelect: { item in DispatchQueue.main.async { atlas.selected = item } },
+                         onSelect: { item in DispatchQueue.main.async { withAnimation(.snappy) { atlas.selected = item } } },
                          onMe: { p in DispatchQueue.main.async { withAnimation(.snappy) { atlas.me = p; atlas.selected = nil } } },
                          onCircle: { r in DispatchQueue.main.async { withAnimation(.snappy) { atlas.circled(r) } } },
                          onReady: { atlas.mapView = $0 })
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
-                    if !atlas.layer.title.isEmpty { pill }
+                    if !atlas.layer.title.isEmpty, !(plan.phone && plan.wide && beside) { pill }
                     Spacer(minLength: 50)
                 }
-                .frame(minHeight: 40, alignment: .top)
-                if atlas.circling { Text("Draw around an area to grab everything in it").font(.callout.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9).glassEffect(.regular, in: Capsule()).transition(.scale.combined(with: .opacity)) }
-                if let s = atlas.selected {
-                    Callout(atlas: atlas, item: s).id(s.ref)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity), removal: .scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity)))
-                }
-                if atlas.selected == nil, atlas.run == nil, atlas.trip == nil, let me = atlas.me { NearYou(atlas: atlas, me: me).transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity)) }
-                Spacer()
+                .frame(minHeight: plan.phone && plan.wide ? 0 : 40, alignment: .top)
+                if atlas.circling { Text("Draw around an area to grab everything in it").font(.callout.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9).glassEffect(.regular, in: Capsule()).padding(.trailing, plan.phone ? 56 : 0).transition(.scale.combined(with: .opacity)) }
+                if !plan.stacked { place }
+                Spacer(minLength: 0)
                 #if os(macOS)
                 VStack(spacing: 0) {
                     Button { atlas.mapCommand = MapCommand(kind: .zoomIn) } label: { Image(systemName: "plus").frame(width: 36, height: 36).contentShape(Rectangle()) }.accessibilityLabel("Zoom in")
@@ -39,38 +35,61 @@ struct MapArea: View {
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Capsule())
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 #endif
-                if wide, !(atlas.low && atlas.run != nil) {
+                if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil) {
                     Text(Self.credit).font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 3).background(.regularMaterial, in: Capsule())
                         .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, atlas.low ? 58 : 0)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, panelWidth).padding(12)
+            .padding(.leading, panelWidth).padding(plan.phone && plan.wide ? 8 : 12)
             .animation(.spring(duration: 0.4, bounce: 0.28), value: atlas.selected?.ref)
             .animation(.snappy, value: atlas.layer.title)
             .animation(.snappy, value: atlas.circling)
             tools.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
-            if let r = atlas.race {
-                RaceCard(atlas: atlas, race: r).id(r.id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.leading, panelWidth).padding(.bottom, insets.bottom + 4).transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let t = atlas.trip, atlas.run == nil, atlas.selected == nil, !(atlas.panelOpen && atlas.mode == .ask) {
-                TripCard(atlas: atlas, trip: t, live: true).id(t.id).frame(width: 340).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.leading, panelWidth).padding(.bottom, insets.bottom + 4).transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if let n = atlas.planning {
-                HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Working out the quickest way round \(n)") }.font(.callout.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: Capsule())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.leading, panelWidth).padding(.bottom, atlas.low ? 84 : insets.bottom + 4).transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if let r = atlas.run, atlas.race == nil, atlas.selected == nil, wide || !atlas.panelOpen {
-                RunCard(atlas: atlas, run: r).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.leading, panelWidth).padding(.bottom, (atlas.low ? wide ? 74 : atlas.panelOpen ? insets.bottom + 4 : 84 : insets.bottom + 4)).padding(.horizontal, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            if wide, !(atlas.low && atlas.run != nil) { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
-            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth).padding(.top, 14).transition(.move(edge: .top).combined(with: .opacity)) }
+            VStack(spacing: 0) { over }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card = $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.leading, panelWidth).padding(.horizontal, plan.stacked ? 8 : 12).padding(.bottom, tabs + (atlas.panelShown && !plan.wide ? plan.sheet(tall: false) + ScreenPlan.gap : 0) + ScreenPlan.gap)
+            if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil) { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
+            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, plan.phone && !atlas.layer.title.isEmpty ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
             if let p = atlas.passed { PassedBanner(passed: p).id(p.id).padding(.leading, panelWidth).transition(.opacity) }
         }
         .animation(.snappy, value: atlas.chat.caption)
+    }
+
+    /// The tab bar's height, with the space under it.
+    private var tabs: CGFloat { plan.wide ? plan.low ? 66 : 92 : ScreenPlan.tabs }
+    /// A card stands beside the map, where the panel was.
+    private var beside: Bool { !plan.stacked && !atlas.panelShown && (atlas.selected != nil || near) }
+    private var near: Bool { atlas.me != nil && atlas.selected == nil && atlas.run == nil && atlas.trip == nil && atlas.planning == nil && !(plan.phone && atlas.panelShown) }
+
+    /// What was tapped, or what's closest to you.
+    @ViewBuilder private var place: some View {
+        let grow: UnitPoint = plan.stacked ? .bottom : .topLeading
+        if let s = atlas.selected {
+            Callout(atlas: atlas, item: s, room: plan.cardRoom).id(s.ref)
+                .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: grow).combined(with: .opacity), removal: .scale(scale: 0.92, anchor: grow).combined(with: .opacity)))
+        } else if near, let me = atlas.me { NearYou(atlas: atlas, me: me).transition(.scale(scale: 0.8, anchor: grow).combined(with: .opacity)) }
+    }
+
+    /// What sits over the tab bar: one thing at a time, the most pressing first.
+    @ViewBuilder private var over: some View {
+        let rise = AnyTransition.move(edge: .bottom).combined(with: .opacity)
+        if let r = atlas.race {
+            RaceCard(atlas: atlas, race: r).id(r.id).transition(rise)
+        } else if let n = atlas.planning {
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Working out the quickest way round \(n)") }.font(.callout.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: Capsule()).transition(rise)
+        } else if plan.phone, atlas.panelShown {
+            EmptyView()
+        } else if plan.stacked, atlas.selected != nil {
+            place
+        } else if atlas.selected != nil {
+            EmptyView()
+        } else if let r = atlas.run {
+            if plan.wide || !atlas.panelShown { RunCard(atlas: atlas, run: r).transition(rise) }
+        } else if let t = atlas.trip {
+            if !(atlas.panelShown && atlas.mode == .ask) { TripCard(atlas: atlas, trip: t, live: true).id(t.id).frame(maxWidth: 340).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).transition(rise) }
+        } else if plan.stacked { place }
     }
 
     /// The dotted line from what's chosen to its nearest landmark.
@@ -109,26 +128,52 @@ struct MapArea: View {
     }
 }
 
+/// Buttons side by side, or one under the other when the text is too big for that.
+struct ButtonRow<C: View>: View {
+    @ViewBuilder var buttons: C
+    var body: some View { ViewThatFits(in: .horizontal) { HStack { buttons }.lineLimit(1).fixedSize(); VStack(alignment: .leading) { buttons } } }
+}
+
+/// As high as it needs to be, up to a limit.
+struct AtMost: Layout {
+    var height: CGFloat
+    private func room(_ p: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: p.width, height: min(p.height ?? .infinity, height)) }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(room(proposal)) ?? .zero }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews.first?.place(at: b.origin, proposal: ProposedViewSize(b.size)) }
+}
+
 struct Callout: View {
     @Bindable var atlas: AtlasModel
     let item: MapItem
+    var room: CGFloat = .infinity       // the most height there is
     @State private var burst = 0
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            GlyphBand(tone: Tone.item(item), slug: item.cat)
-                .frame(height: atlas.low ? 64 : 96)
+        AtMost(height: room) { VStack(alignment: .leading, spacing: 0) {
+            GlyphBand(tone: Tone.item(item), slug: item.cat, size: band * 0.6)
+                .frame(height: band)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     Button { atlas.selected = nil } label: { Image(systemName: "xmark").font(.callout.weight(.bold)).frame(width: 22, height: 22) }
                         .buttonStyle(.glass).buttonBorderShape(.circle).keyboardShortcut(.cancelAction).accessibilityLabel("Close").padding(8)
                 }
+            ViewThatFits(in: .vertical) { details; ScrollView { details } }
+        } }
+        .frame(maxWidth: atlas.phone && !atlas.low ? .infinity : ScreenPlan.card)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        #if os(iOS)
+        .sensoryFeedback(.success, trigger: burst)
+        #endif
+    }
+    private var band: CGFloat { atlas.phone ? 56 : atlas.low ? 64 : 96 }
+
+    private var details: some View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.name).font(.title3.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(item.catName + (item.district.isEmpty ? "" : " · " + item.district) + (item.community ? " · community-reported" : "")).font(.callout).foregroundStyle(.secondary)
                 if !item.desc.isEmpty { Text(item.desc).font(.callout).lineLimit(5).fixedSize(horizontal: false, vertical: true) }
                 if item.approximate { Text("Approximate location").font(.caption).foregroundStyle(.secondary) }
                 FindIt(atlas: atlas, item: item).padding(.vertical, 6)
-                HStack {
+                ButtonRow {
                     if Checklist.counts(item.cat) {
                         let on = atlas.found.contains(item.ref)
                         Button { withAnimation(.snappy) { atlas.setFound(item, !on) }; if !on { burst += 1 } } label: {
@@ -137,16 +182,10 @@ struct Callout: View {
                         .buttonStyle(.borderedProminent).tint(on ? .green : .accentColor).overlay { Burst(trigger: burst) }
                     }
                     if atlas.me != nil { Button { if let t = atlas.drive(to: item) { atlas.go(t) } } label: { Label("Drive", systemImage: "car.fill") }.buttonStyle(.bordered) }
-                    Button("Ask") { atlas.mode = .ask; atlas.panelOpen = true; atlas.chat.send("Tell me about \(item.name)" + (item.district.isEmpty ? "" : " in \(item.district)")) }.buttonStyle(.bordered)
+                    Button("Ask") { atlas.mode = .ask; atlas.panelOpen = true; if atlas.phone { atlas.selected = nil }; atlas.chat.send("Tell me about \(item.name)" + (item.district.isEmpty ? "" : " in \(item.district)")) }.buttonStyle(.bordered)
                 }
                 .buttonBorderShape(.capsule).padding(.top, 4).zIndex(1)
             }
-            .padding(14)
-        }
-        .frame(width: 320)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        #if os(iOS)
-        .sensoryFeedback(.success, trigger: burst)
-        #endif
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

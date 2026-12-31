@@ -35,10 +35,40 @@ enum Theme {
     static func body(_ size: CGFloat = 14) -> Font { .system(size: size) }
     static func medium(_ size: CGFloat = 14) -> Font { .system(size: size, weight: .medium) }
     static func caption(_ size: CGFloat = 11) -> Font { .system(size: size) }
+
+    // What's read in the chat: these sizes on a Mac, and the ones people choose in Settings on a phone.
+    #if os(macOS)
+    static let message = Font.system(size: 15), note = Font.system(size: 11)
+    #else
+    static let message = Font.subheadline, note = Font.caption2
+    #endif
 }
 
 extension View {
-    func titleStyle(_ size: CGFloat) -> some View { font(Theme.title(size)).tracking(-0.02 * size).foregroundStyle(Theme.ink) }
+    /// A mode's title, big or small. It grows with the chosen text size, but not so far that it pushes the buttons out.
+    func titleStyle(small: Bool) -> some View {
+        #if os(macOS)
+        font(Theme.title(small ? 21 : 26)).tracking(small ? -0.4 : -0.5).foregroundStyle(Theme.ink)
+        #else
+        font((small ? Font.title3 : .title2).bold()).lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.accessibility2).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+        #endif
+    }
+    /// A symbol in a round button, big enough for a finger on a touch screen.
+    func buttonSymbol() -> some View {
+        #if os(macOS)
+        self
+        #else
+        frame(width: 30, height: 30).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        #endif
+    }
+    /// Room for a finger round a small button.
+    func finger() -> some View {
+        #if os(macOS)
+        contentShape(Rectangle())
+        #else
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #endif
+    }
     /// Liquid Glass card with the standard corner.
     func glassCard() -> some View { glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.radius)) }
 }

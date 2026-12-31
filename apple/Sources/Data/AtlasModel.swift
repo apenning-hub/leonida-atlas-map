@@ -40,6 +40,9 @@ final class AtlasModel {
     var mode = Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .ask
     /// A small iPad: less room up and down, so things sit side by side.
     var low = false
+    /// A phone: a place's card, or a race, takes the panel's spot until it's closed.
+    var phone = false
+    var panelShown: Bool { panelOpen && !(phone && (selected != nil || race != nil)) }
     var panelOpen = UserDefaults.standard.object(forKey: "panel") as? String != "0"     // `-panel 0` starts with it tucked away
     var mapCommand = MapCommand()
     var openCategory: Category?           // pushed list in Filters or 100%
@@ -151,7 +154,7 @@ final class AtlasModel {
 
     func show(_ item: MapItem) {
         show(MapLayer(title: item.name, items: [item], highlight: []))
-        selected = item
+        selected = phone && chat.busy ? nil : item       // on a phone its card would cover the answer being given
     }
 
     // MARK: missables
@@ -196,7 +199,7 @@ final class AtlasModel {
         show(MapLayer(title: "Run", items: stops, highlight: []))
         selected = nil
         run = Run(stops: stops)
-        if low { panelOpen = false }
+        if low || phone { panelOpen = false }
         runFly()
     }
     // MARK: the whole lot
@@ -212,7 +215,7 @@ final class AtlasModel {
         let pool = items.filter { !found.contains($0.ref) }
         guard pool.count > 1 else { return }
         plan?.cancel()
-        withAnimation(.snappy) { run = nil; trip = nil; planning = name; if low { panelOpen = false } }
+        withAnimation(.snappy) { run = nil; trip = nil; planning = name; if low || phone { panelOpen = false } }
         show(MapLayer(title: name, items: pool, highlight: []))
         selected = nil
         let start = me, pace = pace
@@ -252,7 +255,7 @@ final class AtlasModel {
     func go(_ t: Trip) {
         if trip != t { show(MapLayer(title: t.to.name, items: t.to.item.map { [$0] } ?? layer.items, highlight: [])) }
         selected = nil
-        withAnimation(.snappy) { trip = t }
+        withAnimation(.snappy) { trip = t; if phone, mode != .ask { panelOpen = false } }
         mapCommand = MapCommand(kind: .frame(t.path))
     }
     /// The rules' answer to a question, from what the app knows right now.
@@ -323,7 +326,10 @@ final class AtlasModel {
 
     /// Tab bar tap: switch mode; tapping the current mode pops its list, then tucks the panel away.
     func select(_ m: Mode) {
-        if m == mode, panelOpen {
+        if panelOpen, !panelShown {       // a card is in the way: back to the panel
+            selected = nil
+            if m != mode { openCategory = nil; openList = nil; mode = m }
+        } else if m == mode, panelOpen {
             if openCategory != nil || openList != nil { openCategory = nil; openList = nil } else { panelOpen = false }
         } else {
             if m != mode { openCategory = nil; openList = nil }

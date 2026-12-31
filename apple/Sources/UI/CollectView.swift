@@ -19,7 +19,7 @@ struct CollectView: View {
                 }
             }
             .buttonBorderShape(.capsule).padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: atlas.low ? 140 : 180), spacing: 14)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: atlas.low || atlas.phone ? 140 : 180), spacing: 14)], spacing: 18) {
                 ForEach(cats) { c in
                     Button { withAnimation(.snappy) { if picked != nil { pick(c.slug) } else { atlas.openCategory = c } } } label: {
                         let n = atlas.counts[c.slug] ?? (0, atlas.data?.itemsByCat[c.slug]?.count ?? 0)
@@ -38,7 +38,7 @@ struct CollectView: View {
     }
 
     private func art(_ c: Category) -> some View {
-        GlyphBand(tone: atlas.data?.itemsByCat[c.slug]?.first.map(Tone.item) ?? Tone.grey, slug: c.slug)
+        GlyphBand(tone: atlas.data?.itemsByCat[c.slug]?.first.map(Tone.item) ?? Tone.grey, slug: c.slug, size: atlas.low || atlas.phone ? 44 : 58)
     }
     private func pick(_ s: String) {
         Haptic.tap()
@@ -46,7 +46,7 @@ struct CollectView: View {
     }
     private func tile<A: View>(_ name: String, _ got: Int, _ all: Int, _ slug: String, @ViewBuilder art: () -> A) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ZStack { art() }.frame(maxWidth: .infinity).frame(height: atlas.low ? 88 : 112).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            ZStack { art() }.frame(maxWidth: .infinity).frame(height: atlas.low || atlas.phone ? 88 : 112).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if let picked {
                         let on = picked.contains(slug)
@@ -58,6 +58,7 @@ struct CollectView: View {
             Text("\(got) of \(all)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityValue("\(got) of \(all)").accessibilityAddTraits(picked?.contains(slug) == true ? .isSelected : [])
     }
 }
 

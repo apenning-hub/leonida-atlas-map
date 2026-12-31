@@ -15,7 +15,8 @@ typealias PlatformRepresentable = UIViewRepresentable
 /// transform, so nothing is redrawn or reloaded while the map moves. Sharper squares fade in over blurrier ones.
 final class GameMapView: PlatformView {
     var onSelect: (MapItem?) -> Void = { _ in }
-    var insets = EdgeInsets()
+    /// How much of each edge is covered: by the panel, a card, the tab bar and the safe area.
+    private(set) var insets = EdgeInsets()
 
     var onMe: (CGPoint) -> Void = { _ in }          // the you pin was put down, in game coordinates
     var onCircle: ([CGPoint]) -> Void = { _ in }
@@ -27,6 +28,7 @@ final class GameMapView: PlatformView {
     private var outlineColors: (stroke: CGColor, fill: CGColor, guide: CGColor) = (CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1), CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 0.12), CGColor(gray: 0.2, alpha: 1))
     private let world = CALayer()          // game units; moved and scaled as one
     private let outline = CAShapeLayer()   // highlighted districts, inside `world`
+    private let names = MapLabels()        // names and road shields, screen points
     private let pinHost = CALayer()        // screen points
     private var tiles: [TileKey: CALayer] = [:]
 
@@ -56,7 +58,8 @@ final class GameMapView: PlatformView {
     private var zoomLeft: CGFloat = 0, zoomAt = CGPoint.zero, panLeft = CGPoint.zero
     private var pinch: (speed: CGFloat, time: Double) = (0, 0)
     private var lastTick = 0.0
-    private var frameAgain: (() -> Void)?      // last framing, repeated when the window resizes until the map is moved by hand
+    private var aim: (() -> MapCamera)?        // last framing, repeated when the room for it changes until the map is moved by hand
+    private var watched: CGPoint?              // what was just tapped or put down: kept in sight when a card comes up over it
     private var fitted = false
     private var fittedFor = CGSize.zero
     /// stress-test counters: frames drawn, and frames where the sharpest imagery hadn't arrived yet
@@ -72,6 +75,7 @@ final class GameMapView: PlatformView {
         #else
         let host = layer
         isMultipleTouchEnabled = true
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: GameMapView, _: UITraitCollection) in v.applyTheme() }
         addGestures()
         #endif
         host.backgroundColor = TileImagery.bundled.sea(.light)
@@ -81,7 +85,9 @@ final class GameMapView: PlatformView {
         outline.strokeColor = outlineColors.stroke
         outline.lineJoin = .round
         outline.zPosition = 100
+        names.host.zPosition = 5
         pinHost.zPosition = 10
+        names.top.zPosition = 11
         halo.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 56, height: 56), transform: nil)
         halo.bounds = CGRect(x: 0, y: 0, width: 56, height: 56)
         halo.fillColor = nil; halo.strokeColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1); halo.lineWidth = 3; halo.zPosition = -1; halo.isHidden = true
@@ -114,7 +120,7 @@ final class GameMapView: PlatformView {
         pinHost.addSublayer(meLayer)
         for l in [world, outline, pinHost, halo] { l.actions = Self.still }
         world.addSublayer(outline)
-        host.addSublayer(world); host.addSublayer(pinHost)
+        host.addSublayer(world); host.addSublayer(names.host); host.addSublayer(pinHost); host.addSublayer(names.top)
         store.onLoad = { [weak self] _ in self?.redraw() }
         applyTheme()
         // the map style is a setting (Settings writes it to UserDefaults)
@@ -122,9 +128,7 @@ final class GameMapView: PlatformView {
             MainActor.assumeIsolated { self?.applyTheme() }
         }
         #if os(macOS)
-        setAccessibilityElement(true); setAccessibilityLabel("Map of Leonida")
-        #else
-        isAccessibilityElement = true; accessibilityLabel = "Map of Leonida"
+        setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("Map of Leonida")
         #endif
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -156,15 +160,18 @@ final class GameMapView: PlatformView {
     }
     #if os(macOS)
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); applyTheme() }
-    #else
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) { super.traitCollectionDidChange(previous); if traitCollection.userInterfaceStyle != previous?.userInterfaceStyle { applyTheme() } }
     #endif
-    /// District outlines, once the places are loaded.
-    func setSections(_ s: [DistrictSection]) {
+    /// District borders and the names on the map, once the places are loaded.
+    func setSections(_ s: [DistrictSection], landmarks: [RawLandmark]) {
         guard s.count != sectionCount else { return }
         sectionCount = s.count
-        store.setOutlines(s.map { ($0.name, $0.points) })
+        store.setDistricts(s)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let plan = LabelPlan((MapOverlay.shared?.names ?? []) + MapLabel.districts(s) + MapLabel.landmarks(landmarks))
+            await self?.setNames(plan)
+        }
     }
+    private func setNames(_ p: LabelPlan) { names.plan = p; redraw() }
     private var sectionCount = 0
 
     private static let still: [String: CAAction] = Dictionary(uniqueKeysWithValues: ["position", "bounds", "transform", "contents", "hidden", "sublayers", "path", "lineWidth", "opacity", "zPosition"].map { ($0, NSNull()) })
@@ -195,10 +202,10 @@ final class GameMapView: PlatformView {
         defer { if MapStats.on { drawTimes.append(CACurrentMediaTime() - t0) } }
         let s = bounds.size
         guard s.width > 50, s.height > 50 else { return }
-        if s != fittedFor, let f = frameAgain { fittedFor = s; f() }
+        if s != fittedFor, let aim { fittedFor = s; flight = nil; camera = aim(); fitted = true }
         // testing: `-cam "x,y,unitsPerPoint"` starts the map there (game coordinates)
         if !camSet, let c = UserDefaults.standard.string(forKey: "cam")?.split(separator: ",").compactMap({ Double($0) }), c.count == 3 {
-            camSet = true; flight = nil; fitted = true; frameAgain = nil
+            camSet = true; flight = nil; fitted = true; aim = nil
             camera = MapCamera(center: GameWorld.point(x: c[0], y: c[1]), units: CGFloat(c[2]))
         }
         clamp()
@@ -209,6 +216,8 @@ final class GameMapView: PlatformView {
         pinHost.frame = CGRect(origin: .zero, size: s)
         renderTiles(s)
         renderPins(s)
+        names.avoid(itemsVersion, pinLevel ?? 0) { pins.map { LabelPlan.Pin(at: $0.at, radius: $0.item == nil ? 16 : 13) } }
+        names.render(camera, in: s, theme: theme, style: store.style, pixels: pixels)
         renderOverlays(s)
         CATransaction.commit()
         frames += 1
@@ -228,33 +237,14 @@ final class GameMapView: PlatformView {
             for (_, l) in tiles { l.removeFromSuperlayer() }
             tiles = [:]
         }
-        let sharp = log2(32 * pixels / camera.units)
-        let z = min(store.maxZ, max(TileStore.minZ, Int((sharp - 0.35).rounded(.up))))
         let view = camera.visible(in: s)
-        let side = GameWorld.size / CGFloat(1 << z), n = 1 << z
-        // a margin of half a screen is fetched ahead of time
-        // but not in the middle of a zoom, when this detail is about to be replaced
+        // the surroundings are fetched ahead of time, but not in the middle of a zoom, when this detail is about to be replaced
         let zooming = abs(camera.units / lastUnits - 1) > 0.004
         lastUnits = camera.units
         if zooming { settle() }
-        let ahead = zooming ? view : view.insetBy(dx: -min(view.width * 0.5, side), dy: -min(view.height * 0.5, side))
-        func range(_ a: CGFloat, _ b: CGFloat) -> ClosedRange<Int> {
-            let lo = min(n - 1, max(0, Int(floor(a / side)))), hi = min(n - 1, max(0, Int(floor(b / side))))
-            return lo...max(lo, hi)
-        }
-        var wanted: [TileKey] = []
-        for y in range(ahead.minY, ahead.maxY) { for x in range(ahead.minX, ahead.maxX) {
-            let t = TileKey(z: z, x: x, y: y)
-            if store.isAvailable(t) { wanted.append(t) }
-        } }
-        func dist(_ t: TileKey) -> CGFloat { hypot(t.rect.midX - view.midX, t.rect.midY - view.midY) }
-        wanted.sort { dist($0) < dist($1) }
-        // and the same area one step blurrier, so zooming back out never shows a smear
-        var parents: [TileKey] = [], had = Set<TileKey>()
-        if z - 1 > TileStore.warmZ {
-            for t in wanted { let p = TileKey(z: z - 1, x: t.x / 2, y: t.y / 2); if had.insert(p).inserted, store.isAvailable(p) { parents.append(p) } }
-        }
-        store.want(wanted + parents)
+        let plan = TilePlan(camera, in: s, pixels: pixels, levels: TileStore.minZ...store.maxZ, warmZ: TileStore.warmZ, ahead: !zooming, room: store.room, available: store.isAvailable)
+        let z = plan.z, wanted = plan.wanted
+        store.want(wanted + plan.parents)
 
         let keep = Set(wanted)
         var ready = true
@@ -443,7 +433,7 @@ final class GameMapView: PlatformView {
         let new = me == nil
         me = w
         if meLayer.contents == nil, let i = image(YouPin()) { meLayer.contents = i; meLayer.bounds = CGRect(x: 0, y: 0, width: 44, height: 54); meLayer.anchorPoint = CGPoint(x: 0.5, y: 1) }
-        if new, w != nil, !still { Self.spring(meLayer, from: 0.01) }
+        if new, let w { watched = w; if !still { Self.spring(meLayer, from: 0.01) } }
         redraw()
     }
     func setRoute(_ stops: [MapItem]) {
@@ -490,7 +480,7 @@ final class GameMapView: PlatformView {
     private func dropMe(_ at: CGPoint? = nil) {
         holdingMe = false
         let w = at.map { camera.world($0, in: bounds.size) } ?? me
-        if let w { onMe(CGPoint(x: w.x - GameWorld.half, y: GameWorld.half - w.y)) }
+        if let w { aim = nil; watched = w; onMe(CGPoint(x: w.x - GameWorld.half, y: GameWorld.half - w.y)) }
         if !still { Self.spring(meLayer, from: 1.4) }
         Haptic.tap()
     }
@@ -680,11 +670,81 @@ final class GameMapView: PlatformView {
     private func tapped(_ at: CGPoint) {
         let hit = pinLayers.map { (pins[$0.key], hypot($0.value.position.x - at.x, $0.value.position.y - at.y)) }.filter { $0.1 < 24 }.min { $0.1 < $1.1 }
         guard let p = hit?.0 else { onSelect(nil); return }
-        if let i = p.item { onSelect(i) } else {
+        choose(p)
+    }
+    private func choose(_ p: Pin) {
+        if let i = p.item { aim = nil; watched = p.at; onSelect(i) } else {
             let pts = p.items.map { GameWorld.point(x: $0.x, y: $0.y) }
             fit(bounding(pts), pad: 0.25)
         }
     }
+
+    // MARK: VoiceOver
+
+    /// The pins on the uncovered part of the map, nearest the middle first, as things to read out and open.
+    private var spokenPins: [(pin: Pin, at: CGPoint)] {
+        let clear = CGRect(x: insets.leading - 24, y: insets.top - 50, width: bounds.width - insets.leading - insets.trailing + 72, height: bounds.height - insets.top - insets.bottom + 74)
+        let mid = CGPoint(x: clear.midX, y: clear.midY)
+        return pinLayers.map { (pins[$0.key], $0.value.position) }.filter { clear.contains($0.1) }
+            .sorted { hypot($0.1.x - mid.x, $0.1.y - mid.y) < hypot($1.1.x - mid.x, $1.1.y - mid.y) }.prefix(40).map { (pin: $0.0, at: $0.1) }
+    }
+    private func spoken(_ p: Pin) -> String {
+        guard let i = p.item else { return "\(p.items.count) places" }
+        return [i.name, i.catName, i.district].filter { !$0.isEmpty }.joined(separator: ", ") + (faded.contains(i.ref) ? ", found" : "")
+    }
+    private var spokenMap: String { items.isEmpty ? "No pins" : items.count == 1 ? "1 pin" : "\(items.count.formatted()) pins" }
+
+    #if os(macOS)
+    override func accessibilityValue() -> Any? { spokenMap }
+    override func accessibilityChildren() -> [Any]? {
+        spokenPins.map { p in
+            let e = PinElement()
+            e.setAccessibilityRole(.button); e.setAccessibilityLabel(spoken(p.pin)); e.setAccessibilityParent(self)
+            e.setAccessibilityFrameInParentSpace(CGRect(x: p.at.x - 18, y: bounds.height - p.at.y - 18, width: 36, height: 36))
+            e.open = { [weak self] in self?.choose(p.pin) }
+            return e
+        }
+    }
+    private final class PinElement: NSAccessibilityElement {
+        var open: () -> Void = {}
+        override func accessibilityPerformPress() -> Bool { open(); return true }
+    }
+    #else
+    private var pinElements: [String: PinElement] = [:]       // kept, so VoiceOver doesn't lose its place when the map redraws
+    private lazy var mapElement: UIAccessibilityElement = {
+        let e = UIAccessibilityElement(accessibilityContainer: self)
+        e.accessibilityLabel = "Map of Leonida"
+        e.accessibilityHint = "Swipe up or down for zoom actions. Pins follow."
+        e.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: "Zoom in") { [weak self] _ in self?.zoomStep(2); return true },
+            UIAccessibilityCustomAction(name: "Zoom out") { [weak self] _ in self?.zoomStep(0.5); return true },
+            UIAccessibilityCustomAction(name: "Show all of Leonida") { [weak self] _ in self?.home(); return true },
+        ]
+        return e
+    }()
+    override var accessibilityElements: [Any]? {
+        get {
+            mapElement.accessibilityFrameInContainerSpace = bounds; mapElement.accessibilityValue = spokenMap
+            var kept: [String: PinElement] = [:]
+            let list = spokenPins.map { p in
+                let e = pinElements[p.pin.key] ?? PinElement(accessibilityContainer: self)
+                e.accessibilityLabel = spoken(p.pin); e.accessibilityTraits = p.pin.item != nil && p.pin.item?.ref == selected ? [.button, .selected] : .button
+                e.accessibilityHint = p.pin.item == nil ? "Zooms in on them" : nil
+                e.accessibilityFrameInContainerSpace = CGRect(x: p.at.x - 22, y: p.at.y - 22, width: 44, height: 44)
+                e.open = { [weak self] in self?.choose(p.pin) }
+                kept[p.pin.key] = e
+                return e
+            }
+            pinElements = kept
+            return [mapElement] + list
+        }
+        set {}
+    }
+    private final class PinElement: UIAccessibilityElement {
+        var open: () -> Void = {}
+        override func accessibilityActivate() -> Bool { open(); return true }
+    }
+    #endif
 
     // MARK: camera
 
@@ -699,11 +759,24 @@ final class GameMapView: PlatformView {
         guard !MapStats.on, !still else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
             let end = camera
-            frameAgain = nil
             camera.units = min(MapCamera.farthest, end.units * 2.2)
             let f = Flight(camera, end, width: max(bounds.width, bounds.height))
             flight = (f, 0, 1.2)
             startLink()
+        }
+    }
+
+    /// The room left for the map changed: frame the same thing again, or slide what was just tapped out from under the card.
+    func setInsets(_ new: EdgeInsets) {
+        if new == insets { return }
+        let step = max(abs(new.top - insets.top), abs(new.leading - insets.leading), abs(new.bottom - insets.bottom), abs(new.trailing - insets.trailing))
+        insets = new
+        guard fitted, bounds.width > 50 else { return }
+        if let aim {
+            if step < 30, flight == nil { camera = aim(); redraw() } else { fly(aim()) }
+        } else if let watched {
+            let to = camera.showing(watched, in: bounds.size, clear: new, margin: 34)
+            if to != camera { fly(to) }
         }
     }
 
@@ -717,8 +790,9 @@ final class GameMapView: PlatformView {
     private func fit(_ r: CGRect, pad: CGFloat = 0, animated: Bool = true, floor least: CGFloat = 900) {
         var r = r.insetBy(dx: -r.width * pad, dy: -r.height * pad)
         r = r.insetBy(dx: -max(0, least - r.width) / 2, dy: -max(0, least - r.height) / 2)
-        func target() -> MapCamera { MapCamera.fitting(r, in: bounds.size, top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing) }
-        frameAgain = { [weak self] in guard let self else { return }; flight = nil; camera = target(); fitted = true }
+        let framed = r
+        let target = { [unowned self] in MapCamera.fitting(framed, in: bounds.size, top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing) }
+        aim = target; watched = nil
         if bounds.width > 50, bounds.height > 50 {
             fittedFor = bounds.size
             if animated && fitted { fly(target()) } else { camera = target(); fitted = true; redraw() }
@@ -739,14 +813,14 @@ final class GameMapView: PlatformView {
 
     /// Zoom by `f` smoothly, holding the point under `p`. Repeated calls add up into one continuous move.
     private func glide(_ f: CGFloat, at p: CGPoint) {
-        frameAgain = nil; flight = nil; velocity = .zero
+        aim = nil; watched = nil; flight = nil; velocity = .zero
         let room = (log(camera.units / MapCamera.farthest), log(camera.units / MapCamera.closest))
         zoomLeft = min(room.1, max(room.0, zoomLeft + log(f)))
         zoomAt = p
         startLink()
     }
     private func nudge(_ x: CGFloat, _ y: CGFloat) {
-        frameAgain = nil; flight = nil; velocity = .zero
+        aim = nil; watched = nil; flight = nil; velocity = .zero
         panLeft.x += x; panLeft.y += y
         startLink()
     }
@@ -764,7 +838,7 @@ final class GameMapView: PlatformView {
         pinch = (0, 0)
     }
 
-    func jump(_ c: MapCamera) { frameAgain = nil; camera = c; fitted = true; redraw() }
+    func jump(_ c: MapCamera) { aim = nil; camera = c; fitted = true; redraw() }
 
     private func fly(_ to: MapCamera) {
         halt()
@@ -774,8 +848,8 @@ final class GameMapView: PlatformView {
         startLink()
     }
 
-    private func pan(_ d: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; frameAgain = nil; camera.center.x -= d.x * camera.units; camera.center.y -= d.y * camera.units; redraw() }
-    private func zoom(_ f: CGFloat, at p: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; frameAgain = nil; velocity = .zero; camera.zoom(f, at: p, in: bounds.size); redraw() }
+    private func pan(_ d: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; aim = nil; watched = nil; camera.center.x -= d.x * camera.units; camera.center.y -= d.y * camera.units; redraw() }
+    private func zoom(_ f: CGFloat, at p: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; aim = nil; watched = nil; velocity = .zero; camera.zoom(f, at: p, in: bounds.size); redraw() }
     private func coast(_ v: CGPoint) { velocity = v; if hypot(v.x, v.y) > 60 { startLink() } else { velocity = .zero } }
 
     private func startLink() {
@@ -919,6 +993,9 @@ final class GameMapView: PlatformView {
         p.allowedScrollTypesMask = .all
         d.numberOfTapsRequired = 2
         t.require(toFail: d)
+        let out = UITapGestureRecognizer(target: self, action: #selector(twoFingerTapped))
+        out.numberOfTouchesRequired = 2
+        out.delegate = self; addGestureRecognizer(out)
         let h = UILongPressGestureRecognizer(target: self, action: #selector(held))
         h.delegate = self; addGestureRecognizer(h)
         for g in [p, z, d, t] { g.delegate = self; addGestureRecognizer(g) }
@@ -941,6 +1018,7 @@ final class GameMapView: PlatformView {
     }
     @objc private func held(_ g: UILongPressGestureRecognizer) { if g.state == .began, !circling, !holdingMe { dropMe(g.location(in: self)) } }
     @objc private func doubleTapped(_ g: UITapGestureRecognizer) { glide(2, at: g.location(in: self)) }
+    @objc private func twoFingerTapped(_ g: UITapGestureRecognizer) { glide(0.5, at: g.location(in: self)) }
     @objc private func tapGesture(_ g: UITapGestureRecognizer) { tapped(g.location(in: self)) }
     #endif
 }
@@ -969,12 +1047,13 @@ struct AtlasMapView: PlatformRepresentable {
     var insets: EdgeInsets      // map area covered by the panel and tab bar
     var command: MapCommand
     var sections: [DistrictSection]
+    var landmarks: [RawLandmark]
     var me: CGPoint?
     var route: [MapItem]
     var guide: [MapItem]
     var tour: (id: String, path: () -> [CGPoint])
     var trip: Trip?
-        var circling: Bool
+    var circling: Bool
     var onSelect: (MapItem?) -> Void
     var onMe: (CGPoint) -> Void
     var onCircle: ([CGPoint]) -> Void
@@ -1003,9 +1082,9 @@ struct AtlasMapView: PlatformRepresentable {
 
     @MainActor private func update(_ m: GameMapView, _ c: Coordinator) {
         m.onSelect = onSelect
-        m.insets = insets
+        m.setInsets(insets)
         if c.shownID != shownID { c.shownID = shownID; m.setItems(shown) }
-        m.setSections(sections)
+        m.setSections(sections, landmarks: landmarks)
         m.setFaded(faded)
         m.setSelected(selected)
         m.onMe = onMe; m.onCircle = onCircle

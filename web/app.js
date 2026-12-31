@@ -26,17 +26,15 @@ const DEG = 180 / Math.PI;
 const uv = (u, v) => [u * 1.40625 / 1024, Math.atan(Math.sinh(-Math.PI * v / 131072)) * DEG];
 const ll = (x, y) => uv((x + 16384) / 32, (16384 - y) / 32);
 const HOME = [ll(-10400, -9000), ll(3600, 9300)];
-const ring = r => r.map(p => uv(p[0], p[1]));
 
-/* ---------- themes: a calm, Apple-Maps-like vector map drawn from open data ---------- */
+/* ---------- themes: colours of the labels drawn over the map, and of the map key in Settings (key: [fill, edge], the ones tools/render_tiles.py draws with) ---------- */
 const THEMES = {
-  day: {sea: "#8CC2DC", land: "#F3F0E8", coast: "#86B7CE", section: "#9A968B", label: "#2B2B2B", region: "#3A3A3A", halo: "rgba(255,255,255,0.9)", regionLine: "#B9B3A3",
-    shallow: "#BFE0EC", park: "#D3E8C4", sand: "#F1E6C8", urban: "#ECE8DF", paved: "#E4E1DA", building: "#E0DCD2", buildingLine: "#D2CDC1", rail: "#B4AFA4",
-    road: {highway: ["#F7C766", "#D49A2E"], main: ["#FFFFFF", "#C9C2B2"], street: ["#FFFFFF", "#CFC9BB"], minor: ["#FFFFFF", "#D6D0C3"]}, shield: ["#FFFFFF", "#6B6B6B"], shieldText: "#222"},
-  night: {sea: "#0A1C27", land: "#23262A", coast: "#1B3B4C", section: "#6D737B", label: "#E6E8EA", region: "#F2F2F2", halo: "rgba(0,0,0,0.8)", regionLine: "#3A3F45",
-    shallow: "#163445", park: "#22302A", sand: "#2E2D27", urban: "#282B2F", paved: "#2C2F33", building: "#30343A", buildingLine: "#3A3F46", rail: "#4A4F56",
-    road: {highway: ["#B58A3A", "#4A3A18"], main: ["#5A5F66", "#1A1C1F"], street: ["#474B51", "#1A1C1F"], minor: ["#3A3E43", "#1F2124"]}, shield: ["#3B4048", "#8B9097"], shieldText: "#E6E8EA"},
+  day: {sea: "#8CC2DC", border: "#77716A", label: "#2B2B2B", region: "#2F2F2F", water: "#12455F", halo: "rgba(255,255,255,0.9)", shield: ["#FFFFFF", "#6B6B6B"], shieldText: "#222",
+    key: {ground: "#E7E3DA", enter: ["#CFB992", "#A9936C"], other: ["#D3CFC6", "#BFB9AD"], highway: ["#F7C766", "#D49A2E"], main: ["#FFF0C4", "#C9B587"], street: ["#FFFFFF", "#C6BFB0"], rail: ["#B3BCCB", "#8B95A6"], path: ["#A88A5E"]}},
+  night: {sea: "#0A1C27", border: "#99A1AA", label: "#E6E8EA", region: "#F2F2F2", water: "#9CCDEC", halo: "rgba(0,0,0,0.8)", shield: ["#3B4048", "#8B9097"], shieldText: "#E6E8EA",
+    key: {ground: "#2D3137", enter: ["#665A46", "#85765A"], other: ["#3D434C", "#4B525C"], highway: ["#BE9240", "#4A3A18"], main: ["#7F7860", "#1A1C1F"], street: ["#585D65", "#1A1C1F"], rail: ["#6B7689", "#3C434F"], path: ["#7A6950"]}},
 };
+const GAMEKEY = {ground: "#BCC0C8", enter: ["#94A4BC"], other: ["#ACB8CC"], highway: ["#DAD6C2"], street: ["#D0D0D8"]};
 let theme = store.get("theme"); if (!THEMES[theme]) theme = matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day";
 
 /* ---------- map style: "game" is the in-game map (gtadb.org's tiles, tiles/game), "atlas" is our own drawn map (tiles/day, tiles/night) ----------
@@ -55,30 +53,58 @@ const baseDim = () => mapStyle === "game" && theme === "night" ? GAME.dim : 1;
 const seaColor = () => mapStyle === "game" ? dimHex(GAME.sea, baseDim()) : THEMES[theme].sea;
 
 const LINEAR = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flat()];
+// Landmark names by how far out they show: 0 the seas, 1 the big sights, 2 lakes, rivers and hills, 3 everything else with a name of its own, 4 names used over and over ("Parking Lot") or in doubt.
+const SEA = /\b(ocean|gulf|straits?)\b/i, SIGHT = /\b(airport|stadium|arena|mall|speedway|raceway|raceway park|courthouse|city hall|state prison|golf club|country club|observatory|lighthouse|hospital|medical center|casino|opera house|concert hall|theme park|marina|refinery|power plant|train station|state park)$/i;
+function nameRank(l, uses) {
+  if (uses > 2 || /[?"(]|^(lake|river|canal|cove|park|peninsula|sandbars|waterfall)$/i.test(l.name)) return 4;
+  return l.tags?.includes("natural") ? SEA.test(l.name) ? 0 : 2 : SIGHT.test(l.name) && uses === 1 ? 1 : 3;
+}
+// District borders, each one once (neighbours share their edges) and none out at sea. `big`: between counties, or the city limits of Vice City and Vice Beach.
+function borders(secs) {
+  const sides = new Map(), out = [], key = (a, b) => [a, b].map(String).sort().join(), edges = s => s.points.map((p, i, all) => [p, all[(i + 1) % all.length]]);
+  for (const s of secs) for (const [a, b] of edges(s)) { const k = key(a, b); sides.set(k, [...(sides.get(k) || []), s]); }
+  for (const s of secs) {
+    let run = null;
+    for (const [a, b] of edges(s)) {
+      const k = key(a, b), [x, y] = sides.get(k) || []; sides.delete(k);
+      if (!x?.county || !y?.county) { run = null; continue; }
+      const big = x.county !== y.county || x.municipality !== y.municipality;
+      if (run?.big === big) run.points.push(b); else out.push(run = {big, points: [a, b]});
+    }
+  }
+  return out;
+}
 function styleLayers() {
   const T = THEMES[theme];
+  const dots = {"line-color": T.border, "line-dasharray": [0.1, 3.4]};
+  const names = (id, rank, minzoom, size, color, more = {}) => ({id, type: "symbol", source: "landmarks", minzoom, filter: ["==", ["get", "rank"], rank],
+    layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": size, "text-max-width": 9, "text-padding": 4, ...more},
+    paint: {"text-color": color, "text-halo-color": T.halo, "text-halo-width": 1.4, "text-opacity": rank > 2 ? 0.85 : 1}});
   return [
     {id: "bg", type: "background", paint: {"background-color": seaColor()}},
     {id: "base", type: "raster", source: "base", paint: {"raster-fade-duration": 0, "raster-resampling": "linear", "raster-brightness-max": baseDim()}},
-    {id: "region-line", type: "line", source: "regions", maxzoom: 12, layout: vis(outlines), paint: {"line-color": T.regionLine, "line-width": 1, "line-dasharray": [4, 3], "line-opacity": LINEAR([10, .9], [12, 0])}},
-    {id: "section-line", type: "line", source: "sections", minzoom: 10.5, layout: vis(outlines), paint: {"line-color": T.section, "line-width": 1.1, "line-dasharray": [3, 3], "line-opacity": LINEAR([10.5, 0], [11.5, 0.7])}},
+    // borders are small faint dots: a line or a dash down a highway or across the bay reads as a road, a railway or a ferry
+    {id: "region-line", type: "line", source: "borders", maxzoom: 11.5, filter: ["get", "big"], layout: {...vis(outlines), "line-cap": "round"}, paint: {...dots, "line-width": 1.3, "line-opacity": LINEAR([10.5, .55], [11.5, 0])}},
+    {id: "section-line", type: "line", source: "borders", minzoom: 10.5, layout: {...vis(outlines), "line-cap": "round"}, paint: {...dots, "line-width": LINEAR([10.5, 1.3], [15, 2.6]), "line-opacity": LINEAR([10.5, 0], [11.5, .5])}},
     {id: "hl-fill", type: "fill", source: "hl", paint: {"fill-color": "#007AFF", "fill-opacity": 0.1}},
     {id: "hl-line", type: "line", source: "hl", paint: {"line-color": "#007AFF", "line-width": 2.5}},
     {id: "route", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": "#007AFF", "line-width": LINEAR([8, 3], [14, 7]), "line-opacity": 0.85}},
-    {id: "landmark-label", type: "symbol", source: "landmarks", minzoom: 14.2,
-      layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 9, "text-padding": 4},
-      paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.4, "text-opacity": 0.85}},
-    {id: "section-label", type: "symbol", source: "section-pts", minzoom: 11.2, maxzoom: 15.5,
-      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
-      paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
-    {id: "region-label", type: "symbol", source: "regions-pts", maxzoom: 11.6,
-      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([8, 11], [11, 17]), "text-letter-spacing": 0.14, "text-allow-overlap": false},
-      paint: {"text-color": T.region, "text-halo-color": T.halo, "text-halo-width": 2, "text-opacity": LINEAR([11, 1], [11.6, 0])}},
+    // names: the lower a layer is in this list, the earlier it is placed, so where two would collide the bigger place keeps its name
+    names("landmark-minor", 4, 15, 10.5, T.label), names("landmark-label", 3, 14.2, 11, T.label),
     {id: "shield", type: "symbol", source: "shields", minzoom: 8.4, maxzoom: 14,
       layout: {"text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 10, "icon-image": "shield", "icon-text-fit": "both", "icon-text-fit-padding": [1, 3, 1, 3], "text-padding": 8, "icon-padding": 4},
       paint: {"text-color": T.shieldText}},
+    names("water-label", 2, 11.4, LINEAR([11, 10.5], [14, 13]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.06}), names("sight-label", 1, 12.2, LINEAR([12, 10.5], [14, 12.5]), T.label, {"text-font": ["Noto Sans Bold"]}),
+    names("sea-label", 0, 8.8, LINEAR([8, 10.5], [12, 15]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.14}),
+    {id: "section-label", type: "symbol", source: "section-pts", minzoom: 11.2, maxzoom: 15.5,
+      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
+      paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
     {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin
+    // over the filters' pins, which zoomed out can cover a whole region; what was searched for stays on top
+    {id: "region-label", type: "symbol", source: "regions-pts", maxzoom: 12.2,
+      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([8, 11], [11, 17]), "text-letter-spacing": 0.14, "text-max-width": ["step", ["zoom"], 5, 8.8, 10], "text-padding": 3, "text-variable-anchor-offset": ["center", [0, 0], "left", [0, 0], "right", [0, 0], "top", [0, 0], "bottom", [0, 0], "left", [2.6, 0]], "text-justify": "auto"},
+      paint: {"text-color": T.region, "text-halo-color": T.halo, "text-halo-width": 2, "text-opacity": LINEAR([11.9, 1], [12.2, 0])}},
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
     {id: "r-blips", type: "symbol", source: "result",
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true}},
@@ -91,13 +117,23 @@ function shieldImage() {
   const d = g.getImageData(0, 0, 32, 32); return {width: 32, height: 32, data: d.data};
 }
 function setShield() { const o = {pixelRatio: 2, stretchX: [[12, 20]], stretchY: [[12, 20]], content: [10, 8, 22, 24]}; if (map.hasImage("shield")) map.removeImage("shield"); map.addImage("shield", shieldImage(), o); }
+// the map key in Settings, in the colours of the map being shown
+const KEYNAMES = {enter: "Building you can enter", other: "Other building", highway: "Highway", main: "Main road", street: "Street", rail: "Railway", path: "Path or track"};
+function mapKey() {
+  const K = mapStyle === "game" ? GAMEKEY : THEMES[theme].key;
+  const line = (c, w, more = "") => c ? `<path d="M-2 16 42 8" fill="none" stroke="${c}" stroke-width="${w}"${more}/>` : "";
+  const draw = (k, [fill, edge]) => k === "enter" || k === "other" ? `<path d="M9 5h22v14H20v-4H9Z" fill="${fill}"${edge ? ` stroke="${edge}"` : ""}/>`
+    : k === "path" ? line(fill, 2) : k === "rail" ? line(edge, 5) + line(fill, 3) : line(edge, 9) + line(fill, 7);
+  $("#mapkey").innerHTML = Object.entries(KEYNAMES).filter(([k]) => K[k]).map(([k, name]) =>
+    `<li><svg aria-hidden="true" viewBox="0 0 40 24" width="40" height="24"><rect width="40" height="24" fill="${K.ground}"/>${draw(k, K[k])}</svg>${name}</li>`).join("");
+}
 function applyTheme() {
   for (const l of styleLayers()) {
     if (!map.getLayer(l.id)) continue;
     for (const [k, v] of Object.entries(l.paint || {})) map.setPaintProperty(l.id, k, v);
   }
   if (map.getLayer("shield")) setShield();
-  mountBase();
+  mountBase(); mapKey();
   document.documentElement.dataset.map = theme;
   document.querySelectorAll("#styleseg button").forEach(b => b.setAttribute("aria-selected", b.dataset.style === mapStyle));
   document.querySelectorAll("[data-theme]").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === theme));
@@ -167,12 +203,16 @@ const G = {
   rock: '<circle cx="14" cy="10" r="4" fill="#fff"/><path d="M11 13l-5.5 5.5M10 10.5l-4 4M13.5 14l-4 4" stroke="#fff" stroke-width="1.5"/>',
   t: ch => `<text x="12" y="16.6" text-anchor="middle" font-family="Helvetica Neue,Helvetica,Arial" font-weight="700" font-size="12" fill="#fff">${ch}</text>`,
   roadworks: '<path d="M6.6 8.3h10.8v2.5H6.6zM6.6 12.2h10.8v2.5H6.6z" fill="#fff"/><path d="M9.4 8.3h2.1l-1 2.5h-2.1zM13.5 12.2h2.1l-1 2.5h-2.1z" fill="C"/><path d="M7.6 15.6h1.9v2.1H7.6zM14.5 15.6h1.9v2.1h-1.9z" fill="#fff"/>',
+  target: '<circle cx="12" cy="12" r="6.6" fill="#fff"/><circle cx="12" cy="12" r="4.5" fill="C"/><circle cx="12" cy="12" r="2.3" fill="#fff"/>',
+  bolt: '<path d="M13.6 4.8L7.2 13h3.9l-1 6.2L16.8 11h-4.2z" fill="#fff"/>',
+  wrench: '<path d="M17.9 8.6a4 4 0 0 1-5.3 4.3l-4.5 5a1.6 1.6 0 0 1-2.3-2.3l5-4.5A4 4 0 0 1 15.3 6l-2.2 2.3.4 2 2 .4z" fill="#fff"/>',
+  phone: '<rect x="8" y="5" width="8" height="14" rx="1.8" fill="#fff"/><rect x="9.3" y="7" width="5.4" height="8.4" fill="C"/><circle cx="12" cy="17.2" r=".8" fill="C"/>',
   dot: '<circle cx="12" cy="12" r="3.4" fill="#fff"/>'
 };
 const C = {yellow: "#F0C11B", blue: "#4FA6E3", green: "#59B25B", red: "#D93A34", pink: "#E86AA8", purple: "#8E63C9", orange: "#F08A24", white: "#EDEDED", grey: "#6E7378", teal: "#2BB3A3"};
 const RULES = [
   [/^roadworks/, "roadworks", "orange"], [/^towatm/, "car", "green"], [/^flamingo/, "t:F", "pink"], [/^card/, "t:★", "teal"], [/^(scoop|loot|package|treasure|bottle|doubloon)/, "box", "yellow"],
-  [/^(waink|streetart|mural|magazine|bookswap|playlist|underwater|meditation|kenton)/, "t:★", "teal"], [/^hoop/, "t:!", "orange"],
+  [/^(waink|streetart|mural|magazine|bookswap|playlist|underwater|meditation|kenton|noflusher)/, "t:★", "teal"], [/^bret/, "target", "red"], [/^portal/, "bolt", "purple"], [/^carpart/, "wrench", "orange"], [/^carmeet/, "car", "pink"], [/electronics|phone/, "phone", "blue"], [/^hoop/, "t:!", "orange"],
   [/^safehouse/, "home", "white"], [/^(bank|safe\b|payday|watch|smash|store\b|fence)/, "t:$", "green"], [/^(gang|kittylab)/, "t:!", "red"], [/^(event|easteregg)/, "t:?", "purple"],
   [/^(bridge|knife|basejump|stunt)/, "jump", "orange"], [/^(race|drone|range|arcade|fishing|hunting|leisure)/, "t:!", "blue"],
   [/^hotel/, "home", "blue"], [/^civic/, "t:+", "blue"], [/^meteor/, "rock", "purple"], [/^weapon/, "gun", "red"], [/^vehicle/, "car", "orange"], [/^clothing/, "shirt", "pink"],
@@ -326,7 +366,7 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   const feats = toFeatures(items);
   map.getSource("result")?.setData(FC(feats));
   const polys = highlight.map(h => SEC.get(norm(h))).filter(Boolean);
-  map.getSource("hl")?.setData(FC(polys.map(s => ({type: "Feature", geometry: {type: "Polygon", coordinates: [ring(s.points.map(p => [(p[0] + 16384) / 32, (16384 - p[1]) / 32]))]}, properties: {}}))));
+  map.getSource("hl")?.setData(FC(polys.map(s => ({type: "Feature", geometry: {type: "Polygon", coordinates: [[...s.points, s.points[0]].map(p => ll(p[0], p[1]))]}, properties: {}}))));
   map.getSource("route")?.setData(FC(path ? [{type: "Feature", geometry: {type: "LineString", coordinates: path.map(p => ll(p[0], p[1]))}, properties: {}}] : []));
   resultTitle = title || ""; resultCount = items.length; renderBar();
   const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
@@ -946,6 +986,7 @@ function setOutlines(on) {
   outlines = on; store.set("outlines", on ? null : "off");
   for (const id of ["region-line", "section-line"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
+mapKey();
 { const t = document.getElementById("outlinesToggle"); if (t) { t.checked = outlines; t.onchange = () => setOutlines(t.checked); } }
 function setMapStyle(v) { mapStyle = v === "atlas" || !GAME ? "atlas" : "game"; store.set("mapStyle", mapStyle); applyTheme(); mapSaved(); }
 $("#home").onclick = () => map.fitBounds(HOME, {padding: padding(), duration: 900});
@@ -1088,12 +1129,12 @@ try {
   const pt = (c, props) => ({type: "Feature", geometry: {type: "Point", coordinates: c}, properties: props});
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const src = (id, data, extra = {}) => map.addSource(id, {type: "geojson", data, buffer: 64, tolerance: 0.3, ...extra});
-  src("regions", FC(vec ? vec.regions.flatMap(r => r.rings.map(g => ({type: "Feature", geometry: {type: "LineString", coordinates: [...g, g[0]].map(p => uv(p[0], p[1]))}, properties: {}}))) : []));
   src("shields", FC(vec ? (vec.routes || []).map(r => pt(uv(r.u, r.v), {ref: r.ref})) : []));
   src("regions-pts", FC(vec ? vec.regions.map(r => pt(uv(r.u, r.v), {name: r.name})) : []));
-  src("sections", FC(D.sections.map(s => ({type: "Feature", geometry: {type: "LineString", coordinates: [...s.points, s.points[0]].map(p => ll(p[0], p[1]))}, properties: {}}))));
+  src("borders", FC(borders(D.sections).map(b => ({type: "Feature", geometry: {type: "LineString", coordinates: b.points.map(p => ll(p[0], p[1]))}, properties: {big: b.big}}))));
   src("section-pts", FC(D.sections.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name}))));
-  src("landmarks", FC(D.landmarks.map(l => pt(ll(l.x, l.y), {name: l.name}))));
+  const uses = new Map(); for (const l of D.landmarks) uses.set(l.name, (uses.get(l.name) || 0) + 1);
+  src("landmarks", FC(D.landmarks.map(l => pt(ll(l.x, l.y), {name: l.name, rank: nameRank(l, uses.get(l.name))}))));
   src("hl", FC()); src("route", FC()); src("sel", FC()); src("result", FC());
   const all = [...LOC.values()].map(l => (l.cat ? l : Object.assign(l, {cat: undefined})));
   src("places", FC(toFeatures(all)));

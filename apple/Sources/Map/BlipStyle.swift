@@ -24,6 +24,7 @@ enum Blip {
         if p("scoop", "loot", "package", "treasure", "bottle") { return Style(color: yellow, glyph: .symbol("shippingbox.fill")) }
         if p("underwater", "kenton") { return Style(color: blue, glyph: .symbol("ferry.fill")) }
         if p("carpart") { return Style(color: orange, glyph: .symbol("wrench.and.screwdriver.fill")) }
+        if p("bret") { return Style(color: red, glyph: .symbol("target")) }
         if p("portal") { return Style(color: purple, glyph: .symbol("bolt.fill")) }
         if p("carmeet") { return Style(color: pink, glyph: .symbol("car.2.fill")) }
         if p("waink", "streetart", "mural", "magazine", "bookswap", "playlist", "meditation", "noflusher") { return Style(color: teal, glyph: .symbol("star.fill")) }
@@ -36,12 +37,16 @@ enum Blip {
         if p("race", "drone", "range", "arcade", "fishing", "hunting", "leisure") { return Style(color: blue, glyph: .text("!")) }
         if p("hotel") { return Style(color: blue, glyph: .symbol("bed.double.fill")) }
         if p("civic") { return Style(color: blue, glyph: .text("+")) }
-        if p("building", "nature") { return Style(color: white, glyph: .dot) }
+        if p("building", "nature", "other") { return Style(color: white, glyph: .dot) }
         if slug.contains("ammu") { return Style(color: red, glyph: .symbol("scope")) }
         if slug == "shop:atm" { return Style(color: green, glyph: .text("$")) }
-        if p("shop:clothes", "shop:tattoo", "shop:hair", "clothing") { return Style(color: pink, glyph: .symbol("tshirt.fill")) }
+        if p("shop:clothes", "shop:tattoo", "shop:hair", "shop:shoe", "clothing") { return Style(color: pink, glyph: .symbol("tshirt.fill")) }
+        if slug == "shop:gas-station" { return Style(color: blue, glyph: .symbol("fuelpump.fill")) }
+        if slug == "shop:ev-charger" { return Style(color: blue, glyph: .symbol("bolt.car.fill")) }
+        if p("shop:car-wash", "shop:mod-shop") { return Style(color: blue, glyph: .symbol("car.fill")) }
+        if p("shop:electronics", "shop:phone") { return Style(color: blue, glyph: .symbol("iphone")) }
         if p("food:") { return Style(color: orange, glyph: .symbol("cup.and.saucer.fill")) }
-        if slug == "transport:airport" { return Style(color: blue, glyph: .symbol("airplane")) }
+        if p("transport:airport", "transport:helipad") { return Style(color: blue, glyph: .symbol("airplane")) }
         if p("transport:") { return Style(color: blue, glyph: .symbol("bus.fill")) }
         return Style(color: grey, glyph: .dot)
     }
@@ -53,7 +58,7 @@ extension Color {
     }
 }
 
-/// radar-style blip: coloured disc, dark outer ring, thin white inner stroke, white glyph.
+/// radar-style blip: coloured disc, dark outer ring, thin white inner stroke, white glyph (dark on a white disc).
 struct BlipView: View {
     var style: Blip.Style
     var size: CGFloat = 26
@@ -62,11 +67,14 @@ struct BlipView: View {
             Circle().fill(Color(hex: 0x111111))
             Circle().fill(Color(hex: style.color)).padding(size * 0.08)
             Circle().strokeBorder(.white, lineWidth: 1).padding(size * 0.08)
-            switch style.glyph {
-            case .symbol(let n): Image(systemName: n).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
-            case .text(let t): Text(t).font(.system(size: size * 0.5, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-            case .dot: Circle().fill(.white).frame(width: size * 0.22, height: size * 0.22)
+            Group {
+                switch style.glyph {
+                case .symbol(let n): Image(systemName: n).font(.system(size: size * 0.42, weight: .bold))
+                case .text(let t): Text(t).font(.system(size: size * 0.5, weight: .heavy, design: .rounded))
+                case .dot: Circle().frame(width: size * 0.22, height: size * 0.22)
+                }
             }
+            .foregroundStyle(style.color == Blip.white ? Color(hex: 0x111111) : .white)
         }
         .frame(width: size, height: size)
     }

@@ -24,28 +24,33 @@ THEMES = (sys.argv[2] if len(sys.argv) > 2 else "day,night").split(",")
 SIZE = 1024
 
 PALETTE = {
-    "day": dict(sea=0x8CC2DC, deep=0x7DB6D3, depth=(0x9FCDE2, 0xB3D8E9, 0xC7E3EF), land=0xF3F0E8, urban=0xECE8DF, paved=0xFDFCFA, apron=0xF2F1EC,
-                park=0xD3E8C4, sand=0xF1E6C8, building=0xE4E0D7, buildingLine=0xD6D1C6, enterable=0xCBBFA9, enterableLine=0xB3A58B, coast=0x86B7CE, rail=0x8F96A3, railCase=0xF3F0E8, crossing=0x5E6470,
-                road={"motorway": (0xF7C766, 0xD49A2E), "motorway_link": (0xF9D48A, 0xD9A845), "trunk": (0xF7C766, 0xD49A2E), "primary": (0xFFF4D6, 0xC9B98F),
-                      "secondary": (0xFFFFFF, 0xC2B9A6), "tertiary": (0xFFFFFF, 0xC9C2B2), "residential": (0xFFFFFF, 0xCFC9BB),
-                      "service": (0xFFFFFF, 0xD6D0C3), "track": (0xA88A5E, None), "path": (0x9C7B52, None), "footway": (0xFAF7EF, 0xDCD5C6),
-                      "raceway": (0xEDEAE3, 0xA9A397), "runway": (0xD7DCD8, None), "taxiway": (0xCDD3CF, None), "pier": (0xF3F0E8, 0x86B7CE)}),
-    "night": dict(sea=0x0A1C27, deep=0x07151E, depth=(0x0F2735, 0x153244, 0x1B3D51), land=0x23262A, urban=0x282B2F, paved=0x3F4348, apron=0x383C41,
-                  park=0x22302A, sand=0x2E2D27, building=0x2E3238, buildingLine=0x383D44, enterable=0x4D4A45, enterableLine=0x625D55, coast=0x1B3B4C, rail=0x6C7480, railCase=0x23262A, crossing=0x9AA2AE,
-                  road={"motorway": (0xB58A3A, 0x4A3A18), "motorway_link": (0x9C7836, 0x40321A), "trunk": (0xB58A3A, 0x4A3A18), "primary": (0x6A6656, 0x1A1C1F),
-                        "secondary": (0x5A5F66, 0x1A1C1F), "tertiary": (0x50555B, 0x1A1C1F), "residential": (0x474B51, 0x1A1C1F),
-                        "service": (0x3A3E43, 0x1F2124), "track": (0x6B5B45, None), "path": (0x6E5E48, None), "footway": (0x4A4E53, 0x1F2124),
-                        "raceway": (0x4B4E52, 0x17191B), "runway": (0x4A504D, None), "taxiway": (0x434946, None), "pier": (0x23262A, 0x1B3B4C)}),
+    "day": dict(sea=0x8CC2DC, deep=0x7DB6D3, depth=(0x9FCDE2, 0xB3D8E9, 0xC7E3EF), land=0xF1EDE4, urban=0xE7E3DA, paved=0xFDFCFA, apron=0xF8F7F4,
+                park=0xCDE5BC, sand=0xF3E5BF, building=0xD3CFC6, buildingLine=0xBFB9AD, enterable=0xCFB992, enterableLine=0xA9936C, coast=0x86B7CE,
+                rail=0xB3BCCB, railCase=0x8B95A6, railLine=0x7D8798, far=0xFFFFFF, crossing=0x5E6470,
+                road={"motorway": (0xF7C766, 0xD49A2E), "motorway_link": (0xF7C766, 0xD49A2E), "trunk": (0xF7C766, 0xD49A2E), "primary": (0xFFF0C4, 0xC9B587),
+                      "secondary": (0xFFFFFF, 0xBDB4A0), "tertiary": (0xFFFFFF, 0xC3BBA9), "residential": (0xFFFFFF, 0xC6BFB0),
+                      "service": (0xFFFFFF, 0xCDC6B8), "track": (0xA88A5E, None), "path": (0x9C7B52, None), "footway": (0xFAF7EF, 0xD3CBBA),
+                      "raceway": (0xEDEAE3, 0xA9A397), "runway": (0xFFFFFF, 0xAEB8B2), "taxiway": (0xF8F7F4, None), "pier": (0xF1EDE4, 0x86B7CE)}),
+    "night": dict(sea=0x0A1C27, deep=0x07151E, depth=(0x0F2735, 0x153244, 0x1B3D51), land=0x282C31, urban=0x2D3137, paved=0x565B63, apron=0x4A5057,
+                  park=0x223A2D, sand=0x3D3829, building=0x3D434C, buildingLine=0x4B525C, enterable=0x665A46, enterableLine=0x85765A, coast=0x1B3B4C,
+                  rail=0x6B7689, railCase=0x3C434F, railLine=0x7C879A, far=0x7E858F, crossing=0x9AA2AE,
+                  road={"motorway": (0xBE9240, 0x4A3A18), "motorway_link": (0xBE9240, 0x4A3A18), "trunk": (0xBE9240, 0x4A3A18), "primary": (0x7F7860, 0x1A1C1F),
+                        "secondary": (0x686E77, 0x1A1C1F), "tertiary": (0x60666E, 0x1A1C1F), "residential": (0x585D65, 0x1A1C1F),
+                        "service": (0x4E535B, 0x1F2124), "track": (0x7A6950, None), "path": (0x7A6950, None), "footway": (0x555A61, 0x1F2124),
+                        "raceway": (0x5A5E63, 0x17191B), "runway": (0x757D79, 0x2A2E33), "taxiway": (0x4A5057, None), "pier": (0x282C31, 0x1B3B4C)}),
 }
 # Road width in game metres, the smallest it is drawn (px), and the first block zoom it appears at.
 # OSM-style classes (highway=* / aeroway=*), drawn bottom to top in this order; motorways last so they pass over everything.
 ROADS = {"runway": (45, 1.0, 1), "taxiway": (20, .8, 3), "track": (3, .7, 4), "path": (1.5, .6, 5), "footway": (2, .6, 5),
-         "service": (6, .6, 4), "raceway": (12, .9, 3), "residential": (8, .8, 3), "tertiary": (10, .85, 3), "secondary": (11, .9, 2),
-         "primary": (12, 1.0, 1), "motorway_link": (9, .9, 4), "trunk": (11, 1.3, 0), "motorway": (14, 1.1, 0)}
+         "service": (6, .8, 3), "raceway": (12, .9, 2), "residential": (8, .8, 2), "tertiary": (10, .85, 2), "secondary": (11, .9, 2),
+         "primary": (12, 1.0, 1), "motorway_link": (9, .9, 3), "trunk": (11, 1.3, 0), "motorway": (14, 1.3, 0)}
 THIN = ("track", "path", "footway")            # drawn without casing, under every road
 AERO = ("runway", "taxiway")                    # flat ends, no casing, under the roads
-RAIL = {"main": (2.4, 1.1, 2), "tram": (1.0, .8, 4)}      # rail kind: metres, min px, first zoom; anything else (siding, yard, crossover) uses OTHER
-RAIL_OTHER = (.9, .7, 4)
+HIGH = ("motorway_link", "trunk", "motorway")   # one colour and one weight; streets pass under them
+FLAT = ("primary",) + HIGH                      # coloured roads: the colour ends in a straight cut, not a round cap
+RAIL = {"main": (4, 1.2, 2), "tram": (3, .9, 4)}          # rail kind: metres, min px, first zoom; anything else (siding, yard, crossover) uses OTHER
+RAIL_OTHER = (3.2, .8, 4)
+VIADUCT = 1.6                                   # a railway on a bridge is drawn this much wider
 M = 1 / 32  # one game metre in map units
 
 def color(c, a=255): return skia.Color((c >> 16) & 255, (c >> 8) & 255, c & 255, a)
@@ -68,22 +73,35 @@ def load():
     G["land"] = boxed([poly(r) for r in v["land"]])
     G["surface"] = {k: boxed([poly(r) for r in ps]) for k, ps in m["surface"].items()}
     inside = set(m.get("enterable", []))                 # buildings you can walk into (map.json "enterable": indices of surface.building), drawn darker
+    G["surface"]["apron"], G["surface"]["paved"] = (boxed([poly(r) for r in rs]) for rs in airfield(m))
     for name, want in (("enterable", True), ("building", False)):
         G["surface"][name] = boxed([poly(r) for i, r in enumerate(m["surface"].get("building", [])) if (i in inside) == want])
     # per class: paths of the lines with >= 2 points, and per path (by id) its width, kind and whether it is in a tunnel.
     # Every per-class list in map.json (widths, pairgap, oneway, tunnel, kind) is indexed like roads[class].
     G["roads"], G["width"], G["kind"], G["tunnel"], G["nogap"] = {}, {}, {}, set(), {}
+    G["ends"], G["joins"], through, streets = {}, {}, [], []
+    ends = road_ends(m); alone = scraps(m); G["alone"] = {z: set() for z in alone}
     for k, ls in m["roads"].items():
         ws, gp = m.get("widths", {}).get(k, []), m.get("pairgap", {}).get(k, [])
         kinds, tun = m.get("kind", {}).get(k, {}), set(m.get("tunnel", {}).get(k, []))
         paths = []
         for i, a in enumerate(ls):
             if len(a) < 4: continue
+            e = ends.get((k, i))
+            if e: a = e["line"]; streets += e["stubs"]
             p = line(a); paths.append(p)
+            if e: G["ends"][id(p)] = [(*a[:2], *a[2:4]), (*a[-2:], *a[-4:-2])]
             if i < len(ws) and ws[i]: G["width"].setdefault(k, {})[id(p)] = ws[i] + (gp[i] if i < len(gp) and gp[i] else 0); G["nogap"].setdefault(k, {})[id(p)] = ws[i]
             if str(i) in kinds: G["kind"][id(p)] = kinds[str(i)]
             if i in tun: G["tunnel"].add(id(p))
-        G["roads"][k] = boxed(paths)
+            for z in alone:
+                if (k, i) in alone[z]: G["alone"][z].add(id(p))
+        G["roads"][k] = paths
+    for k, (a, w) in [("residential", x) for x in streets]: p = line(a); G["roads"][k].append(p); G["width"].setdefault(k, {})[id(p)] = G["nogap"].setdefault(k, {})[id(p)] = w
+    G["roads"] = {k: boxed(ps) for k, ps in G["roads"].items()}
+    for k, u, v, w in ends["joins"]: G["joins"].setdefault(k, []).append((u, v, w))
+    G["tapers"] = {k: boxed([poly([r]) for c, r in ends["tapers"] if c == k]) for k in FLAT}
+    G["through"] = boxed([line(a) for a in through_links(m)])
     G["median"] = {k: boxed(v) for k, v in medians(m, line).items()}
     attrs = m.get("rail_attrs") or [{} for _ in m["rails"]]
     G["rails"], G["bridge_layers"], G["rail_spans"] = {}, {}, {}
@@ -131,6 +149,7 @@ def load():
                 k = idx[best[1]][0]
                 p = skia.Path(); p.moveTo(*xy[0])
                 for x, y in xy[1:]: p.lineTo(x, y)
+                G["ends"][id(p)] = [(*xy[0], *xy[1]), (*xy[-1], *xy[-2])]
                 out.append((k, p, idx[best[1]][1]))
             G["span_paths"][layer] = out
     # rail bridge spans: ground rails keep their line under the roads and redraw the span at its layer;
@@ -175,6 +194,122 @@ def load():
     G["rails"] = {k: boxed(ps) for k, ps in G["rails"].items()}
     G["points"] = [pt["at"] for pt in m.get("points", []) if pt.get("kind") == "level_crossing"]
 
+def sampled(m, classes, step=1.5):
+    """Points every few metres along the lines of some road classes (metres): xy, unit heading, half width, class and line number of each."""
+    P, H, W, K, I = [], [], [], [], []
+    for k in classes:
+        ws, gp = m.get("widths", {}).get(k, []), m.get("pairgap", {}).get(k, [])
+        for i, a in enumerate(m["roads"].get(k, [])):
+            xy = np.asarray(a, float).reshape(-1, 2) * 32
+            if len(xy) < 2: continue
+            d = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]; t = np.linspace(0, d[-1], max(2, int(d[-1] / step) + 1))
+            q = np.c_[np.interp(t, d, xy[:, 0]), np.interp(t, d, xy[:, 1])]; h = np.gradient(q, axis=0); h /= np.maximum(np.hypot(*h.T), 1e-6)[:, None]
+            w = (ws[i] if i < len(ws) and ws[i] else ROADS[k][0]) + (gp[i] if i < len(gp) and gp[i] else 0)
+            P.append(q); H.append(h); W.append(np.full(len(q), w)); K += [k] * len(q); I.append(np.full(len(q), i))
+    return np.vstack(P), np.vstack(H), np.concatenate(W), np.array(K), np.concatenate(I)
+
+def road_ends(m):
+    """Where the coloured roads (FLAT) end. {(class, i): the line, cut back to the edge of the street it runs into, and the rest of it as a street};
+    "joins": (class, u, v, metres) of a round dot that closes the corner where one coloured road carries on as another, as wide as the narrower of the two.
+    "tapers": (class, outline) of the stretch over which a road narrows after a wider one that it carries on, as a road does; without it there is a step."""
+    from scipy.spatial import cKDTree
+    P, H, W, K, I = sampled(m, [k for k in ROADS if k in m["roads"] and k not in THIN and k not in AERO]); tree = cKDTree(P)
+    out = {"joins": [], "tapers": []}; tip = np.r_[True, (I[1:] != I[:-1]) | (K[1:] != K[:-1])]; tip |= np.r_[tip[1:], True]
+    for k in FLAT:
+        ws, gp = m.get("widths", {}).get(k, []), m.get("pairgap", {}).get(k, [])
+        for i, a in enumerate(m["roads"].get(k, [])):
+            xy = np.asarray(a, float).reshape(-1, 2) * 32
+            if len(xy) < 2: continue
+            w = (ws[i] if i < len(ws) and ws[i] else ROADS[k][0]) + (gp[i] if i < len(gp) and gp[i] else 0)
+            d = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]; cut = [0., 0.]
+            at = lambda t: [np.interp(t, d, xy[:, 0]), np.interp(t, d, xy[:, 1])]
+            for e, p in enumerate((xy[0], xy[-1])):
+                near = {}                                 # the other lines that touch this end, each by its nearest point
+                for q in tree.query_ball_point(p, 2.5):
+                    key = (K[q], I[q])
+                    if key != (k, i) and (key not in near or np.hypot(*(P[q] - p)) < np.hypot(*(P[near[key]] - p))): near[key] = q
+                same = [q for (c, _), q in near.items() if c in (HIGH if k in HIGH else FLAT)]
+                inner = np.array(at(min(d[-1], 8) if e == 0 else max(0, d[-1] - 8))); h = p - inner; h /= max(np.hypot(*h), 1e-6)
+                if same:
+                    out["joins"].append((k, *(p / 32), min(w, max(W[q] for q in same))))
+                    wide = max((W[q] for q in same if tip[max(0, q - 1):q + 2].any() and abs(H[q] @ h) > .9), default=0)
+                    if wide > w + 1:
+                        t = np.linspace(0, min(6 * (wide - w), .8 * d[-1]), 12); c = np.array([at(x if e == 0 else d[-1] - x) for x in t]); n = np.gradient(c, axis=0)
+                        n = np.c_[-n[:, 1], n[:, 0]] / np.maximum(np.hypot(*n.T), 1e-6)[:, None] * ((wide + (w - wide) * t / t[-1]) / 2)[:, None]
+                        out["tapers"].append((k, (np.vstack([c + n, (c - n)[::-1]]) / 32).tolist()))
+                    continue
+                for q in near.values():
+                    across = abs(h[0] * H[q][1] - h[1] * H[q][0])      # sine of the angle to the street: a street that carries straight on needs no cut
+                    if across > .5: cut[e] = max(cut[e], W[q] / 2 / across)
+                cut[e] = min(cut[e], .4 * d[-1])
+            t0, t1 = cut[0], d[-1] - cut[1]
+            if (cut[0] or cut[1]) and t1 - t0 < 2.5 * w: t0 = t1 = d[-1]; cut = [t0, 0]       # hardly any road left between the streets: all of it is street
+            part = lambda a, b: (np.vstack([at(a), xy[(d > a + .3) & (d < b - .3)], at(b)]) / 32).ravel().tolist()
+            out[(k, i)] = dict(line=part(t0, t1), stubs=[(part(*r), w) for r, c in (((0, t0), cut[0]), ((t1, d[-1]), cut[1])) if c])
+    return out
+
+def through_links(m):
+    """Ramps that a highway goes on over: from every motorway or trunk end where neither carries on, the straightest way along the ramps to the next one.
+    Zoomed out, where ramps are not drawn, these keep the highway in one piece."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from scipy.spatial import cKDTree
+    big = [k for k in ("motorway", "trunk") if m["roads"].get(k)]
+    if not big or not m["roads"].get("motorway_link"): return []
+    P, H, _, K, I = sampled(m, big); tree = cKDTree(P)
+    Q, _, _, _, J = sampled(m, ["motorway_link"], 4); links = cKDTree(Q); n = len(Q)
+    a = np.flatnonzero(J[1:] == J[:-1]); pairs = [np.c_[a, a + 1]]
+    first = np.r_[0, np.flatnonzero(J[1:] != J[:-1]) + 1]; tips = np.r_[first, first[1:] - 1, n - 1]
+    for t in tips: pairs.append(np.array([(t, q) for q in links.query_ball_point(Q[t], 4) if J[q] != J[t]]).reshape(-1, 2))
+    E = np.vstack(pairs).astype(int); vec = Q[E[:, 1]] - Q[E[:, 0]]; size = np.maximum(np.hypot(*vec.T), .1)
+    hit = tree.query(Q)[0] < 3                            # ramp points on a motorway or trunk
+    out = []
+    for k in big:
+        for i, line in enumerate(m["roads"][k]):
+            xy = np.asarray(line, float).reshape(-1, 2) * 32
+            if len(xy) < 2: continue
+            for p, inner in ((xy[0], xy[min(1, len(xy) - 1)]), (xy[-1], xy[-2])):
+                if any((K[q], I[q]) != (k, i) for q in tree.query_ball_point(p, 4)): continue
+                start = links.query_ball_point(p, 4)
+                if not start: continue
+                h = (p - inner) / max(np.hypot(*(p - inner)), 1e-6)
+                along = (vec * h).sum(1) / size; turn = lambda s: size * (3 - 2 * s * along)      # going straight on is cheapest
+                g = coo_matrix((np.r_[turn(1), turn(-1)], (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (n, n)).tocsr()
+                dist, prev, _ = dijkstra(g, indices=start, min_only=True, return_predecessors=True, limit=3000)
+                far = np.hypot(*(Q - p).T) > 15
+                goal = np.flatnonzero(hit & far & np.isfinite(dist))
+                if not len(goal): continue
+                j = goal[np.argmin(dist[goal])]; way = [j]
+                while prev[way[-1]] >= 0: way.append(prev[way[-1]])
+                out.append((np.vstack([p, Q[way[::-1]]]) / 32).ravel().tolist())
+    return out
+
+def scraps(m):
+    """{block zoom: {(class, i)}}: streets left standing alone when the smaller roads that join them are not drawn yet; they are left out as well."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    out = {}
+    for z, least in ((2, 1000), (3, 500)):               # metres of road that may stand alone
+        P, _, _, K, I = sampled(m, [k for k in ROADS if k in m["roads"] and ROADS[k][2] <= z and k not in AERO], 3)
+        new = np.r_[True, (I[1:] != I[:-1]) | (K[1:] != K[:-1])]; own = np.cumsum(new) - 1; first = np.flatnonzero(new); tips = np.r_[first, first[1:] - 1, len(P) - 1]
+        E = np.array([(own[t], own[q]) for t, qs in zip(tips, cKDTree(P).query_ball_point(P[tips], 4)) for q in qs])
+        group = connected_components(coo_matrix((np.ones(len(E)), E.T), (len(first), len(first))))[1]
+        size = np.bincount(group, np.bincount(own) * 3.)
+        out[z] = {(K[f], int(I[f])) for j, f in enumerate(first) if size[group[j]] < least and K[f] not in HIGH}
+    return out
+
+def airfield(m):
+    """(apron, paved): paving that lies wholly along a runway belongs to the airfield, so it is drawn like the rest of it and not like a street."""
+    paved = m["surface"].get("paved", []); apron = list(m["surface"].get("apron", []))
+    if not m["roads"].get("runway"): return apron, paved
+    from scipy.spatial import cKDTree
+    P, _, W, _, _ = sampled(m, ["runway"], 5); tree = cKDTree(P); rest = []
+    for rings in paved:
+        d, j = tree.query(np.asarray(rings[0], float) * 32)
+        (apron if (d < W[j] / 2 + 15).all() else rest).append(rings)
+    return apron, rest
+
 def medians(m, line):
     """The line between the two carriageways of a motorway where their surfaces touch or overlap: {span layer (0 = ground): [path]}.
     Each point sits between the two centre lines, shared out by their widths, so it stays in the middle of the paved band."""
@@ -213,9 +348,14 @@ def medians(m, line):
     for o in np.unique(own):
         ix = np.flatnonzero(own == o); run = []
         for i in list(ix) + [-1]:
-            if i >= 0 and not np.isnan(side[i, 0]) and (not run or layer[i] == layer[run[-1]]): run.append(i); continue
-            if len(run) >= 4: out.setdefault(int(layer[run[0]]), []).append(line(list((side[run] / 32).ravel())))
-            run = [i] if i >= 0 and not np.isnan(side[i, 0]) else []
+            if i >= 0 and not np.isnan(side[i, 0]): run.append(i); continue
+            if len(run) >= 15:                            # 60 m or more: shorter bits look like scratches on the road
+                cuts = [0] + [n for n in range(1, len(run)) if layer[run[n]] != layer[run[n - 1]]] + [len(run)]
+                cuts = [0] + [a for a, b in zip(cuts[1:], cuts[2:]) if b - a > 5] + [len(run)]      # a bridge that is only crossed does not change the level
+                for a, b in zip(cuts, cuts[1:]):
+                    q = run[a:b + 1]                      # one point into the next piece, so they meet
+                    if len(q) > 1: out.setdefault(int(layer[q[0]]), []).append(line(list((side[q] / 32).ravel())))
+            run = []
     return out
 
 def pick(group, box, pad=0):
@@ -258,33 +398,34 @@ def render(job):
         for p in pick(G["roads"].get("pier", NONE), box, 1):
             w = max(.6 * px, G["width"].get("pier", {}).get(id(p), 2) * M)
             c.drawPath(p, stroke(P["coast"], w + max(.5 * px, M), cap=skia.Paint.kButt_Cap)); c.drawPath(p, stroke(P["land"], w, cap=skia.Paint.kButt_Cap))
-    if z >= 4:
+    if z >= 3:
         for k in ("building", "enterable"):
             bf, bl = fill(P[k]), stroke(P[k + "Line"], px)
-            for p in surfp(k): c.drawPath(p, bf); c.drawPath(p, bl)
-    # rails: solid lines, after buildings and before roads; bridges after the roads, tunnels dashed and faded
-    def draw_rails(groups, casing=False, tunnel=False):
-        for kind, grp in groups.items():
-            mw, mpx, z0 = RAIL.get(kind, RAIL_OTHER)
-            if z < z0: continue
-            w = max(mpx * px, mw * M)
-            for p in pick(grp, box, 1):
-                if casing: c.drawPath(p, stroke(P["railCase"], w + 2 * px, cap=skia.Paint.kButt_Cap))
-                if tunnel:
-                    f = stroke(P["rail"], w, [max(3 * px, 6 * M), max(2 * px, 4 * M)], skia.Paint.kButt_Cap); f.setAlpha(110); c.drawPath(p, f)
-                else: c.drawPath(p, stroke(P["rail"], w, cap=skia.Paint.kButt_Cap))
-    def rails(where, casing=False):
-        for (w_, kind), grp in G["rails"].items():
-            if w_ == where: draw_rails({kind: grp}, casing=casing, tunnel=(where == "tunnel"))
-    rails("tunnel"); rails("ground")
+            for p in surfp(k):
+                c.drawPath(p, bf)
+                if z >= 4: c.drawPath(p, bl)
+    # rails: pale bands with an edge, over the streets and under the highways; bridges after the roads, tunnels dashed and faded
+    def draw_rails(groups, casing=False, tunnel=False, wide=1):
+        todo = [(p, max(mpx * px, mw * M * wide)) for kind, grp in groups.items() for mw, mpx, z0 in [RAIL.get(kind, RAIL_OTHER)] if z >= z0 for p in pick(grp, box, 1)]
+        butt = dict(cap=skia.Paint.kButt_Cap)
+        if tunnel:
+            for p, w in todo: f = stroke(P["railLine"], min(w, 3 * M + px), [max(3 * px, 6 * M), max(2 * px, 4 * M)], **butt); f.setAlpha(110); c.drawPath(p, f)
+            return
+        if casing:                                       # a bridge: a gap on both sides, so it stands clear of what it crosses
+            for p, w in todo: c.drawPath(p, stroke(P["urban"], w + 3.5 * px, **butt))
+        for p, w in todo: c.drawPath(p, stroke(*((P["railCase"], w + 1.6 * px) if w >= 2.5 * px else (P["railLine"], w)), **butt))
+        for p, w in todo:                                # side by side tracks run together into one band
+            if w >= 2.5 * px: c.drawPath(p, stroke(P["rail"], w, **butt))
+    def rails(where, casing=False): draw_rails({kind: grp for (w_, kind), grp in G["rails"].items() if w_ == where}, casing=casing, tunnel=where == "tunnel", wide=VIADUCT if where == "bridge" else 1)
+    rails("tunnel")
     order = [k for k in ROADS if z >= ROADS[k][2] and k in G["roads"]]
     width = {k: max(ROADS[k][1] * px, ROADS[k][0] * M) for k in order}
     edge = lambda w: w + (2 * px if w / px >= 4 else 1 * px if w / px >= 2 else .6 * px)
-    lowmw = z < 4                                        # zoomed out: motorways thin, no casing, no median fill (as heavy as on the reference)
+    low = z < 4                                          # zoomed out: every highway is as wide as its own carriageway, without the gap to the other one
     def wk(k, p):
-        if lowmw and k == "motorway": return max(.7 * px, G["nogap"].get(k, {}).get(id(p), ROADS[k][0]) * M)
+        if low and k in HIGH: return max(ROADS[k][1] * px, G["nogap"].get(k, {}).get(id(p), ROADS[k][0]) * M)
         return max(ROADS[k][1] * px, G["width"][k][id(p)] * M) if id(p) in G["width"].get(k, {}) else width[k]
-    roads = {k: [p for p in pick(G["roads"][k], box, 1) if z >= 5 or G["kind"].get(id(p)) != "parking_aisle"] for k in order}
+    roads = {k: [p for p in pick(G["roads"][k], box, 1) if (z >= 5 or G["kind"].get(id(p)) != "parking_aisle") and id(p) not in G["alone"].get(z, ())] for k in order}
     for k in AERO:                                       # runways and taxiways: flat ends, no casing, under everything
         if k == "runway" and "runway" in G["surface"]: continue      # their painted outline is drawn instead
         for p in roads.get(k, []): c.drawPath(p, stroke(P["road"][k][0], wk(k, p), cap=skia.Paint.kButt_Cap))
@@ -302,37 +443,53 @@ def render(job):
     roads = {k: [p for p in ps if id(p) not in G["tunnel"]] for k, ps in roads.items()}
     paved = [k for k in order if k not in THIN and k not in AERO]
     pv = surfp("paved") if z >= 3 else []
-    ap = surfp("apron") if z >= 2 else []
-    for p in ap: c.drawPath(p, fill(P["apron"]))
-    def casing(k, p):
-        return not (lowmw and k == "motorway")
-    # all casings, then all fills with the biggest roads last: a side street opens into the main road without a line across it
-    for k in paved:
-        for p in roads[k]:
-            if casing(k, p): c.drawPath(p, stroke(P["road"][k][1], edge(wk(k, p))))
-    for p in pv: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))      # paved ground (plazas, car parks, junction aprons) is road surface: same casing, fill under the road fills
-    for p in pv: c.drawPath(p, fill(P["paved"]))
-    for p in surfp("runway"): c.drawPath(p, fill(P["road"]["runway"][0]))      # runways as painted, over the paving around them
-    for k in paved:
-        for p in roads[k]: c.drawPath(p, stroke(P["road"][k][0], wk(k, p)))
+    for p in surfp("apron"): c.drawPath(p, fill(P["apron"]))
+    def tips(p, by, paint):                              # a flat end drawn a little longer
+        for x, y, x1, y1 in G["ends"].get(id(p), []):
+            d = max(math.hypot(x - x1, y - y1), 1e-9); hx, hy = (x - x1) / d, (y - y1) / d
+            c.drawLine(x - hx * px / 2, y - hy * px / 2, x + hx * by, y + hy * by, paint)
+    def draw_roads(ks, ground=False):
+        """all casings, then all fills with the biggest roads last: a side street opens into the main road without a line across it"""
+        for part in (1, 0):
+            for k in ks:
+                cap = skia.Paint.kButt_Cap if k in FLAT else skia.Paint.kRound_Cap; col = P["road"][k][part] if part or low <= (k in FLAT) else P["far"]      # streets are hairlines when zoomed out, so they are brighter there
+                for p in roads[k]:
+                    w = wk(k, p); q = stroke(col, edge(w) if part else w, cap=cap); c.drawPath(p, q)
+                    if part and k in FLAT: tips(p, (edge(w) - w) / 2, q)
+                for u, v, w in G["joins"].get(k, []) if k in FLAT else []:
+                    w = max(ROADS[k][1] * px, w * M)
+                    if box[0] - w <= u <= box[2] + w and box[1] - w <= v <= box[3] + w: c.drawCircle(u, v, (edge(w) if part else w) / 2, fill(col))
+                for p in pick(G["tapers"][k], box, 1) if k in FLAT and not low else []: c.drawPath(p, stroke(col, 2 * px) if part else fill(col))
+            if part and ground:                          # paved ground (plazas, car parks, junction aprons) is road surface: same casing, fill under the road fills
+                for p in pv: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
+                for p in pv: c.drawPath(p, fill(P["paved"]))
+                for p in surfp("runway"): c.drawPath(p, stroke(P["road"]["runway"][1], px if z < 4 else 2 * px)); c.drawPath(p, fill(P["road"]["runway"][0]))      # runways as painted, over the paving around them
+    draw_roads([k for k in paved if k not in HIGH], ground=True)
+    rails("ground")
+    if z < ROADS["motorway_link"][2]:                    # the ramps a highway goes on over, before ramps are drawn
+        w = max(ROADS["trunk"][1] * px, ROADS["motorway_link"][0] * M); ps = pick(G["through"], box, 1)
+        for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][1], edge(w)))
+        for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][0], w))
+    draw_roads([k for k in paved if k in HIGH])
     def draw_medians(layer):
         if z >= 4 and layer in G["median"]:
             mp = stroke(P["road"]["motorway"][1], max(.8 * px, 1.2 * M), cap=skia.Paint.kButt_Cap)
-            for p in pick(G["median"][layer], box, 1): c.drawPath(p, mp)
+            clear = stroke(P["road"]["motorway"][0], 6 * M, cap=skia.Paint.kButt_Cap)      # first over the edges of the two bridges, which meet here
+            for q in (clear, mp) if layer else (mp,):
+                for p in pick(G["median"][layer], box, 1): c.drawPath(p, q)
     draw_medians(0)
     # bridges: each way's stretch on a span drawn again, casing then fill, lowest layer first, so the upper way passes over
     if z >= 3:
         for layer in sorted(set(G["span_paths"]) | set(G["bridge_layers"]) | set(G["rail_spans"])):
-            pieces = [(k, sp, base) for k, sp, base in G["span_paths"].get(layer, []) if k in order]
-            bx = [(k, sp, base) for k, sp, base in pieces if sp.computeTightBounds().intersects(skia.Rect(*box))]
-            for k, sp, base in bx:
-                if casing(k, base): c.drawPath(sp, stroke(P["road"][k][1], edge(wk(k, base)), cap=skia.Paint.kButt_Cap))
-            for k, sp, base in bx: c.drawPath(sp, stroke(P["road"][k][0], wk(k, base), cap=skia.Paint.kButt_Cap))
+            bx = [x for x in G["span_paths"].get(layer, []) if x[0] in order and x[1].computeTightBounds().intersects(skia.Rect(*box))]
+            for k, sp, base in bx: c.drawPath(sp, stroke(P["road"][k][1], edge(wk(k, base)), cap=skia.Paint.kButt_Cap))
+            for k, sp, base in bx:                       # the fill runs a little over the end, or a fine line shows across the road there
+                q = stroke(P["road"][k][0], wk(k, base), cap=skia.Paint.kButt_Cap); c.drawPath(sp, q); tips(sp, px, q)
             draw_medians(layer)
-            if layer in G["bridge_layers"]: draw_rails(G["bridge_layers"][layer], casing=True)
+            if layer in G["bridge_layers"]: draw_rails(G["bridge_layers"][layer], casing=True, wide=VIADUCT)
             if layer in G["rail_spans"]: draw_rails(G["rail_spans"][layer], casing=True)
     else:
-        for layer in sorted(G["bridge_layers"]): draw_rails(G["bridge_layers"][layer], casing=True)
+        for layer in sorted(G["bridge_layers"]): draw_rails(G["bridge_layers"][layer], casing=True, wide=VIADUCT)
     rails("bridge", casing=True)
     if z >= 5 and G["points"]:                           # level crossings: a small cross
         r = max(2 * px, 3 * M); cp = stroke(P["crossing"], max(.8 * px, .5 * M))

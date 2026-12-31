@@ -13,18 +13,19 @@ enum Tone {
 struct GlyphBand: View {
     let tone: Color
     var slug = ""
+    var size: CGFloat = 58
     var body: some View {
         ZStack {
             tone
             glyph.foregroundStyle(.black)
         }
-        .clipped()
+        .clipped().accessibilityHidden(true)
     }
     @ViewBuilder private var glyph: some View {
         switch Blip.style(for: slug).glyph {
-        case .symbol(let n): Image(systemName: n).font(.system(size: 58, weight: .bold))
-        case .text(let t): Text(t).font(.system(size: 76, weight: .heavy, design: .rounded))
-        case .dot: Image(systemName: "mappin").font(.system(size: 58, weight: .bold))
+        case .symbol(let n): Image(systemName: n).font(.system(size: size, weight: .bold))
+        case .text(let t): Text(t).font(.system(size: size * 1.3, weight: .heavy, design: .rounded))
+        case .dot: Image(systemName: "mappin").font(.system(size: size, weight: .bold))
         }
     }
 }

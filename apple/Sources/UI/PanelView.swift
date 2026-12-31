@@ -14,18 +14,18 @@ struct PanelView: View {
                     Button { atlas.openList = nil } label: { Label("100%", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     Spacer()
                 } else {
-                    Text(atlas.mode == .ask ? "Leonida Atlas" : atlas.mode == .checklist ? "100% Checklist" : atlas.mode == .missables ? "Missables" : atlas.mode.title).titleStyle(atlas.low ? 21 : 26).contentTransition(.numericText())
+                    Text(atlas.mode == .ask ? "Leonida Atlas" : atlas.mode == .checklist ? "100% Checklist" : atlas.mode == .missables ? "Missables" : atlas.mode.title).titleStyle(small: atlas.low).contentTransition(.numericText())
                     Spacer()
                     if atlas.mode == .ask {
-                        Button { atlas.chat.messages = []; atlas.chat.resetEngines() } label: { Image(systemName: "square.and.pencil") }
+                        Button { atlas.chat.messages = []; atlas.chat.resetEngines() } label: { Image(systemName: "square.and.pencil").buttonSymbol() }
                             .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("New chat").help("New chat").disabled(atlas.chat.messages.isEmpty)
                     }
-                    Button { atlas.showSettings = true } label: { Image(systemName: "gearshape") }
+                    Button { atlas.showSettings = true } label: { Image(systemName: "gearshape").buttonSymbol() }
                         .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("Settings").help("Settings")
                 }
             }
             .frame(minHeight: 34)
-            .padding(.horizontal, atlas.low ? 16 : 20).padding(.top, atlas.low ? 8 : 16).padding(.bottom, atlas.low ? 4 : 8)
+            .padding(.horizontal, atlas.low ? 16 : 20).padding(.top, atlas.low ? 8 : atlas.phone ? 0 : 16).padding(.bottom, atlas.low ? 4 : 8)
             if let e = atlas.loadError {
                 ContentUnavailableView("Couldn’t Load the Map", systemImage: "exclamationmark.triangle", description: Text(e))
             } else {
@@ -52,7 +52,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused).autocorrectionDisabled()
+            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused).autocorrectionDisabled().submitLabel(.search).accessibilityLabel(prompt)
             if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Clear") }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -66,7 +66,7 @@ extension View {
     /// Grouped list that lets the glass panel show through.
     func panelList() -> some View {
         #if os(iOS)
-        listStyle(.insetGrouped).scrollContentBackground(.hidden)
+        listStyle(.insetGrouped).scrollContentBackground(.hidden).contentMargins(.top, 6, for: .scrollContent).listSectionSpacing(.compact).scrollDismissesKeyboard(.immediately)
         #else
         listStyle(.inset).alternatingRowBackgrounds(.disabled).scrollContentBackground(.hidden)
         #endif
@@ -140,7 +140,7 @@ struct FiltersView: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
-            Button { atlas.openCategory = c } label: { Image(systemName: "chevron.right").foregroundStyle(.tertiary).frame(width: 24, height: 24).contentShape(Rectangle()) }
+            Button { atlas.openCategory = c } label: { Image(systemName: "chevron.right").foregroundStyle(.tertiary).frame(width: 24, height: 24).finger() }
                 .buttonStyle(.plain).accessibilityLabel("List \(c.name)")
         }
         .padding(.vertical, 3)
@@ -230,7 +230,7 @@ struct LineRow: View {
     var body: some View {
         let v = atlas.value(line), need = atlas.hard ? line.full : line.target, done = v >= need
         HStack(spacing: 10) {
-            Button { atlas.setTyped(line, done ? 0 : need) } label: { Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(done ? .green : .secondary) }
+            Button { atlas.setTyped(line, done ? 0 : need) } label: { Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(done ? .green : .secondary).finger() }
                 .buttonStyle(.plain).accessibilityLabel("\(line.name) \(done ? "complete" : "not complete")")
             VStack(alignment: .leading, spacing: 3) {
                 Text(line.name).foregroundStyle(done ? .secondary : .primary)
@@ -337,12 +337,12 @@ struct FoundButton: View {
     @State private var burst = 0
     var body: some View {
         let on = atlas.found.contains(item.ref)
-        Button { withAnimation(.snappy) { atlas.setFound(item, !on) }; if !on { burst += 1 } } label: { Image(systemName: on ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce, value: burst).font(.title3).foregroundStyle(on ? Color.accentColor : .secondary) }
+        Button { withAnimation(.snappy) { atlas.setFound(item, !on) }; if !on { burst += 1 } } label: { Image(systemName: on ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce, value: burst).font(.title3).foregroundStyle(on ? Color.accentColor : .secondary).finger() }
             .buttonStyle(.plain).overlay { Burst(trigger: burst, count: 14) }.zIndex(1)
             #if os(iOS)
             .sensoryFeedback(.success, trigger: burst)
             #endif
-            .accessibilityLabel(on ? "Found" : "Not found")
+            .accessibilityLabel(item.name).accessibilityValue(on ? "Found" : "Not found")
     }
 }
 

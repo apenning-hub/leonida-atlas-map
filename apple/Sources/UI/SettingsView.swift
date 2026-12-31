@@ -30,8 +30,9 @@ struct SettingsView: View {
                 }
                 Section {
                     Picker("Map style", selection: $mapStyle) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }
+                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .game)
                     Toggle("Area Outlines", isOn: $areaOutlines)
-                } header: { Text("Map") } footer: { Text("Game Map is the in-game map. Atlas Drawn is our own map, drawn from open data. Both follow light and dark appearance. Area Outlines shows the dashed borders of regions and neighbourhoods.") }
+                } header: { Text("Map") } footer: { Text("Game Map is the in-game map. Atlas Drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
                 aboutSection
             }
             .formStyle(.grouped)
@@ -64,7 +65,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack { Text(k.title).font(.body.weight(.semibold)); if k == .quick { Text("Works now").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.green.opacity(0.2), in: Capsule()).foregroundStyle(.green) } }
                     Text(k.about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(k.costAndPrivacy).font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    Text(k.costAndPrivacy).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(picked ? Color.accentColor : .secondary)
@@ -206,28 +207,27 @@ struct WelcomeView: View {
 
     private let pages: [(symbol: String, title: String, text: String)] = [
         ("sparkles", "Ask anything", "Type a question like “where are the gun shops?” or “what can I miss in Chapter 1?” and the places get pinned on the map."),
-        ("mappin.and.ellipse", "Tap pins, tick things off", "Tap a pin for details. Mark what you’ve found, follow routes, and track your progress toward 100%."),
+        ("mappin.and.ellipse", "Tap pins, tick things off", "Tap a pin for details. Mark what you’ve found, follow routes, and track your progress toward 100%. Darker buildings are ones you can enter: the map key is in Settings."),
         ("bolt.fill", "Choose how it answers", ""),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 12)
             let p = pages[page]
-            VStack(spacing: 16) {
-                Image(systemName: p.symbol).font(.system(size: 56)).foregroundStyle(Color.accentColor).frame(height: 70).symbolEffect(.bounce, value: page)
-                Text(p.title).font(.largeTitle.bold()).multilineTextAlignment(.center)
+            GeometryReader { g in ScrollView { VStack(spacing: 16) {
+                Image(systemName: p.symbol).font(.system(size: 56)).foregroundStyle(Color.accentColor).frame(height: 70).symbolEffect(.bounce, value: page).accessibilityHidden(true)
+                Text(p.title).font(.largeTitle.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if page < 2 { Text(p.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center) } else { engineText }
             }
-            .padding(.horizontal, 28).frame(maxWidth: 520)
+            .padding(.horizontal, 28).padding(.vertical, 24).frame(maxWidth: 520)
+            .frame(maxWidth: .infinity, minHeight: g.size.height) }.scrollBounceBehavior(.basedOnSize) }
             .id(page).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
-            Spacer(minLength: 12)
-            HStack(spacing: 8) { ForEach(0..<3, id: \.self) { Circle().fill(page == $0 ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8) } }.padding(.bottom, 16)
+            HStack(spacing: 8) { ForEach(0..<3, id: \.self) { Circle().fill(page == $0 ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8) } }.accessibilityElement().accessibilityLabel("Page \(page + 1) of 3").padding(.vertical, 12)
             VStack(spacing: 10) {
                 Button { next() } label: { Text(page < 2 ? "Continue" : "Get Started").font(.headline).frame(maxWidth: .infinity, minHeight: 36) }
                     .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
                 if page == 2 { Button("Choose Another Way…") { finish(); atlas.showSettings = true }.controlSize(.large) }
-                else { Button("Skip") { finish() }.controlSize(.large).foregroundStyle(.secondary) }
+                else { Button { finish() } label: { Text("Skip").finger() }.controlSize(.large).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: 420).padding(.horizontal, 28).padding(.bottom, 24)
         }

@@ -5,7 +5,7 @@ import IOSurface
 import UIKit
 #endif
 
-/// Loads map squares (the bundled pictures, with the district lines and names drawn over them) off the main thread and
+/// Loads map squares (the bundled pictures, with the district borders drawn over them) off the main thread and
 /// keeps them, so a square is only ever decoded once while there's memory for it. Squares are decoded straight into
 /// memory the GPU reads.
 @MainActor
@@ -31,12 +31,15 @@ final class TileStore {
     private let limit = 180     // squares kept, 4 MB each
     static let warmZ = 3        // whole island kept loaded up to this detail
     #else
-    private let limit = 48
+    private let limit = UIDevice.current.userInterfaceIdiom == .pad ? 72 : 48
     static let warmZ = 2
     #endif
+    /// How many squares the map may ask for at once, besides the backdrop.
+    var room: Int { limit - backdrop.count - 4 }
+    private var wanted: Set<TileKey> = []
     /// Where the map can be looked at.
     static let area = GameWorld.island.insetBy(dx: -4000, dy: -3000)
-    private static let pixels = 1024
+    nonisolated private static let pixels = 1024
 
     init(theme: MapTheme) {
         self.theme = theme
@@ -46,9 +49,9 @@ final class TileStore {
             let n = 1 << z
             for y in 0..<n { for x in 0..<n where TileKey(z: z, x: x, y: y).rect.intersects(Self.area) { backdrop.append(TileKey(z: z, x: x, y: y)) } }
         }
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let m = MapOverlay.shared
-            await MainActor.run { self?.ready(m) }
+        Task { [weak self] in
+            let m = await Task.detached(priority: .userInitiated) { MapOverlay.shared }.value
+            self?.ready(m)
         }
         #if os(iOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -83,11 +86,11 @@ final class TileStore {
     func setShowOutlines(_ on: Bool) {
         if overlay?.setShowOutlines(on) == true { invalidate() }
     }
-    func setOutlines(_ named: [(name: String, points: [[Double]])]) {
-        guard let overlay else { pendingOutlines = named; return }
-        overlay.setOutlines(named); invalidate()
+    func setDistricts(_ s: [DistrictSection]) {
+        guard let overlay else { pendingDistricts = s; return }
+        overlay.setDistricts(s); invalidate()
     }
-    private var pendingOutlines: [(name: String, points: [[Double]])]?
+    private var pendingDistricts: [DistrictSection]?
 
     private func invalidate() {
         generation += 1
@@ -107,13 +110,14 @@ final class TileStore {
     func want(_ keys: [TileKey]) {
         guard overlay != nil else { return }
         let set = Set(keys)
+        wanted = set
         for (k, op) in jobs where !set.contains(k) && !warming.contains(k) && !op.isExecuting { op.cancel(); jobs[k] = nil }
         for k in keys where images[k] == nil && jobs[k] == nil { load(k, .normal) }
     }
 
     private func load(_ k: TileKey, _ priority: Operation.QueuePriority) {
         guard let overlay else { return }
-        if let p = pendingOutlines { pendingOutlines = nil; overlay.setOutlines(p) }
+        if let p = pendingDistricts { pendingDistricts = nil; overlay.setDistricts(p) }
         let op = BlockOperation(), theme = theme, gen = generation, imagery = imagery
         op.queuePriority = priority
         op.addExecutionBlock { [weak self, weak op] in
@@ -137,14 +141,12 @@ final class TileStore {
     }
 
     private func trim(to n: Int) {
-        for k in images.keys.filter({ $0.z > Self.warmZ }).sorted(by: { lastUsed[$0, default: 0] < lastUsed[$1, default: 0] }).prefix(max(0, images.count - n)) {
-            images[k] = nil; lastUsed[k] = nil
-        }
+        for k in TilePlan.evict(lastUsed, downTo: n, warmZ: Self.warmZ, wanted: wanted) { images[k] = nil; lastUsed[k] = nil }
     }
 
     // MARK: drawing
 
-    private static let seaLock = NSLock()
+    nonisolated private static let seaLock = NSLock()
     nonisolated(unsafe) private static var seas: [String: IOSurface] = [:]      // by style and theme
 
     nonisolated private static func surface() -> IOSurface? {

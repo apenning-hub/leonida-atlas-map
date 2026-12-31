@@ -174,8 +174,9 @@
     <p class="secfoot privacy">Your API keys are stored only in this browser and are sent only to the provider you choose. Nothing goes through any server of ours. Chats with Quick Answers and on-device models never leave your device.</p>
     <p class="sechead">Map style</p>
     <div class="seg" id="styleseg" role="tablist" aria-label="Map style"><button type="button" role="tab" data-style="game" aria-selected="true">Game map</button><button type="button" role="tab" data-style="atlas" aria-selected="false">Atlas drawn</button></div>
+    <ul id="mapkey" aria-label="Map key"></ul>
     <ul class="list inset"><li class="row"><span class="rl">Area outlines</span><label class="switch"><input type="checkbox" id="outlinesToggle" aria-label="Area outlines" checked><span></span></label></li></ul>
-    <p class="secfoot">Game map is the in-game map. Atlas drawn is our own map, drawn from open data; its darker buildings are ones you can enter. The moon button switches either one to night. Area outlines shows the dashed borders of regions and neighbourhoods.</p>
+    <p class="secfoot">Game map is the in-game map. Atlas drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. The moon button switches either one to night. Area outlines shows the borders of counties and neighbourhoods as fine dots.</p>
     <ul class="list inset"><li class="row"><button type="button" class="rowbtn" id="mapSave">Save Whole Map for Offline Use</button></li></ul>
     <p class="secfoot testres" id="mapRes" role="status"></p>
     <p class="sechead">Your progress</p>
@@ -200,7 +201,7 @@
     <header class="dlghead"><span></span><h2>Welcome to Leonida Atlas</h2><span></span></header>
     <div class="wcards">
       <div class="wcard"><i>1</i><div><b>Ask anything</b><span>Type a question like “where are the gun shops” and the answer lands on the map as pins.</span></div></div>
-      <div class="wcard"><i>2</i><div><b>Tap pins, tick things off</b><span>Tap a pin for details and mark it Found. Your 100% and missables lists are remembered on this device.</span></div></div>
+      <div class="wcard"><i>2</i><div><b>Tap pins, tick things off</b><span>Tap a pin for details and mark it Found. Your 100% and missables lists are remembered on this device. Buildings in a darker colour are ones you can enter: the map key is in Settings.</span></div></div>
       <div class="wcard"><i>3</i><div><b>Pick how it answers</b><span>Quick answers work right now, offline, with no setup. For smarter replies, open Settings (the gear) any time.</span></div></div>
     </div>
     <div class="wgo"><button class="bigbtn" value="ok">Get Started</button></div>

@@ -8,6 +8,7 @@ final class AtlasData: @unchecked Sendable {
     let itemByRef: [String: MapItem]
     let itemsByCat: [String: [MapItem]]
     let sections: [DistrictSection]
+    let landmarks: [RawLandmark]      // for the names on the map
     let sectionRings: [[(Double, Double)]]
     let credit: String
     private let index: PlaceIndex
@@ -76,7 +77,7 @@ final class AtlasData: @unchecked Sendable {
         items = out
         itemByRef = Dictionary(out.map { ($0.ref, $0) }, uniquingKeysWith: { a, _ in a })
         itemsByCat = Dictionary(grouping: out.filter { $0.kind == .location }, by: \.cat)
-        sections = open.sections
+        sections = open.sections; landmarks = open.landmarks
         sectionRings = open.sections.map { $0.points.compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil } }
         credit = open.credit ?? ""
         index = PlaceIndex(out)

@@ -32,12 +32,12 @@ struct ChatView: View {
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button { atlas.showSettings = true } label: {
-                Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.caption(11)).foregroundStyle(Theme.quiet).lineLimit(1)
+                Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.note).foregroundStyle(Theme.quiet).lineLimit(1)
             }
             .buttonStyle(.plain).padding(.horizontal, 6).accessibilityHint("Opens Settings to change how it answers")
             HStack(spacing: 8) {
                 TextField("Ask About Leonida", text: $chat.input)
-                    .textFieldStyle(.plain).font(Theme.body(15))
+                    .textFieldStyle(.plain).accessibilityLabel("Ask About Leonida").font(Theme.message)
                     .focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 11)
                     .background(.background.opacity(0.9), in: Capsule())
@@ -49,9 +49,9 @@ struct ChatView: View {
                     .disabled(chat.busy || chat.input.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 12)
         // what scrolls under the field fades out, so the two never read as one
-        .background { Rectangle().fill(.regularMaterial).mask { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)) }.ignoresSafeArea() }
+        .background { Rectangle().fill(.regularMaterial).mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16); Color.black } }.ignoresSafeArea() }
     }
 
     private var emptyState: some View {
@@ -80,7 +80,7 @@ struct MessageRow: View {
         if message.role == .user {
             HStack {
                 Spacer(minLength: 40)
-                Text(message.text).font(Theme.body(15)).foregroundStyle(.white)
+                Text(message.text).font(Theme.message).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(.blue, in: RoundedRectangle(cornerRadius: Theme.radius))
             }
@@ -90,7 +90,7 @@ struct MessageRow: View {
                     if message.text.isEmpty && message.streaming { Label("Looking…", systemImage: "ellipsis").symbolEffect(.variableColor.iterative).foregroundStyle(Theme.quiet) }
                     else { Text(rendered) }
                 }
-                .font(Theme.body(15)).textSelection(.enabled)
+                .font(Theme.message).textSelection(.enabled)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.radius))
                 Spacer(minLength: 24)

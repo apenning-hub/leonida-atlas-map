@@ -94,10 +94,10 @@ struct RunCard: View {
                 Spacer()
                 if let s = run.started, let t = run.tour {
                     TimelineView(.periodic(from: s, by: 1)) { c in
-                        Text(Run.clock(run.took ?? c.date.timeIntervalSince(s))).font(.callout.weight(.bold)).monospacedDigit() + Text("  of \(Trip.clock(t.seconds))").font(.callout).foregroundStyle(.secondary)
+                        Text("\(Text(Run.clock(run.took ?? c.date.timeIntervalSince(s))).fontWeight(.bold))  \(Text("of \(Trip.clock(t.seconds))").foregroundStyle(.secondary))").font(.callout).monospacedDigit()
                     }
                 }
-                Button { withAnimation(.snappy) { atlas.endRun() } } label: { Image(systemName: "xmark").fontWeight(.bold) }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("End run")
+                Button { withAnimation(.snappy) { atlas.endRun() } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("End run")
             }
             if let t = run.tour, run.started == nil { TourStart(atlas: atlas, tour: t) } else {
             if run.stops.count > 40 { ProgressView(value: Double(run.at), total: Double(run.stops.count)).tint(Tone.pink) } else { HStack(spacing: 3) {
@@ -186,14 +186,17 @@ struct TourStart: View {
 struct NearYou: View {
     @Bindable var atlas: AtlasModel
     let me: CGPoint
+    @AppStorage("nearFolded") private var folded = false       // on a phone: just the title, with the map to look at
     var body: some View {
-        let near = atlas.nearest(to: me, 4)
+        let near = atlas.nearest(to: me, atlas.phone ? 3 : 4), short = folded && atlas.phone
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Closest to You").font(.headline)
+                Text(short ? near.first.map { "Closest: \($0.name)" } ?? "Closest to You" : "Closest to You").font(.headline).lineLimit(1)
                 Spacer()
-                Button { withAnimation(.snappy) { atlas.me = nil } } label: { Image(systemName: "xmark").fontWeight(.bold) }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Remove your pin")
+                if atlas.phone { Button { withAnimation(.snappy) { folded.toggle() } } label: { Image(systemName: folded ? "chevron.up" : "chevron.down").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(folded ? "Show the list" : "Hide the list") }
+                Button { withAnimation(.snappy) { atlas.me = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Remove your pin")
             }
+            if !short {
             if near.isEmpty { Text("Nothing left to find. Drag your pin, or turn on a filter.").font(.callout).foregroundStyle(.secondary) }
             ForEach(near) { i in
                 let b = Bearing(from: i, x: me.x, y: me.y)      // from it to you, so turn it round
@@ -211,8 +214,9 @@ struct NearYou: View {
             }
             if near.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.shown) } } label: { Label("Start a Run from Here", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large) }
             Text("Drag your pin to where you are in the game.").font(.caption).foregroundStyle(.secondary)
+            }
         }
-        .padding(14).frame(width: 320)
+        .padding(.horizontal, 14).padding(.vertical, atlas.phone ? short ? 2 : 6 : 14).padding(.bottom, atlas.phone && !short ? 8 : 0).frame(maxWidth: atlas.phone && !atlas.low ? .infinity : ScreenPlan.card)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
