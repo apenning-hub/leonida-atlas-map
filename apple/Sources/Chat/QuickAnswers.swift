@@ -34,6 +34,9 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
     }
 
     init?(rules: String, places: String, works: String?, missables: String?, checklist: String?) {
+        #if targetEnvironment(simulator)
+        LowMemory.lend(); defer { LowMemory.keep() }
+        #endif
         guard let c = JSContext() else { return nil }
         js = c
         c.evaluateScript(rules.replacingOccurrences(of: "export ", with: ""))       // a plain script: this engine has no modules
@@ -66,6 +69,9 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
     }
 
     func answer(_ question: String, _ now: Now) -> Answer {
+        #if targetEnvironment(simulator)
+        LowMemory.lend(); defer { LowMemory.keep() }
+        #endif
         self.now = now
         var n: [String: Any] = ["found": Array(now.found), "percent": now.percent, "done": now.done, "values": now.values, "roads": now.roads != nil, "counts": Self.counted(js)]
         if let m = now.me { n["me"] = ["x": m.x, "y": m.y] }
@@ -94,3 +100,36 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         return all
     }
 }
+
+#if targetEnvironment(simulator)
+/// The simulator's JavaScriptCore is built like the iPhone's: it takes every address to be under 64 GB and drops the bits above that. On a phone
+/// that's so. On a Mac there's under 2 GB free down there, the rest of the app soon has it all, and then the engine's memory lands higher up and the
+/// app crashes. So this keeps what is free from the start, and lends it out only while the engine runs. Nothing of this is in the app on a device.
+enum LowMemory {
+    nonisolated(unsafe) private static var held: [(UnsafeMutableRawPointer, Int)] = [], loans = 0
+    static func keep() {
+        loans -= 1
+        guard loans <= 0 else { return }
+        loans = 0
+        var at: vm_address_t = 0
+        while at < 1 << 36 {
+            var start = at, size: vm_size_t = 0, info = vm_region_basic_info_data_64_t(), object: mach_port_t = 0
+            var n = mach_msg_type_number_t(MemoryLayout<vm_region_basic_info_data_64_t>.size / MemoryLayout<Int32>.size)
+            let r = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: Int32.self, capacity: Int(n)) { vm_region_64(mach_task_self_, &start, &size, VM_REGION_BASIC_INFO_64, $0, &n, &object) } }
+            let end = r == KERN_SUCCESS ? min(start, 1 << 36) : 1 << 36, free = end > at ? Int(end - at) : 0
+            // only asked for, never used, so it costs nothing
+            if free >= 1 << 20, let p = mmap(UnsafeMutableRawPointer(bitPattern: at), free, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0), p != MAP_FAILED {
+                if UInt(bitPattern: p) == at { held.append((p, free)) } else { munmap(p, free) }
+            }
+            if r != KERN_SUCCESS { break }
+            at = start + size
+        }
+    }
+    static func lend() {
+        loans += 1
+        setenv("JSC_useJIT", "0", 1)        // its compiler would take half of it, and apps on a phone have to do without anyway
+        for (p, n) in held { munmap(p, n) }
+        held = []
+    }
+}
+#endif

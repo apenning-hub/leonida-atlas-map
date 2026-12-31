@@ -23,6 +23,9 @@ struct ScreenPlan: Equatable {
     /// Cards sit at the bottom, over the tab bar, where a thumb can reach and the map stays clear above.
     var stacked: Bool { phone && !wide }
 
+    /// A phone on its side: there's no height for cards over the tab bar, so they stand beside the map like the panel does.
+    var sideways: Bool { phone && wide }
+
     static let gap: CGFloat = 8
     static let tabs: CGFloat = 60 + gap         // the tab bar and the space under it, on an upright screen
     static let card: CGFloat = 320              // a card beside the map
@@ -37,15 +40,29 @@ struct ScreenPlan: Equatable {
         return min(size.height * (tall ? 0.82 : bigText ? 0.64 : 0.48), size.height - Self.tabs - Self.gap)
     }
     /// The most a card may take, so the map's buttons stay reachable.
-    var cardRoom: CGFloat { wide ? size.height - 2 * Self.gap : size.height - Self.tabs - 2 * Self.gap - 60 }
+    /// With very large text a card would always take it all, so it stops where the panel does and scrolls.
+    /// Where a card and the panel under the map are both up (a small iPad held upright), it also stops over the panel: `sheet`.
+    func cardRoom(bigText: Bool = false, sheet: CGFloat = 0) -> CGFloat {
+        if !wide, !phone { return size.height - 60 - Self.tabs - 2 * Self.gap - (sheet > 0 ? sheet + Self.gap : 0) }
+        let most = sideways ? size.height - 2 * Self.gap : wide ? size.height - 60 - (low ? 66 : 92) - Self.gap : size.height - Self.tabs - 2 * Self.gap - 60
+        return bigText && !wide ? min(most, size.height * 0.64) : most
+    }
     /// How wide each tab can be, next to the search button.
     func tab(_ n: Int, beside: CGFloat) -> CGFloat { min(n > 4 ? 62 : 74, (size.width - beside - 2 * Self.gap - 10 - 60 - 8) / CGFloat(max(1, n))) }
 
     /// What covers the map, from the edges of the safe area: `side` is the panel or card beside it (0 for none),
-    /// `sheet` the panel under it, `card` whatever sits over the tab bar.
-    func covered(side: CGFloat, sheet: CGFloat, card: CGFloat) -> EdgeInsets {
-        if wide { return EdgeInsets(top: low ? 24 : 60, leading: side > 0 ? side + 36 : 30, bottom: (low ? 78 : 100) + (card > 0 ? card + Self.gap : 0), trailing: 70) }
-        let over = max(sheet, card)
-        return EdgeInsets(top: 60, leading: 24, bottom: Self.tabs + (over > 0 ? over + Self.gap : 0) + 24, trailing: 24)
+    /// `sheet` the panel under it, `card` whatever sits over the tab bar, `high` a place's card in the top corner.
+    func covered(side: CGFloat, sheet: CGFloat, card: CGFloat, high: CGFloat = 0) -> EdgeInsets {
+        var e: EdgeInsets
+        if wide { e = EdgeInsets(top: low ? 24 : 60, leading: side > 0 ? side + 36 : 30, bottom: (low ? 78 : 100) + (card > 0 ? card + Self.gap : 0), trailing: 70) } else {
+            let over = max(sheet, card)
+            e = EdgeInsets(top: 60, leading: 24, bottom: Self.tabs + (over > 0 ? over + Self.gap : 0) + 24, trailing: 24)
+        }
+        // the map keeps to whichever side of the corner card has the most room
+        if high > 0 {
+            let beside = size.width - e.leading - Self.card - e.trailing, under = size.height - e.top - high - e.bottom
+            if beside >= 300 || beside * 1.3 >= under { e.leading += Self.card } else { e.top += high + Self.gap }
+        }
+        return e
     }
 }

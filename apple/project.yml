@@ -148,13 +148,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.leonidaatlas.LeonidaAtlas.tests
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: TestStart
 schemes:
   LeonidaAtlas:
     build:
       targets:
         LeonidaAtlas: all
     test:
-      # On a Mac without developer mode, a debugger can't attach to tests in the simulator and they wait for ever.
-      # Tick "Debug executable" in the scheme's Test action if you want breakpoints in tests.
-      debugEnabled: false
       targets: [LeonidaAtlasTests]

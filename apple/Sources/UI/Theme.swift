@@ -58,17 +58,19 @@ extension View {
         #if os(macOS)
         self
         #else
-        frame(width: 30, height: 30).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        foregroundStyle(.primary).frame(width: 30, height: 30).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         #endif
     }
     /// Room for a finger round a small button.
-    func finger() -> some View {
+    func finger(_ a: Alignment = .center) -> some View {
         #if os(macOS)
         contentShape(Rectangle())
         #else
-        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        frame(minWidth: 44, minHeight: 44, alignment: a).contentShape(Rectangle())
         #endif
     }
+    /// Easier to hit than it looks, without taking more room.
+    func roomy(_ by: CGFloat = 12) -> some View { padding(by).contentShape(Rectangle()).padding(-by) }
     /// Liquid Glass card with the standard corner.
     func glassCard() -> some View { glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.radius)) }
 }

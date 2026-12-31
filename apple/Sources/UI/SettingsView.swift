@@ -63,7 +63,7 @@ struct SettingsView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: k.symbol).font(.title3).frame(width: 28).foregroundStyle(picked ? Color.accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack { Text(k.title).font(.body.weight(.semibold)); if k == .quick { Text("Works now").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.green.opacity(0.2), in: Capsule()).foregroundStyle(.green) } }
+                    ButtonRow { Text(k.title).font(.body.weight(.semibold)); if k == .quick { Text("Works now").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.green.opacity(0.2), in: Capsule()).foregroundStyle(.green) } }
                     Text(k.about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Text(k.costAndPrivacy).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -214,13 +214,18 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             let p = pages[page]
-            GeometryReader { g in ScrollView { VStack(spacing: 16) {
-                Image(systemName: p.symbol).font(.system(size: 56)).foregroundStyle(Color.accentColor).frame(height: 70).symbolEffect(.bounce, value: page).accessibilityHidden(true)
-                Text(p.title).font(.largeTitle.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                if page < 2 { Text(p.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center) } else { engineText }
+            GeometryReader { g in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        Image(systemName: p.symbol).font(.system(size: 56)).foregroundStyle(Color.accentColor).frame(height: 70).symbolEffect(.bounce, value: page).accessibilityHidden(true)
+                        Text(p.title).font(.largeTitle.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                        if page < 2 { Text(p.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center) } else { engineText }
+                    }
+                    .padding(.horizontal, 28).padding(.vertical, 24).frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity, minHeight: g.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(.horizontal, 28).padding(.vertical, 24).frame(maxWidth: 520)
-            .frame(maxWidth: .infinity, minHeight: g.size.height) }.scrollBounceBehavior(.basedOnSize) }
             .id(page).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
             HStack(spacing: 8) { ForEach(0..<3, id: \.self) { Circle().fill(page == $0 ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8) } }.accessibilityElement().accessibilityLabel("Page \(page + 1) of 3").padding(.vertical, 12)
             VStack(spacing: 10) {

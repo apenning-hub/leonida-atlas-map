@@ -52,10 +52,10 @@ struct PassedBanner: View {
             LinearGradient(colors: [.clear, .black.opacity(0.85), .black.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
                 .frame(height: 150).scaleEffect(y: open ? 1 : 0.02)
             VStack(spacing: 2) {
-                Text(passed.title).font(.system(size: 58, weight: .black)).tracking(-2).foregroundStyle(Tone.pink).scaleEffect(open || still ? 1 : 1.6)
-                Text(passed.note).font(.title3.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(passed.title).font(.system(size: 58, weight: .black)).tracking(-2).foregroundStyle(Tone.pink).lineLimit(1).minimumScaleFactor(0.5).scaleEffect(open || still ? 1 : 1.6)
+                Text(passed.note).font(.title3.weight(.semibold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
             }
-            .fixedSize().opacity(open ? 1 : 0)
+            .padding(.horizontal, 20).opacity(open ? 1 : 0)
             Burst(trigger: burst, count: 60).scaleEffect(2.6)
         }
         .allowsHitTesting(false).accessibilityElement(children: .combine)

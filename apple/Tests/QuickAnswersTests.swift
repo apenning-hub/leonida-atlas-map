@@ -1,5 +1,12 @@
 import XCTest
 
+/// Made once, before any test runs.
+@objc(TestStart) final class TestStart: NSObject {
+    #if targetEnvironment(simulator)
+    override init() { super.init(); LowMemory.keep() }       // as the app does when it starts
+    #endif
+}
+
 /// The quick answers' rules (web/answers.js) running on this side. What each answer should be is checked by tools/check_answers.mjs, against data/.
 final class QuickAnswersTests: XCTestCase {
     private static let bundle = Bundle(for: QuickAnswersTests.self)

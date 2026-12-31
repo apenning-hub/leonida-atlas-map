@@ -11,7 +11,7 @@ final class TilePlanTests: XCTestCase {
     ]
     private func each(_ go: (String, CGSize, MapCamera, TilePlan, Int) -> Void) {
         for s in screens { for top in [5, 6] { for step in 0..<40 { for x in stride(from: -9000.0, through: 3000, by: 1500) {
-            let c = MapCamera(center: GameWorld.point(x: x, y: x / 2 + 700), units: 60 * pow(MapCamera.closest / 60, CGFloat(step) / 39))
+            let c = MapCamera(center: GameWorld.point(x: x, y: x / 2 + 700), units: MapCamera.farthest * pow(MapCamera.closest / MapCamera.farthest, CGFloat(step) / 39))
             go(s.name, s.size, c, TilePlan(c, in: s.size, pixels: s.pixels, levels: 2...top, warmZ: s.warmZ, ahead: true, room: s.room) { _ in true }, s.room)
         } } } }
     }

@@ -32,7 +32,7 @@ struct ChatView: View {
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             Button { atlas.showSettings = true } label: {
-                Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.note).foregroundStyle(Theme.quiet).lineLimit(1)
+                Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.note).foregroundStyle(Theme.quiet).lineLimit(1).roomy()
             }
             .buttonStyle(.plain).padding(.horizontal, 6).accessibilityHint("Opens Settings to change how it answers")
             HStack(spacing: 8) {

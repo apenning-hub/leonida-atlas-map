@@ -69,21 +69,21 @@ struct MissablesView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel(entry.name).accessibilityValue(on ? "Done" : "Not done").accessibilityAddTraits(on ? .isSelected : [])
                 VStack(alignment: .leading, spacing: 4) {
-                Button { atlas.showMissable(entry) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(entry.name).font(.body.weight(.medium)).foregroundStyle(on ? .secondary : .primary).multilineTextAlignment(.leading)
-                            badge
+                    Button { atlas.showMissable(entry) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(entry.name).font(.body.weight(.medium)).foregroundStyle(on ? .secondary : .primary).multilineTextAlignment(.leading)
+                                badge
+                            }
+                            if let d = entry.deadline { Label(d, systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                            if let n = entry.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                            if let a = entry.available { Text(a).font(.caption).foregroundStyle(.secondary) }
+                            if entry.confidence == "low" || entry.confidence == "medium" { Text("Reports differ on this one.").font(.caption).foregroundStyle(.secondary) }
                         }
-                        if let d = entry.deadline { Label(d, systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-                        if let n = entry.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                        if let a = entry.available { Text(a).font(.caption).foregroundStyle(.secondary) }
-                        if entry.confidence == "low" || entry.confidence == "medium" { Text("Reports differ on this one.").font(.caption).foregroundStyle(.secondary) }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityHint("Shows it on the map")
-                sources
+                    .buttonStyle(.plain).accessibilityHint("Shows it on the map")
+                    sources
                 }
             }
             .padding(.vertical, 2)

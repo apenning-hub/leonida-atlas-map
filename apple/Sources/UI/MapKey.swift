@@ -5,6 +5,7 @@ import SwiftUI
 struct MapKey: View {
     var style: MapStyle
     @Environment(\.colorScheme) private var scheme
+    @ScaledMetric private var column: CGFloat = 140        // one below another once the text is big, so no word is broken
 
     private enum Look { case building, road, railway, path }
     private struct Row: Identifiable { let name: String; let look: Look; let fill: UInt32; var edge: UInt32?; var id: String { name } }
@@ -29,7 +30,7 @@ struct MapKey: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(rows.prefix(1)) { row($0) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(rows.dropFirst()) { row($0) } }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: column), alignment: .leading)], alignment: .leading, spacing: 8) { ForEach(rows.dropFirst()) { row($0) } }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine).accessibilityLabel("Map key")

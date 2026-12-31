@@ -14,7 +14,7 @@ enum GameWorld {
 
 /// Where the map is looking: a centre in world points, and how many game units one screen point covers.
 struct MapCamera: Equatable {
-    static let closest: CGFloat = 0.4, farthest: CGFloat = 60
+    static let closest: CGFloat = 0.4, farthest: CGFloat = 80
     var center: CGPoint
     var units: CGFloat
 

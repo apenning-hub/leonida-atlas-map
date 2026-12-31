@@ -2,9 +2,10 @@ import SwiftUI
 
 struct PanelView: View {
     @Bindable var atlas: AtlasModel
+    var bare = false            // no title: typing on a phone on its side, where every line counts
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            if bare { Color.clear.frame(height: 10) } else { HStack {
                 if let c = atlas.openCategory, atlas.mode != .ask, atlas.mode != .search, atlas.mode != .missables {
                     Button { atlas.openCategory = nil } label: { Label(atlas.mode.title, systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     Spacer()
@@ -25,7 +26,7 @@ struct PanelView: View {
                 }
             }
             .frame(minHeight: 34)
-            .padding(.horizontal, atlas.low ? 16 : 20).padding(.top, atlas.low ? 8 : atlas.phone ? 0 : 16).padding(.bottom, atlas.low ? 4 : 8)
+            .padding(.horizontal, atlas.low ? 16 : 20).padding(.top, atlas.low ? 8 : atlas.phone ? 0 : 16).padding(.bottom, atlas.low ? 4 : 8) }
             if let e = atlas.loadError {
                 ContentUnavailableView("Couldn’t Load the Map", systemImage: "exclamationmark.triangle", description: Text(e))
             } else {
@@ -114,7 +115,7 @@ struct FiltersView: View {
                             let all = cs.allSatisfy { atlas.cats.contains($0.slug) }
                             HStack {
                                 Text(Checklist.title(g)); Spacer()
-                                Button(all ? "Hide All" : "Show All") { if all { atlas.cats.subtract(cs.map(\.slug)) } else { atlas.cats.formUnion(cs.map(\.slug)) } }
+                                Button { if all { atlas.cats.subtract(cs.map(\.slug)) } else { atlas.cats.formUnion(cs.map(\.slug)) } } label: { Text(all ? "Hide All" : "Show All").roomy() }
                                     .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                             }
                         }

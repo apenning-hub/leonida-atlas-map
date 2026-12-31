@@ -47,6 +47,7 @@ enum Blip {
         if p("shop:electronics", "shop:phone") { return Style(color: blue, glyph: .symbol("iphone")) }
         if p("food:") { return Style(color: orange, glyph: .symbol("cup.and.saucer.fill")) }
         if p("transport:airport", "transport:helipad") { return Style(color: blue, glyph: .symbol("airplane")) }
+        if p("transport:parking") { return Style(color: blue, glyph: .symbol("car.fill")) }
         if p("transport:") { return Style(color: blue, glyph: .symbol("bus.fill")) }
         return Style(color: grey, glyph: .dot)
     }
@@ -76,7 +77,7 @@ struct BlipView: View {
             }
             .foregroundStyle(style.color == Blip.white ? Color(hex: 0x111111) : .white)
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: size).accessibilityHidden(true)
     }
 }
 

@@ -40,10 +40,44 @@ final class ScreenPlanTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(p.covered(side: 0, sheet: h, card: 0).bottom, h + ScreenPlan.tabs + ScreenPlan.gap)
             }
             XCTAssertGreaterThan(p.covered(side: 0, sheet: 0, card: 230).bottom, p.covered(side: 0, sheet: 0, card: 0).bottom + 200)
-            XCTAssertLessThan(p.covered(side: 0, sheet: 0, card: p.cardRoom).bottom, s.height)
+            XCTAssertLessThan(p.covered(side: 0, sheet: 0, card: p.cardRoom()).bottom, s.height)
+            if p.stacked { XCTAssertLessThan(p.cardRoom(bigText: true), s.height * 0.65, "very large text leaves a third of the map") }
         }
         let p = ScreenPlan(size: iPhoneSide), side = p.sidebar(normal: 460, low: 350)
         XCTAssertGreaterThan(p.size.width - p.covered(side: side, sheet: 0, card: 0).leading - 70, 250, "enough map left beside the panel")
+    }
+
+    /// A place's card in the corner never leaves its own pin without room.
+    func testCornerCardLeavesRoomForItsPin() {
+        for (s, side, sheet) in [(big, 460.0, 0.0), (CGSize(width: 1376, height: 988), 460, 0), (miniSide, 350, 0), (mini, 0, 520)] {
+            let p = ScreenPlan(size: s)
+            XCTAssertLessThanOrEqual(p.cardRoom(), s.height - ScreenPlan.tabs - 60, "a long card stops over the tab bar")
+            for high in [280.0, 460] {
+                let e = p.covered(side: side, sheet: sheet, card: 0, high: high)
+                XCTAssertGreaterThan(s.width - e.leading - e.trailing, 200, "\(s) \(high)"); XCTAssertGreaterThan(s.height - e.top - e.bottom, 200, "\(s) \(high)")
+                XCTAssertTrue(e.leading >= side + ScreenPlan.card || e.top >= high, "clear of the card")
+            }
+        }
+    }
+
+    /// On a small iPad held upright the card and the panel are up together: the card's buttons must not end up behind the panel.
+    func testCardStopsOverThePanel() {
+        let p = ScreenPlan(size: mini)
+        for big in [false, true] {
+            let sheet = p.sheet(tall: false, bigText: big), room = p.cardRoom(bigText: big, sheet: sheet)
+            XCTAssertLessThanOrEqual(60 + room, mini.height - ScreenPlan.tabs - ScreenPlan.gap - sheet); XCTAssertGreaterThan(room, 200)
+        }
+        XCTAssertGreaterThan(p.cardRoom(), 800, "all the way down when the panel is away")
+    }
+
+    /// On a phone on its side the tab bar stands next to a card, not on top of it.
+    func testTabBarFitsBesideACardOnItsSide() {
+        for s in [iPhoneSide, CGSize(width: 667, height: 375)] {
+            let p = ScreenPlan(size: s); XCTAssertTrue(p.sideways)
+            let tab = p.tab(5, beside: ScreenPlan.card + 16)
+            XCTAssertLessThanOrEqual(ScreenPlan.card + 16 + 5 * tab + 78, s.width); XCTAssertGreaterThanOrEqual(tab, 44, "still a finger wide")
+        }
+        XCTAssertFalse(ScreenPlan(size: iPhone).sideways); XCTAssertFalse(ScreenPlan(size: miniSide).sideways)
     }
 
     func testTabBarFits() {

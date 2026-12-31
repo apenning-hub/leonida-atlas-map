@@ -4,17 +4,46 @@ SwiftUI app for macOS, iPadOS and iOS 26. Unofficial fan project. Not affiliated
 
 ## Build
 
+Needs Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run these in `apple/`; nothing here needs signing.
+
 ```
 brew install xcodegen
 xcodegen generate
-xcodebuild -scheme LeonidaAtlas -destination 'platform=macOS' -derivedDataPath build -skipPackagePluginValidation build
-xcodebuild -scheme LeonidaAtlas -destination 'generic/platform=iOS Simulator' -derivedDataPath build -skipPackagePluginValidation build
-xcodebuild test -scheme LeonidaAtlas -destination 'platform=macOS' -derivedDataPath build -skipPackagePluginValidation
+
+# Mac
+xcodebuild build -scheme LeonidaAtlas -destination 'platform=macOS' -derivedDataPath build-mac -skipPackagePluginValidation
+open build-mac/Build/Products/Debug/LeonidaAtlas.app
+
+# iPhone and iPad simulators
+xcodebuild build -scheme LeonidaAtlas -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios -skipPackagePluginValidation EXCLUDED_ARCHS=x86_64
+xcrun simctl boot 'iPhone 17'
+xcrun simctl install booted build-ios/Build/Products/Debug-iphonesimulator/LeonidaAtlas.app
+xcrun simctl launch booted io.github.leonidaatlas.LeonidaAtlas
+
+# iPhone and iPad devices, unsigned (to check that it compiles)
+xcodebuild build -scheme LeonidaAtlas -destination 'generic/platform=iOS' -derivedDataPath build-dev -skipPackagePluginValidation
 ```
+
+The simulator has to run iOS 26 or later; the app won't install on older ones. `EXCLUDED_ARCHS=x86_64` belongs on the command line: the project's own setting doesn't reach the MLX package, which would then be compiled a second time for Intel. Leave it out on an Intel Mac. `build` and `build-*` are ignored by git.
+
+## Tests
+
+```
+xcodebuild test -scheme LeonidaAtlas -destination 'platform=macOS' -derivedDataPath build-mac -skipPackagePluginValidation
+xcodebuild test -scheme LeonidaAtlas -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build-ios -skipPackagePluginValidation EXCLUDED_ARCHS=x86_64
+```
+
+The simulator tests need developer mode on the Mac (`DevToolsSecurity -status`; turn it on once with `sudo DevToolsSecurity -enable`). Without it they never start and `xcodebuild` waits for ever. To run them without it, change `test` to `build-for-testing` above, then start them in a booted simulator:
+
+```
+xcrun simctl spawn booted "$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/xctest" "$PWD/build-ios/Build/Products/Debug-iphonesimulator/LeonidaAtlasTests.xctest"
+```
+
+`-stress 1` as a launch argument drives the map along a fixed path for 15 seconds, prints frame times and quits; add `-stressPins 1` to have every place on the map at once.
 
 `-skipPackagePluginValidation` is needed on the command line (and in CI) because the MLX package ships a build plugin. Xcode asks once to trust it.
 
-The map is a set of 1024-px picture blocks in `../tiles`, bundled as a folder reference, in two styles (Settings → Map style, `MapStyle`): the Game map (`tiles/game`, gtadb.org's JPEG tiles of the in-game map, zoom 2 to 5 used here, the default; shown darker in dark appearance) and Atlas drawn (`tiles/day` and `tiles/night`, WebP, made by `tools/render_tiles.py` from `data/map.json` and `vector.json`, zoom 0 to 6). Without `tiles/game` the app uses Atlas drawn. District borders are drawn over the pictures on the device (`MapOverlay.swift`); names and road shields are layers over the map, the same size at every zoom (`MapLabels.swift`); `roads.json` is used for routes and drive times.
+The map is a set of 1024-px picture blocks in `../tiles`, bundled as folder references (`tiles/terrain` isn't used here and stays out), in two styles (Settings → Map style, `MapStyle`): the Game map (`tiles/game`, gtadb.org's JPEG tiles of the in-game map, zoom 2 to 5 used here, the default; shown darker in dark appearance) and Atlas drawn (`tiles/day` and `tiles/night`, WebP, made by `tools/render_tiles.py` from `data/map.json` and `vector.json`, zoom 0 to 6). Without `tiles/game` the app uses Atlas drawn. District borders are drawn over the pictures on the device (`MapOverlay.swift`); names and road shields are layers over the map, the same size at every zoom (`MapLabels.swift`); `roads.json` is used for routes and drive times.
 
 ## Signing
 

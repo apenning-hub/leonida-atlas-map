@@ -216,7 +216,7 @@ final class GameMapView: PlatformView {
         pinHost.frame = CGRect(origin: .zero, size: s)
         renderTiles(s)
         renderPins(s)
-        names.avoid(itemsVersion, pinLevel ?? 0) { pins.map { LabelPlan.Pin(at: $0.at, radius: $0.item == nil ? 16 : 13) } }
+        names.avoid(itemsVersion, pinLevel ?? 0, you: me) { pins.map { LabelPlan.Pin(at: $0.at, radius: $0.item == nil ? 16 : 13) } }
         names.render(camera, in: s, theme: theme, style: store.style, pixels: pixels)
         renderOverlays(s)
         CATransaction.commit()

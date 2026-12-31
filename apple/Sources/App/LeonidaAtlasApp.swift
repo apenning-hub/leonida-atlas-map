@@ -2,6 +2,9 @@ import SwiftUI
 
 @main
 struct LeonidaAtlasApp: App {
+    #if targetEnvironment(simulator)
+    init() { LowMemory.keep() }
+    #endif
     var body: some Scene {
         WindowGroup {
             ContentView()

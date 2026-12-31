@@ -6,6 +6,8 @@ struct MapArea: View {
     var insets: EdgeInsets            // covered, from the edges of the screen
     var panelWidth: CGFloat
     @Binding var card: CGFloat        // how high the card over the tab bar is
+    @Binding var high: CGFloat        // how high the card at the top of the map is
+    @Environment(\.dynamicTypeSize) private var type
     static let credit = "Places: Open GTA 6 Map · Map tiles, districts: gtadb.org · CC BY 4.0"
 
     var body: some View {
@@ -20,12 +22,12 @@ struct MapArea: View {
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
-                    if !atlas.layer.title.isEmpty, !(plan.phone && plan.wide && beside) { pill }
+                    if !atlas.layer.title.isEmpty, !(plan.sideways && beside), !(plan.phone && atlas.selected != nil && atlas.layer.items.count == 1) { pill }
                     Spacer(minLength: 50)
                 }
-                .frame(minHeight: plan.phone && plan.wide ? 0 : 40, alignment: .top)
+                .frame(minHeight: plan.sideways ? 0 : 40, alignment: .top)
                 if atlas.circling { Text("Draw around an area to grab everything in it").font(.callout.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9).glassEffect(.regular, in: Capsule()).padding(.trailing, plan.phone ? 56 : 0).transition(.scale.combined(with: .opacity)) }
-                if !plan.stacked { place }
+                if !plan.stacked { VStack(spacing: 0) { place }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 } }
                 Spacer(minLength: 0)
                 #if os(macOS)
                 VStack(spacing: 0) {
@@ -37,22 +39,22 @@ struct MapArea: View {
                 #endif
                 if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil) {
                     Text(Self.credit).font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 3).background(.regularMaterial, in: Capsule())
-                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, atlas.low ? 58 : 0)
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, atlas.low ? 58 : -9)       // under the tab bar
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, panelWidth).padding(plan.phone && plan.wide ? 8 : 12)
+            .padding(.leading, panelWidth).padding(plan.sideways ? 8 : 12)
             .animation(.spring(duration: 0.4, bounce: 0.28), value: atlas.selected?.ref)
             .animation(.snappy, value: atlas.layer.title)
             .animation(.snappy, value: atlas.circling)
             tools.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
             VStack(spacing: 0) { over }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card = $0 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.leading, panelWidth).padding(.horizontal, plan.stacked ? 8 : 12).padding(.bottom, tabs + (atlas.panelShown && !plan.wide ? plan.sheet(tall: false) + ScreenPlan.gap : 0) + ScreenPlan.gap)
-            if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil) { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
-            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, plan.phone && !atlas.layer.title.isEmpty ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
-            if let p = atlas.passed { PassedBanner(passed: p).id(p.id).padding(.leading, panelWidth).transition(.opacity) }
+                .frame(maxWidth: plan.sideways ? ScreenPlan.card : .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: plan.sideways ? .bottomLeading : .bottom)
+                .padding(.leading, panelWidth).padding(.horizontal, plan.phone ? 8 : 12).padding(.bottom, plan.sideways ? ScreenPlan.gap : tabs + (atlas.panelShown && !plan.wide ? plan.sheet(tall: false) + ScreenPlan.gap : 0) + ScreenPlan.gap)
+            if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil), card == 0 || plan.size.width - panelWidth > 1000 { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
+            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil, !(plan.sideways && atlas.trip != nil) { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, plan.phone && !atlas.layer.title.isEmpty ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
         }
         .animation(.snappy, value: atlas.chat.caption)
     }
@@ -67,7 +69,7 @@ struct MapArea: View {
     @ViewBuilder private var place: some View {
         let grow: UnitPoint = plan.stacked ? .bottom : .topLeading
         if let s = atlas.selected {
-            Callout(atlas: atlas, item: s, room: plan.cardRoom).id(s.ref)
+            Callout(atlas: atlas, item: s, room: plan.cardRoom(bigText: type.isAccessibilitySize, sheet: atlas.panelShown ? plan.sheet(tall: false, bigText: type.isAccessibilitySize) : 0)).id(s.ref)
                 .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: grow).combined(with: .opacity), removal: .scale(scale: 0.92, anchor: grow).combined(with: .opacity)))
         } else if near, let me = atlas.me { NearYou(atlas: atlas, me: me).transition(.scale(scale: 0.8, anchor: grow).combined(with: .opacity)) }
     }
@@ -121,7 +123,7 @@ struct MapArea: View {
             Text(atlas.layer.title).fontWeight(.semibold).lineLimit(1)
             if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill") }.buttonStyle(.plain).accessibilityLabel("Start a run").help("Start a run through these") }
             if !atlas.layer.items.isEmpty { Text(atlas.layer.items.count.formatted()).foregroundStyle(.secondary) }
-            Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Clear")
+            Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(13) }.buttonStyle(.plain).accessibilityLabel("Clear")
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 9)
         .glassEffect(.regular, in: Capsule())
@@ -147,6 +149,8 @@ struct Callout: View {
     let item: MapItem
     var room: CGFloat = .infinity       // the most height there is
     @State private var burst = 0
+    @State private var whole = false        // the description, not just its first lines
+    @State private var cut = false
     var body: some View {
         AtMost(height: room) { VStack(alignment: .leading, spacing: 0) {
             GlyphBand(tone: Tone.item(item), slug: item.cat, size: band * 0.6)
@@ -170,7 +174,11 @@ struct Callout: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.name).font(.title3.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(item.catName + (item.district.isEmpty ? "" : " · " + item.district) + (item.community ? " · community-reported" : "")).font(.callout).foregroundStyle(.secondary)
-                if !item.desc.isEmpty { Text(item.desc).font(.callout).lineLimit(5).fixedSize(horizontal: false, vertical: true) }
+                if !item.desc.isEmpty {
+                    Text(item.desc).font(.callout).lineLimit(whole ? nil : 5).fixedSize(horizontal: false, vertical: true)
+                        .background { ViewThatFits(in: .vertical) { Text(item.desc).font(.callout).onAppear { cut = false }; Color.clear.onAppear { cut = true } }.hidden() }
+                    if cut, !whole { Button("More") { withAnimation(.snappy) { whole = true } }.font(.callout.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Color.accentColor).finger(.leading).accessibilityHint("Shows the whole description") }
+                }
                 if item.approximate { Text("Approximate location").font(.caption).foregroundStyle(.secondary) }
                 FindIt(atlas: atlas, item: item).padding(.vertical, 6)
                 ButtonRow {

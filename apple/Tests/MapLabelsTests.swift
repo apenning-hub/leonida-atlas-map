@@ -29,8 +29,8 @@ final class MapLabelsTests: XCTestCase {
     /// Every place at once, in numbered groups the way the map shows them: names move clear, and no road number is half hidden.
     func testNamesKeepClearOfPins() {
         let plan = LabelPlan(Self.overlay.names + MapLabel.districts(Self.open.sections) + MapLabel.landmarks(Self.open.landmarks))
-        for units: CGFloat in [32, 20, 12, 6] {
-            let step = LabelPlan.step(units), far = 64 / pow(2, CGFloat(step) / LabelPlan.steps - 8), side = 52 * pow(2, (log2(units) * 2).rounded() / 2)
+        for units: CGFloat in [76, 64, 48, 42, 36, 32, 26, 20, 16, 12, 9, 6] {
+            let step = LabelPlan.step(units), now = 64 / pow(2, (CGFloat(step) + 0.5) / LabelPlan.steps - 8), side = 52 * pow(2, (log2(units) * 2).rounded() / 2)
             let groups = Dictionary(grouping: Self.open.locations.map { GameWorld.point(x: $0.x, y: $0.y) }) { [Int($0.x / side), Int($0.y / side)] }.values
             plan.pins = groups.map { (g: [CGPoint]) -> LabelPlan.Pin in
                 let n = CGFloat(g.count), x: CGFloat = g.map(\.x).reduce(0, +) / n, y: CGFloat = g.map(\.y).reduce(0, +) / n
@@ -38,13 +38,29 @@ final class MapLabelsTests: XCTestCase {
             }
             let began = Date.now, names = plan.placed(step), took = Date.now.timeIntervalSince(began)
             func covered(_ p: LabelPlan.Placed, by margin: CGFloat = 0) -> Bool {      // `margin`: a pin's edge may be touched by this much
-                let r = p.box.offsetBy(dx: p.label.at.x / far, dy: p.label.at.y / far)
-                return plan.pins.contains { q in let d = q.radius - margin; return r.intersects(CGRect(x: q.at.x / far - d, y: q.at.y / far - d, width: d * 2, height: d * 2)) }
+                let r = p.box.offsetBy(dx: p.label.at.x / now, dy: p.label.at.y / now)
+                return plan.pins.contains { q in let d = q.radius - margin; return r.intersects(CGRect(x: q.at.x / now - d, y: q.at.y / now - d, width: d * 2, height: d * 2)) }
             }
             let regions = names.filter { $0.label.kind == .region }
             print("PINS \(units): \(plan.pins.count) pins, \(regions.count) regions, over a number \(regions.filter { covered($0, by: 10) }.map(\.label.text)), \(names.filter { $0.label.kind == .shield }.count) shields, others covered \(names.filter { $0.label.kind != .region && covered($0) }.count) of \(names.count), \(Int(took * 1e6)) us")
             XCTAssertEqual(regions.count, 10)
+            XCTAssertLessThanOrEqual(regions.filter { covered($0, by: 10) }.count, 1, "names over a pin's number")
             XCTAssertFalse(names.contains { $0.label.kind == .shield && covered($0) })
+            XCTAssertFalse(names.contains { $0.label.kind == .sea && covered($0, by: 6) }, "a sea's name under a pin")
+        }
+    }
+
+    /// Your own pin stands on its spot, so its head is what a name has to keep clear of.
+    func testNamesKeepClearOfYou() {
+        let plan = LabelPlan(Self.overlay.names + MapLabel.districts(Self.open.sections) + MapLabel.landmarks(Self.open.landmarks))
+        for units: CGFloat in [76, 32, 12] {
+            let step = LabelPlan.step(units), far = 64 / pow(2, CGFloat(step) / LabelPlan.steps - 8)
+            for r in plan.placed(step).filter({ $0.label.kind == .region }) {
+                let you = CGPoint(x: r.label.at.x, y: r.label.at.y + 32 * far)        // right under the name
+                plan.pins = [LabelPlan.Pin(at: you, radius: 20, lift: 32)]
+                let head = CGRect(x: you.x / far - 8, y: you.y / far - 40, width: 16, height: 16)
+                XCTAssertFalse(plan.placed(step).contains { $0.box.offsetBy(dx: $0.label.at.x / far, dy: $0.label.at.y / far).intersects(head) }, "\(r.label.text) at \(units)")
+            }
         }
     }
 

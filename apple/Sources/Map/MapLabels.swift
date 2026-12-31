@@ -63,7 +63,9 @@ struct MapLabel: Hashable, Sendable {
 
 /// Which names fit where. Worked out for the whole map one zoom step at a time, so names never jump about while the map is panned.
 final class LabelPlan: @unchecked Sendable {
-    struct Pin { let at: CGPoint, radius: CGFloat }                  // on the map; radius in screen points
+    struct Pin { let at: CGPoint, radius: CGFloat, lift: CGFloat      // on the map; radius, and how far its middle is over its spot, in screen points
+        init(at: CGPoint, radius: CGFloat, lift: CGFloat = 0) { self.at = at; self.radius = radius; self.lift = lift }
+    }
     struct Placed { let id: Int, label: MapLabel, lines: [String], size: CGFloat, box: CGRect }      // box: screen points, from the label's spot
     /// Steps per doubling of the zoom.
     static let steps: CGFloat = 4
@@ -73,7 +75,7 @@ final class LabelPlan: @unchecked Sendable {
     private struct Shape { let lines: [String], em: CGFloat }       // width of the longest line, in text sizes
     private let labels: [MapLabel]
     private let near: [Shape], far: [Shape]                         // `far`: folded tighter, for the whole of Leonida on a phone
-    private var plans: [Int: [Placed]] = [:]
+    private var plans: [Int: [Placed]] = [:], rounds: [Int: [(CGFloat, CGFloat)]] = [:]
     /// What the names keep clear of.
     var pins: [Pin] = [] { didSet { plans = [:] } }
     var isEmpty: Bool { labels.isEmpty }
@@ -109,8 +111,12 @@ final class LabelPlan: @unchecked Sendable {
     }
 
     /// Places round a spot for a name `w` wide, nearest first.
-    private static func round(_ w: CGFloat) -> [(CGFloat, CGFloat)] {
-        stride(from: -44, through: 44, by: 4).flatMap { y in [0, 0.25, -0.25, 0.5, -0.5].map { (w * $0, CGFloat(y)) } }.sorted { hypot($0.0, $0.1) < hypot($1.0, $1.1) }
+    private func round(_ w: CGFloat) -> [(CGFloat, CGFloat)] {
+        let key = Int(w)
+        if let r = rounds[key] { return r }
+        let r = stride(from: -60, through: 60, by: 4).flatMap { y in stride(from: -1, through: 1, by: 0.125).map { (w * $0, CGFloat(y)) } }.map { (hypot($0.0, $0.1), $0) }.sorted { $0.0 < $1.0 }.map(\.1)
+        rounds[key] = r
+        return r
     }
 
     /// The names that fit at a zoom step, none touching another. A name moves aside for the pins, as far as there is room; a road number under one is left out.
@@ -121,31 +127,42 @@ final class LabelPlan: @unchecked Sendable {
         let side: CGFloat = 96
         var taken: [Cell: [CGRect]] = [:], pinned: [Cell: [CGRect]] = [:], out: [Placed] = []
         func cells(_ r: CGRect) -> [Cell] { (Int(r.minX / side)...Int(r.maxX / side)).flatMap { x in (Int(r.minY / side)...Int(r.maxY / side)).map { Cell(x: x, y: $0) } } }
+        let mid = units / pow(2, 0.5 / Self.steps)       // pins drift from the names within a step, so go by the middle of it
+        var widest: CGFloat = 0
         for p in pins {
-            let r = CGRect(x: p.at.x / units - p.radius, y: p.at.y / units - p.radius, width: p.radius * 2, height: p.radius * 2)
-            for c in cells(r) { pinned[c, default: []].append(r) }
+            let r = CGRect(x: p.at.x / mid - p.radius, y: p.at.y / mid - p.lift - p.radius, width: p.radius * 2, height: p.radius * 2)
+            pinned[Cell(x: Int(r.midX / side), y: Int(r.midY / side)), default: []].append(r)
+            widest = max(widest, p.radius)
         }
         for (i, l) in labels.enumerated() where l.zooms.contains(zoom) {
             let s = zoom < 8.8 ? far[i] : near[i], size = l.size(zoom), w = s.em * size + (l.kind == .shield ? 8 : 0), h = size * (l.kind == .shield ? 1.5 : 1.2 * CGFloat(s.lines.count))
             // in the middle of its spot; a region may also sit beside, over or under it
             let spots: [(CGFloat, CGFloat)] = l.kind == .region ? [(0, 0), (w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)] : [(0, 0)]
-            let pad: CGFloat = l.kind == .region ? 2 : 4
+            let roams = l.kind == .region || l.kind == .sea, pad: CGFloat = l.kind == .region ? 2 : 4
             func box(_ d: (CGFloat, CGFloat)) -> CGRect { CGRect(x: d.0 - w / 2, y: d.1 - h / 2, width: w, height: h) }
-            func onMap(_ d: (CGFloat, CGFloat)) -> CGRect { box(d).offsetBy(dx: l.at.x / units, dy: l.at.y / units) }
-            func free(_ d: (CGFloat, CGFloat)) -> Bool { let r = onMap(d).insetBy(dx: -pad, dy: -pad); return !cells(r).contains { taken[$0]?.contains { $0.intersects(r) } == true } }
-            func hidden(_ d: (CGFloat, CGFloat)) -> CGFloat {       // how much of the pins it lies over, in square points
-                let r = onMap(d)
-                return Set(cells(r).flatMap { pinned[$0] ?? [] }.map { $0.intersection(r) }).reduce(0) { $0 + ($1.isNull ? 0 : $1.width * $1.height) }
+            func onMap(_ d: (CGFloat, CGFloat), _ u: CGFloat) -> CGRect { box(d).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }
+            func free(_ d: (CGFloat, CGFloat)) -> Bool { let r = onMap(d, units).insetBy(dx: -pad, dy: -pad); return !cells(r).contains { taken[$0]?.contains { $0.intersects(r) } == true } }
+            func hidden(_ d: (CGFloat, CGFloat)) -> CGFloat {       // how much of the pins it lies over, in square points; the number in the middle counts far more than the edge
+                let r = onMap(d, mid)
+                func area(_ o: CGRect) -> CGFloat { let c = o.intersection(r); return c.isNull ? 0 : c.width * c.height }
+                var sum: CGFloat = 0
+                for c in cells(r.insetBy(dx: -widest, dy: -widest)) {
+                    for p in pinned[c] ?? [] where p.intersects(r) { sum += area(p) + 12 * area(p.insetBy(dx: p.width * 0.12, dy: p.height * 0.28)) }
+                }
+                return sum
             }
-            guard var spot = spots.first(where: free) else { continue }
+            guard var spot = spots.first(where: free) ?? (roams && !pinned.isEmpty ? round(w).first(where: free) : nil) else { continue }
             if !pinned.isEmpty, case var least = hidden(spot), least > 0 {
                 if l.kind == .shield { continue }
-                for d in l.kind == .region ? Self.round(w) : [(0, h / 2 + 15), (0, -h / 2 - 15)] where free(d) {
-                    let n = hidden(d) + 3 * hypot(d.0, d.1)       // better to touch the edge of a pin than to end up far away
+                for d in roams ? round(w) : [(0, h / 2 + 15), (0, -h / 2 - 15)] {
+                    let away = 3 * hypot(d.0, d.1)       // better to touch the edge of a pin than to end up far away
+                    if away >= least { break }
+                    guard free(d) else { continue }
+                    let n = hidden(d) + away
                     if n < least { least = n; spot = d }
                 }
             }
-            let r = onMap(spot).insetBy(dx: -pad, dy: -pad)
+            let r = onMap(spot, units).insetBy(dx: -pad, dy: -pad)
             for c in cells(r) { taken[c, default: []].append(r) }
             out.append(Placed(id: i, label: l, lines: s.lines, size: size, box: box(spot)))
         }
@@ -198,8 +215,8 @@ enum LabelArt {
 @MainActor
 final class MapLabels {
     let host = CALayer(), top = CALayer()
-    var plan: LabelPlan? { didSet { crowd = (0, 0); clear() } }
-    private var crowd = (version: 0, level: 0)
+    var plan: LabelPlan? { didSet { crowd = (0, 0, nil); clear() } }
+    private var crowd = (version: 0, level: 0, you: CGPoint?.none)
     private var layers: [Int: (layer: CALayer, size: CGFloat, box: CGRect)] = [:]
     private var art: [String: CGImage] = [:]
     private var look = "", palette = MapPalette.light, scale: CGFloat = 2, step = Int.min
@@ -209,11 +226,11 @@ final class MapLabels {
 
     private func clear() { for l in layers.values { l.layer.removeFromSuperlayer() }; layers = [:] }
 
-    /// Keeps the names clear of the pins, which change only with `version` and `level`.
-    func avoid(_ version: Int, _ level: Int, _ pins: () -> [LabelPlan.Pin]) {
-        guard let plan, crowd != (version, level) else { return }
-        crowd = (version, level)
-        plan.pins = pins()
+    /// Keeps the names clear of the pins, which change only with `version` and `level`, and of your own.
+    func avoid(_ version: Int, _ level: Int, you: CGPoint?, _ pins: () -> [LabelPlan.Pin]) {
+        guard let plan, crowd != (version, level, you) else { return }
+        crowd = (version, level, you)
+        plan.pins = pins() + (you.map { [LabelPlan.Pin(at: $0, radius: 20, lift: 32), LabelPlan.Pin(at: $0, radius: 6, lift: 6)] } ?? [])
     }
 
     func render(_ camera: MapCamera, in s: CGSize, theme: MapTheme, style: MapStyle, pixels: CGFloat) {

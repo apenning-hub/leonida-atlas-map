@@ -106,7 +106,7 @@ struct RunCard: View {
                 }
             } }
             if let s = run.stop {
-                let side = atlas.low ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
+                let side = atlas.low && !atlas.phone ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
                 side {
                 HStack(spacing: 12) {
                     ZStack { Tone.item(s); BlipView(style: Blip.style(for: s.cat), size: 34) }
@@ -125,7 +125,7 @@ struct RunCard: View {
                         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).overlay { Burst(trigger: burst) }
                     Button("Skip") { withAnimation(.snappy) { atlas.runStep(1) } }.keyboardShortcut("]", modifiers: .command)
                 }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: atlas.low ? 300 : nil)
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: atlas.low && !atlas.phone ? 300 : nil)
                 }
             } else {
                 let got = run.stops.filter { atlas.found.contains($0.ref) }.count
@@ -145,7 +145,7 @@ struct TourStart: View {
     var atlas: AtlasModel
     let tour: Tour
     var body: some View {
-        let side = atlas.low ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        let side = atlas.low && !atlas.phone ? AnyLayout(HStackLayout(alignment: .bottom, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
         side {
             VStack(alignment: .leading, spacing: atlas.low ? 6 : 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -197,23 +197,23 @@ struct NearYou: View {
                 Button { withAnimation(.snappy) { atlas.me = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Remove your pin")
             }
             if !short {
-            if near.isEmpty { Text("Nothing left to find. Drag your pin, or turn on a filter.").font(.callout).foregroundStyle(.secondary) }
-            ForEach(near) { i in
-                let b = Bearing(from: i, x: me.x, y: me.y)      // from it to you, so turn it round
-                Button { atlas.select(i) } label: {
-                    HStack(spacing: 10) {
-                        BlipView(style: Blip.style(for: i.cat), size: 26).frame(width: 36)
-                        VStack(alignment: .leading, spacing: 0) { Text(i.name).lineLimit(1); Text(i.catName).font(.caption).foregroundStyle(.secondary) }
-                        Spacer(minLength: 4)
-                        Text(b.distance).monospacedDigit().foregroundStyle(.secondary)
-                        Image(systemName: "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(b.degrees + 180)).foregroundStyle(Tone.pink)
+                if near.isEmpty { Text("Nothing left to find. Drag your pin, or turn on a filter.").font(.callout).foregroundStyle(.secondary) }
+                VStack(spacing: 0) { ForEach(near) { i in
+                    let b = Bearing(from: i, x: me.x, y: me.y)      // from it to you, so turn it round
+                    Button { atlas.select(i) } label: {
+                        HStack(spacing: 10) {
+                            BlipView(style: Blip.style(for: i.cat), size: 26).frame(width: 36)
+                            VStack(alignment: .leading, spacing: 0) { Text(i.name).lineLimit(1); Text(i.catName).font(.caption).foregroundStyle(.secondary) }
+                            Spacer(minLength: 4)
+                            Text(b.distance).monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(b.degrees + 180)).foregroundStyle(Tone.pink)
+                        }
+                        .font(.callout).padding(.vertical, 5).contentShape(Rectangle())
                     }
-                    .font(.callout).contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-            }
-            if near.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.shown) } } label: { Label("Start a Run from Here", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large) }
-            Text("Drag your pin to where you are in the game.").font(.caption).foregroundStyle(.secondary)
+                    .buttonStyle(PressStyle())
+                } }.padding(.vertical, -5)
+                if near.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.shown) } } label: { Label("Start a Run from Here", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large) }
+                Text("Drag your pin to where you are in the game.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, atlas.phone ? short ? 2 : 6 : 14).padding(.bottom, atlas.phone && !short ? 8 : 0).frame(maxWidth: atlas.phone && !atlas.low ? .infinity : ScreenPlan.card)

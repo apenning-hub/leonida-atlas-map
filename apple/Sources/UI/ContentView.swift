@@ -9,6 +9,7 @@ struct ContentView: View {
     @State private var tall = false
     @State private var whole: Whole?            // the room there is when no keyboard is up
     @State private var card: CGFloat = 0        // how high what sits over the tab bar is
+    @State private var high: CGFloat = 0        // how high the card at the top of the map is
     @Environment(\.dynamicTypeSize) private var type
 
     private struct Whole: Equatable { let size: CGSize, safe: EdgeInsets }
@@ -23,9 +24,15 @@ struct ContentView: View {
             let w = whole ?? Whole(size: g.size, safe: g.safeAreaInsets)
             let p = ScreenPlan(size: w.size, keyboard: w.size.height - g.size.height, touch: Self.touch)
             ZStack {
-                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(p) + 12 : 0, card: $card)
+                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(p) + 12 : 0, card: $card, high: $high)
                     .ignoresSafeArea(.keyboard)
+                if Self.touch { statusFade(w.safe.top) }
                 if p.wide { sidebar(p) } else { sheet(p) }
+                if let done = atlas.passed {
+                    PassedBanner(passed: done).id(done.id).transition(.opacity)
+                        .padding(.leading, p.wide && atlas.panelShown ? side(p) + 12 : 0)
+                        .padding(.bottom, !p.wide && atlas.panelShown ? ScreenPlan.tabs + p.sheet(tall: false) + ScreenPlan.gap : 0)
+                }
             }
             .onChange(of: p, initial: true) { _, p in if atlas.low != p.low { atlas.low = p.low }; if atlas.phone != p.phone { atlas.phone = p.phone } }
         }
@@ -40,20 +47,32 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { atlas.showSettings }, set: { atlas.showSettings = $0 })) { SettingsView(atlas: atlas) }
     }
 
+    /// Keeps the clock and battery readable over the map's own names.
+    private func statusFade(_ height: CGFloat) -> some View {
+        Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .frame(height: height > 0 ? height + 6 : 0).frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private func side(_ p: ScreenPlan) -> CGFloat { p.sidebar(normal: panelWidth, low: lowWidth) }
+
+    /// How much of the map the panel takes at its side, or a card on a phone on its side.
+    private func beside(_ p: ScreenPlan) -> CGFloat {
+        if atlas.panelShown { return side(p) }
+        return p.sideways && (atlas.selected != nil || atlas.me != nil || atlas.run != nil || atlas.trip != nil || atlas.race != nil || atlas.planning != nil) ? ScreenPlan.card : 0
+    }
 
     /// How much of the map is covered, from the edges of the screen.
     private func insets(_ p: ScreenPlan, _ safe: EdgeInsets) -> EdgeInsets {
         let calm = ScreenPlan(size: p.size, touch: p.touch)          // the map stays where it is while you type or pull the sheet up
-        let beside = atlas.panelShown ? side(p) : p.phone && (atlas.selected != nil || atlas.me != nil) ? ScreenPlan.card : 0
-        let c = calm.covered(side: beside, sheet: atlas.panelShown ? calm.sheet(tall: false, bigText: type.isAccessibilitySize) : 0, card: card)
+        let c = calm.covered(side: beside(p), sheet: atlas.panelShown ? calm.sheet(tall: false, bigText: type.isAccessibilitySize) : 0, card: p.sideways ? 0 : card, high: p.phone ? 0 : high)
         return EdgeInsets(top: c.top + safe.top, leading: c.leading + safe.leading, bottom: c.bottom + safe.bottom, trailing: c.trailing + safe.trailing)
     }
 
     private func sidebar(_ p: ScreenPlan) -> some View {
         HStack(spacing: 0) {
             if atlas.panelShown {
-                PanelView(atlas: atlas)
+                PanelView(atlas: atlas, bare: p.low && p.typing)
                     .frame(width: side(p))
                     .frame(maxHeight: .infinity)
                     .background(Theme.panel)
@@ -63,8 +82,9 @@ struct ContentView: View {
                     .padding(p.low ? 8 : 12)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            VStack { Spacer(); if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: atlas.panelShown ? side(p) + 16 : 0)).padding(.bottom, p.low ? 6 : 24) } }
+            VStack { Spacer(); if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: beside(p) > 0 ? beside(p) + 16 : 0)).padding(.bottom, p.low ? 6 : 24) } }
                 .frame(maxWidth: .infinity)
+                .padding(.leading, !atlas.panelShown && beside(p) > 0 ? beside(p) + 16 : 0)
         }
     }
 
@@ -93,7 +113,7 @@ struct ContentView: View {
             if atlas.panelShown {
                 VStack(spacing: 0) {
                     grabber(p.typing)
-                    PanelView(atlas: atlas)
+                    PanelView(atlas: atlas, bare: p.low && p.typing)
                 }
                 .frame(maxWidth: 760).frame(height: p.sheet(tall: tall, bigText: type.isAccessibilitySize))
                 .background(Theme.panel)

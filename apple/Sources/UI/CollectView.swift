@@ -3,6 +3,7 @@ import SwiftUI
 /// Everything there is to collect, a tile for each kind.
 struct CollectView: View {
     @Bindable var atlas: AtlasModel
+    @Environment(\.dynamicTypeSize) private var type
     @State private var picked: [String]?          // kinds being put into one route
     var body: some View {
         let cats = atlas.chainable
@@ -19,7 +20,7 @@ struct CollectView: View {
                 }
             }
             .buttonBorderShape(.capsule).padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: atlas.low || atlas.phone ? 140 : 180), spacing: 14)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : atlas.low || atlas.phone ? 140 : 180), spacing: 14, alignment: .top)], spacing: 18) {
                 ForEach(cats) { c in
                     Button { withAnimation(.snappy) { if picked != nil { pick(c.slug) } else { atlas.openCategory = c } } } label: {
                         let n = atlas.counts[c.slug] ?? (0, atlas.data?.itemsByCat[c.slug]?.count ?? 0)
@@ -53,7 +54,7 @@ struct CollectView: View {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(.white, on ? Color.accentColor : .clear).background(Circle().fill(.black.opacity(on ? 0 : 0.25))).padding(10)
                     }
                 }
-            Text(name).font(.callout.weight(.semibold)).lineLimit(1)
+            Text(name).font(.callout.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
             ProgressView(value: Double(got), total: Double(max(all, 1))).controlSize(.mini).tint(got == all ? .green : .accentColor)
             Text("\(got) of \(all)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
