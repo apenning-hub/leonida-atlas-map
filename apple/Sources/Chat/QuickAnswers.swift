@@ -26,7 +26,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         /// Worked out from the data, so a language model has nothing to add.
         var sure: Bool { way.map(Self.worked.contains) ?? false }
         private static let worked: Set = ["here", "missable", "progress", "totals", "most", "trip", "near", "follow", "kinds", "stops", "tour", "sides", "along", "nth", "both", "extreme", "compass", "reach", "span", "every", "size",
-                                          "codes", "need", "counts", "standing", "perset", "beside", "sets", "islands", "airport", "mansions", "mission", "chapter", "begins"]
+                                          "codes", "need", "counts", "standing", "perset", "beside", "sets", "islands", "airport", "length", "mission", "chapter", "begins"]
     }
 
     private let js: JSContext
@@ -44,7 +44,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         #endif
         guard let c = JSContext() else { return nil }
         js = c
-        c.evaluateScript(rules.replacingOccurrences(of: "export ", with: ""))       // a plain script: this engine has no modules
+        c.evaluateScript(rules.replacingOccurrences(of: #"\bexport (?=(?:async|function|const|let|class)\b)"#, with: "", options: .regularExpression))       // a plain script: this engine has no modules. Only the keyword: “export car” is also something people ask for
         c.setObject([places, works ?? "null", missables ?? "null", checklist ?? "null"], forKeyedSubscript: "FILES" as NSString)
         let trip: @convention(block) ([Double], [Double]) -> [String: Any]? = { [unowned self] a, b in       // x, y and, for an area, its reach
             func spot(_ v: [Double]) -> Spot { var s = Spot("", CGPoint(x: v[0], y: v[1])); s.reach = v.count > 2 ? v[2] : nil; return s }

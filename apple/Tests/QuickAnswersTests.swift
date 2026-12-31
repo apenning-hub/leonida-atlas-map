@@ -54,6 +54,12 @@ final class QuickAnswersTests: XCTestCase {
         XCTAssertGreaterThan(a.line.count, 50, "along the roads, not straight across")
         XCTAssertFalse(q.answer("where are the 1010 murals", .init(roads: r)).stops)
     }
+    /// The rules lose only the keyword `export` on their way in, not the word where people say it: “export car” once became “car”, and every car a car buyer.
+    func testTheRulesReadAsTheyDoOnTheWeb() throws {
+        let q = try XCTUnwrap(Self.quick)
+        XCTAssertTrue(q.answer("where are the cars", .init()).text.contains("standout vehicles"), q.answer("where are the cars", .init()).text)
+        XCTAssertTrue(q.answer("export car", .init()).text.contains("buy cars"), q.answer("export car", .init()).text)
+    }
     /// Asks everything in tools/questions.json. `TEST_RUNNER_ANSWERS=/tmp/answers.json xcodebuild test …` saves the answers for `node tools/check_answers.mjs -a /tmp/answers.json`.
     func testAnswersEveryQuestion() throws {
         struct Q: Decodable { let q: String }
