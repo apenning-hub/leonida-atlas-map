@@ -26,7 +26,6 @@
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" as="fetch" crossorigin href="tiles/index.json">
-<link rel="modulepreload" href="answers.js">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -52,8 +51,9 @@
 
     <div class="pbody">
       <section class="view" id="resultsview" hidden>
+        <p class="sechead" id="hitshead" hidden>Suggestions</p>
         <ul class="list inset" id="results" role="listbox" aria-label="Search results"></ul>
-        <p class="empty" id="noresults" role="status" hidden>No Results</p>
+        <div class="empty" id="noresults" hidden><p role="status">No Results</p><button type="button" class="pillbtn" id="askit" data-ask="">Ask About It Instead</button></div>
       </section>
 
       <section class="view" id="askview">
@@ -73,9 +73,8 @@
       <section class="view" id="filterview" hidden>
         <div class="scroll">
           <ul class="list inset">
-            <li class="row"><span class="rl">Area</span><select id="fdistrict" data-area aria-label="Area"></select></li>
-            <li class="row"><span class="rl">Hide Found</span><label class="switch"><input type="checkbox" id="hidefound" aria-label="Hide found"><span></span></label></li>
-            <li class="row"><button type="button" class="rowbtn" id="fclear">Clear Map Filters</button></li>
+            <li class="row areahide"><select id="fdistrict" data-area aria-label="Area"><option>Everywhere</option></select><span>Hide Found</span><label class="switch"><input type="checkbox" id="hidefound" aria-label="Hide found"><span></span></label></li>
+            <li class="row" hidden><button type="button" class="rowbtn" id="fclear">Clear Map Filters</button></li>
           </ul>
           <div class="filterfind"><label class="searchfield small"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6.8" cy="6.8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.7 10.7 15 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="ffilter" type="search" placeholder="Find a Category" aria-label="Find a category" autocomplete="off"></label></div>
           <div id="fgroups"><p class="empty wait">Loading…</p></div>
@@ -199,11 +198,11 @@
 
 <dialog id="welcome" class="sheetdlg" aria-label="Welcome to Leonida Atlas">
   <form method="dialog">
-    <header class="dlghead"><span></span><h2>Welcome to Leonida Atlas</h2><span></span></header>
+    <header class="dlghead"><span></span><h2 tabindex="-1" autofocus>Welcome to Leonida Atlas</h2><span></span></header>
     <div class="wcards">
-      <div class="wcard"><i>1</i><div><b>Ask anything</b><span>Type a question like “where are the gun shops” and the answer lands on the map as pins.</span></div></div>
-      <div class="wcard"><i>2</i><div><b>Tap pins, tick things off</b><span>Tap a pin for details and mark it Found. Your 100% and missables lists are remembered on this device. Buildings in a darker colour are ones you can enter: the map key is in Settings.</span></div></div>
-      <div class="wcard"><i>3</i><div><b>Pick how it answers</b><span>Quick answers work right now, offline, with no setup. For smarter replies, open Settings (the gear) any time.</span></div></div>
+      <div class="wcard"><i>1</i><div><b>Pick what to see</b><span>The map starts empty. Choose shops, collectibles and more in Filters. Darker buildings are ones you can enter.</span></div></div>
+      <div class="wcard"><i>2</i><div><b>Or just ask</b><span>“Where are the gun shops?” “What can I miss before Tourist Trap?” The answer lands on the map.</span></div></div>
+      <div class="wcard"><i>3</i><div><b>Tick things off</b><span>Tap a pin and mark it Found. Your 100% and missables are kept on this device.</span></div></div>
     </div>
     <div class="wgo"><button class="bigbtn" value="ok">Get Started</button></div>
   </form>
@@ -222,7 +221,7 @@
 function fatal(text) { const L = document.getElementById("loading"); if (L.classList.contains("failed") || L.classList.contains("done")) return; L.classList.add("failed"); document.getElementById("loadingText").textContent = text; document.getElementById("loadingBtn").hidden = false; }
 addEventListener("error", e => { if (e.target.tagName === "SCRIPT" || /(app|maplibre-gl)\.js/.test(e.filename)) fatal("Couldn’t load Leonida. Check your connection, then try again."); }, true);
 </script>
-<script src="vendor/maplibre-gl.js"></script>
+<script defer src="vendor/maplibre-gl.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
