@@ -16,6 +16,16 @@ final class MapLabelsTests: XCTestCase {
         }
     }
 
+    /// The same on an iPhone, where the panel takes half the screen and the map opens smaller.
+    func testEveryRegionIsNamedOverThePanel() {
+        for size in [CGSize(width: 375, height: 647), CGSize(width: 390, height: 763), CGSize(width: 402, height: 778), CGSize(width: 440, height: 860)] {
+            let p = ScreenPlan(size: size), e = p.covered(side: 0, sheet: p.sheet(tall: false), card: 0)
+            let c = MapCamera.fitting(GameWorld.island, in: size, top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
+            let named = Self.plan.placed(LabelPlan.step(c.units)).filter { $0.label.kind == .region }.map(\.label.text)
+            XCTAssertEqual(named.count, 10, "\(size): \(named)")
+        }
+    }
+
     func testNamesNeverTouch() {
         for step in LabelPlan.step(MapCamera.farthest)...LabelPlan.step(MapCamera.closest) {
             let units = 64 / pow(2, CGFloat(step) / LabelPlan.steps - 8)
@@ -47,6 +57,16 @@ final class MapLabelsTests: XCTestCase {
             XCTAssertLessThanOrEqual(regions.filter { covered($0, by: 10) }.count, 1, "names over a pin's number")
             XCTAssertFalse(names.contains { $0.label.kind == .shield && covered($0) })
             XCTAssertFalse(names.contains { $0.label.kind == .sea && covered($0, by: 6) }, "a sea's name under a pin")
+            // a small name keeps clear, or shows at least about half of itself
+            for n in names where n.label.kind != .region && n.label.kind != .sea {
+                let r = n.box.offsetBy(dx: n.label.at.x / now, dy: n.label.at.y / now)
+                var under: CGFloat = 0
+                for q in plan.pins {
+                    let o = r.intersection(CGRect(x: q.at.x / now - q.radius, y: q.at.y / now - q.radius, width: q.radius * 2, height: q.radius * 2))
+                    if !o.isNull { under += o.width * o.height }
+                }
+                XCTAssertLessThan(under, r.width * r.height * 0.5, "\(n.label.text) at \(units)")
+            }
         }
     }
 

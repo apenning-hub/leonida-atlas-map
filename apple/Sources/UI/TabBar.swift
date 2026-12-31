@@ -22,9 +22,10 @@ struct AtlasTabBar: View {
                 .keyboardShortcut("f", modifiers: .command)
                 .accessibilityLabel("Search").accessibilityAddTraits(active(.search) ? .isSelected : [])
                 .accessibilityShowsLargeContentViewer { Label("Search", systemImage: Mode.search.symbol) }
-                .help("Search (⌘F)")
+                .tip("Search (⌘F)")
             }
         }
+        .accessibilityElement(children: .contain).accessibilityLabel("Tabs").accessibilitySortPriority(2)
     }
 
     private func active(_ m: Mode) -> Bool { atlas.panelShown && atlas.mode == m }

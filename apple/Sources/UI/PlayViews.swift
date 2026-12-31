@@ -43,7 +43,7 @@ struct FindIt: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("Show both on the map")
+        .buttonStyle(.plain).tip("Show both on the map")
     }
 }
 
@@ -87,6 +87,7 @@ struct RunCard: View {
     @Bindable var atlas: AtlasModel
     let run: Run
     @State private var burst = 0
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(spacing: 10) {
             HStack {
@@ -106,15 +107,15 @@ struct RunCard: View {
                 }
             } }
             if let s = run.stop {
-                let side = atlas.low && !atlas.phone ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
+                let big = type.isAccessibilitySize, side = atlas.low && !atlas.phone && !big ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
                 side {
                 HStack(spacing: 12) {
-                    ZStack { Tone.item(s); BlipView(style: Blip.style(for: s.cat), size: 34) }
-                    .frame(width: 92, height: 62).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    if !big { ZStack { Tone.item(s); BlipView(style: Blip.style(for: s.cat), size: 34) }
+                    .frame(width: 92, height: 62).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.name).font(.headline).lineLimit(1)
+                        Text(s.name).font(.headline).lineLimit(big ? 2 : 1)
                         if let t = atlas.trip { Text(t.short).font(.callout.weight(.semibold)).foregroundStyle(Tone.pink) }
-                        Text(atlas.finder?.near(s).icon?.text ?? s.district).font(.callout).lineLimit(2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
+                        Text(atlas.finder?.near(s).icon?.text ?? s.district).font(.callout).lineLimit(big && atlas.low ? 1 : 2).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -125,7 +126,7 @@ struct RunCard: View {
                         .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command).overlay { Burst(trigger: burst) }
                     Button("Skip") { withAnimation(.snappy) { atlas.runStep(1) } }.keyboardShortcut("]", modifiers: .command)
                 }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: atlas.low && !atlas.phone ? 300 : nil)
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).cardButtons().frame(maxWidth: atlas.low && !atlas.phone && !big ? 300 : nil)
                 }
             } else {
                 let got = run.stops.filter { atlas.found.contains($0.ref) }.count
@@ -186,26 +187,37 @@ struct TourStart: View {
 struct NearYou: View {
     @Bindable var atlas: AtlasModel
     let me: CGPoint
+    var room: CGFloat = .infinity
+    @Environment(\.dynamicTypeSize) private var type
     @AppStorage("nearFolded") private var folded = false       // on a phone: just the title, with the map to look at
     var body: some View {
         let near = atlas.nearest(to: me, atlas.phone ? 3 : 4), short = folded && atlas.phone
-        VStack(alignment: .leading, spacing: 10) {
+        AtMost(height: room) { VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(short ? near.first.map { "Closest: \($0.name)" } ?? "Closest to You" : "Closest to You").font(.headline).lineLimit(1)
+                Text(short ? near.first.map { "Closest: \($0.name)" } ?? "Closest to You" : "Closest to You").font(.headline).lineLimit(1).minimumScaleFactor(short ? 1 : 0.6)
                 Spacer()
                 if atlas.phone { Button { withAnimation(.snappy) { folded.toggle() } } label: { Image(systemName: folded ? "chevron.up" : "chevron.down").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(folded ? "Show the list" : "Hide the list") }
                 Button { withAnimation(.snappy) { atlas.me = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Remove your pin")
             }
-            if !short {
+            if !short { ViewThatFits(in: .vertical) { list(near); ScrollView { list(near) } } }
+        }
+        .padding(.horizontal, 14).padding(.vertical, atlas.phone ? short ? 2 : 6 : 14).padding(.bottom, atlas.phone && !short ? 8 : 0).frame(maxWidth: atlas.phone && !atlas.low ? .infinity : ScreenPlan.card)
+        }
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func list(_ near: [MapItem]) -> some View {
+        let big = type.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 10) {
                 if near.isEmpty { Text("Nothing left to find. Drag your pin, or turn on a filter.").font(.callout).foregroundStyle(.secondary) }
                 VStack(spacing: 0) { ForEach(near) { i in
                     let b = Bearing(from: i, x: me.x, y: me.y)      // from it to you, so turn it round
                     Button { atlas.select(i) } label: {
                         HStack(spacing: 10) {
-                            BlipView(style: Blip.style(for: i.cat), size: 26).frame(width: 36)
-                            VStack(alignment: .leading, spacing: 0) { Text(i.name).lineLimit(1); Text(i.catName).font(.caption).foregroundStyle(.secondary) }
+                            if !big { BlipView(style: Blip.style(for: i.cat), size: 26).frame(width: 36) }
+                            VStack(alignment: .leading, spacing: 0) { Text(i.name).lineLimit(big ? 3 : atlas.phone ? 1 : 2); Text(big ? b.distance : i.catName).font(.caption).foregroundStyle(.secondary) }
                             Spacer(minLength: 4)
-                            Text(b.distance).monospacedDigit().foregroundStyle(.secondary)
+                            if !big { Text(b.distance).monospacedDigit().foregroundStyle(.secondary) }
                             Image(systemName: "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(b.degrees + 180)).foregroundStyle(Tone.pink)
                         }
                         .font(.callout).padding(.vertical, 5).contentShape(Rectangle())
@@ -214,9 +226,6 @@ struct NearYou: View {
                 } }.padding(.vertical, -5)
                 if near.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.shown) } } label: { Label("Start a Run from Here", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large) }
                 Text("Drag your pin to where you are in the game.").font(.caption).foregroundStyle(.secondary)
-            }
         }
-        .padding(.horizontal, 14).padding(.vertical, atlas.phone ? short ? 2 : 6 : 14).padding(.bottom, atlas.phone && !short ? 8 : 0).frame(maxWidth: atlas.phone && !atlas.low ? .infinity : ScreenPlan.card)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

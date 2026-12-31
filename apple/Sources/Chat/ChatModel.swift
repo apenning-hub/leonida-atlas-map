@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 
@@ -9,6 +10,7 @@ struct ChatMessage: Identifiable, Equatable {
     var streaming = false
     var cards: [MapItem] = []        // the places just pinned, as cards under the answer
     var trip: Trip?
+    var refs: [String] = []          // the places a quick answer named, whose names can be tapped
     var chips: [String] = []         // things to say next
     var note: String?                // what went wrong with the chosen engine, if anything
 }
@@ -92,6 +94,7 @@ final class ChatModel {
     private func finish(since was: UUID) {
         guard let i = messages.indices.last, messages[i].role == .assistant else { return }
         let plain = messages[i].text
+        AccessibilityNotification.Announcement(AnswerText.plain(plain)).post()       // VoiceOver reads it out, wherever you are in the app
         if !(atlas.panelOpen && atlas.mode == .ask) {
             caption = plain
             Task { try? await Task.sleep(for: .seconds(5 + Double(plain.count) * 0.05)); if caption == plain { caption = nil } }
@@ -144,7 +147,7 @@ final class ChatModel {
         setReply(a.text.replacingOccurrences(of: "\n- ", with: "\n• "), streaming: false)
         let trip = atlas.show(a)
         guard let i = messages.indices.last else { return }
-        messages[i].trip = trip
+        messages[i].trip = trip; messages[i].refs = a.refs
         if let trip { focus = trip.to; messages[i].chips = ["What’s near it?", "Got it"] }
         else if a.asks { messages[i].chips = ["I’m in Key Lento", "I’m in Downtown", "I’m in Port Gellhorn"] }
         else if a.way == "here" { messages[i].chips = ["What’s around here?", "Nearest gas station", "Start a run"] }

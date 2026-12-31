@@ -20,6 +20,8 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         var drive: (from: End, to: End)?
         var me: End?                  // "I'm in Hamlet"
         var asks = false              // it asked where you are
+        var stops = false             // the places are the stops of a route, in order
+        var legs: [CGPoint] = []      // where each stretch of the way starts and ends, two by two
         /// Worked out from the data, so a language model has nothing to add.
         var sure: Bool { ["here", "missable", "progress", "totals", "most", "trip", "near", "follow", "kinds"].contains(way) }
     }
@@ -42,7 +44,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         c.evaluateScript(rules.replacingOccurrences(of: "export ", with: ""))       // a plain script: this engine has no modules
         c.setObject([places, works ?? "null", missables ?? "null", checklist ?? "null"], forKeyedSubscript: "FILES" as NSString)
         let trip: @convention(block) (Double, Double, Double, Double) -> [String: Any]? = { [unowned self] ax, ay, bx, by in
-            now.roads?.trip(from: Spot("", CGPoint(x: ax, y: ay)), to: Spot("", CGPoint(x: bx, y: by)), pace: now.pace).map { ["m": $0.metres, "s": $0.seconds, "gap": $0.after, "via": $0.via] }
+            now.roads?.trip(from: Spot("", CGPoint(x: ax, y: ay)), to: Spot("", CGPoint(x: bx, y: by)), pace: now.pace).map { ["m": $0.metres, "s": $0.seconds, "gap": $0.after, "via": $0.via, "path": [[ax, ay], [bx, by]]] }      // just the ends: the road between them is found again on this side
         }
         let times: @convention(block) (Double, Double, [Double], [Double]) -> [Double] = { [unowned self] x, y, xs, ys in
             now.roads?.times(from: CGPoint(x: x, y: y), to: zip(xs, ys).map { CGPoint(x: $0, y: $1) }, pace: now.pace) ?? []
@@ -60,7 +62,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
           if (!now.me) mem.me = null; else if (!mem.me || crow(mem.me, now.me) > 1) mem.me = {name: "your pin", ...now.me};
           if (now.selected) mem.place = LOC.get(now.selected) || mem.place;
           const me = mem.me, end = p => p && {name: p.name, ref: p.ref, x: p.x, y: p.y};
-          quick(q).then(r => OUT = {t: r.t, way: r.way, draws: !!r.d, title: r.d?.title, refs: r.d?.refs, highlight: r.d?.highlight, from: end(r.d?.trip?.from), to: end(r.d?.trip?.to), me: mem.me === me ? null : end(mem.me), asks: !!mem.ask}, e => OUT = {t: "", error: String(e)});
+          quick(q).then(r => OUT = {t: r.t, way: r.way, draws: !!r.d, title: r.d?.title, refs: r.d?.refs, highlight: r.d?.highlight, stops: !!r.d?.stops, path: r.d?.path, from: end(r.d?.trip?.from), to: end(r.d?.trip?.to), me: mem.me === me ? null : end(mem.me), asks: !!mem.ask}, e => OUT = {t: "", error: String(e)});
         }
         """)
         guard c.exception == nil, c.evaluateScript("!!D")?.toBool() == true else { return nil }
@@ -88,6 +90,8 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         var a = Answer(text: text(o, "t") ?? "", way: text(o, "way"), title: text(o, "title") ?? "", refs: list("refs"), highlight: list("highlight"), draws: o.objectForKeyedSubscript("draws").toBool())
         if a.text.isEmpty { a.text = "Something went wrong with that one. Try asking another way." }
         if let f = end("from"), let t = end("to") { a.drive = (f, t) }
+        a.stops = o.objectForKeyedSubscript("stops").toBool()
+        a.legs = (o.objectForKeyedSubscript("path").flatMap { $0.isArray ? $0.toArray() as? [[Double]] : nil } ?? []).filter { $0.count == 2 }.map { CGPoint(x: $0[0], y: $0[1]) }
         a.me = end("me"); a.asks = o.objectForKeyedSubscript("asks").toBool()
         return a
     }
@@ -98,6 +102,41 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         let all = (js.evaluateScript("[...CAT.keys()]")?.toArray() as? [String] ?? []).filter(Checklist.counts)
         js.setObject(all, forKeyedSubscript: "COUNTED" as NSString)
         return all
+    }
+}
+
+/// An answer the way it's shown: bold where the rules say so and, as on the web (linkUp in web/app.js), a place's name that shows its pin
+/// and an example question that asks itself.
+enum AnswerText {
+    enum Tap: Equatable { case place(String), ask(String) }
+
+    static func plain(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+    /// `refs`: the places the answer pinned; `name`: what each is called.
+    static func linked(_ text: String, refs: [String], name: (String) -> String?) -> AttributedString {
+        var out = plain(text), at: [String: [String]] = [:]
+        for r in refs { if let n = name(r) { at[n.replacing(#/^"(.*)"$/#) { $0.1 }, default: []].append(r) } }
+        for run in out.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true && run.link == nil {
+            let n = String(out[run.range].characters)
+            guard let r = at[n]?.first else { continue }
+            if at[n]!.count > 1 { at[n]!.removeFirst() }          // the same name again is the next place called that
+            out[run.range].link = url("place", r)
+        }
+        let s = String(out.characters)
+        for m in example.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+            if let q = Range(m.range(at: 1), in: s), let r = Range<AttributedString.Index>(m.range, in: out) { out[r].link = url("ask", String(s[q])) }
+        }
+        return out
+    }
+    static func tap(_ u: URL) -> Tap? {
+        guard u.scheme == "atlas", let v = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first?.value else { return nil }
+        return switch u.host() { case "place": .place(v); case "ask": .ask(v); default: nil }
+    }
+    private static let example = try! NSRegularExpression(pattern: "(?<=\\b(?:ask|for|like|or|say) )“([^”]{6,})”", options: .caseInsensitive)
+    private static func url(_ what: String, _ v: String) -> URL? {
+        var c = URLComponents(); c.scheme = "atlas"; c.host = what; c.queryItems = [URLQueryItem(name: "v", value: v)]
+        return c.url
     }
 }
 

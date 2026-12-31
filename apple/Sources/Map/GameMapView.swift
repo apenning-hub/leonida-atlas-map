@@ -319,6 +319,15 @@ final class GameMapView: PlatformView {
         }
         redraw()
     }
+    /// The stops of a route, numbered as in the answer.
+    private var stops: [String: Int] = [:]
+    func setStops(_ refs: [String]) {
+        let new = Dictionary(zip(refs, 1...)) { a, _ in a }
+        if new == stops { return }
+        stops = new
+        for (i, l) in pinLayers { dress(l, pins[i]) }
+        redraw()
+    }
     func setFaded(_ f: Set<String>) {
         if f == faded { return }
         let changed = f.symmetricDifference(faded)
@@ -603,7 +612,16 @@ final class GameMapView: PlatformView {
         let d: CGFloat = p.item == nil ? 32 : on ? 36 : 26
         l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
         l.contents = p.item.map { blip(Blip.style(for: $0.cat)) } ?? cluster(p.items.count)
+        let n = p.item.flatMap { stops[$0.ref] }
+        if n == nil, l.sublayers == nil { return }
+        l.sublayers = nil
+        if let n {
+            let b = CALayer(); b.actions = Self.still
+            b.contents = stopNumber(n); b.frame = CGRect(x: d / 2 + 1, y: d / 2 - 20, width: 19, height: 19)       // over its top right corner
+            l.addSublayer(b); l.zPosition += 0.9 - 0.01 * CGFloat(min(n, 80))
+        }
     }
+    private func stopNumber(_ n: Int) -> CGImage? { cluster(n, side: 19, ring: CGColor(gray: 1, alpha: 1), fill: CGColor(srgbRed: 0, green: 0.44, blue: 0.94, alpha: 1), text: CGColor(gray: 1, alpha: 1)) }
 
     private func renderPins(_ s: CGSize) {
         let view = camera.visible(in: s).insetBy(dx: -24 * camera.units, dy: -24 * camera.units)
@@ -644,18 +662,21 @@ final class GameMapView: PlatformView {
     /// Drawn directly: there can be hundreds of different numbers, and a SwiftUI render of each would stall a zoom.
     private func cluster(_ n: Int) -> CGImage? {
         if let i = clusters[n] { return i }
-        let k: CGFloat = 3, d = 32 * k
-        guard let c = CGContext(data: nil, width: Int(d), height: Int(d), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        c.setFillColor(gray: 0.067, alpha: 1); c.fillEllipse(in: CGRect(x: 0, y: 0, width: d, height: d))
-        c.setFillColor(gray: 1, alpha: 1); c.fillEllipse(in: CGRect(x: 2 * k, y: 2 * k, width: d - 4 * k, height: d - 4 * k))
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: n > 999 ? "\(n / 1000)k+" : "\(n)", attributes: [.font: Self.clusterFont, .foregroundColor: CGColor(gray: 0, alpha: 1)]))
-        let w = CTLineGetTypographicBounds(line, nil, nil, nil)
-        c.textPosition = CGPoint(x: (d - w) / 2, y: (d - CTFontGetCapHeight(Self.clusterFont)) / 2)
-        CTLineDraw(line, c)
-        let i = c.makeImage()
+        let i = cluster(n, side: 32, ring: CGColor(gray: 0.067, alpha: 1), fill: CGColor(gray: 1, alpha: 1), text: CGColor(gray: 0, alpha: 1))
         clusters[n] = i
         return i
+    }
+    private func cluster(_ n: Int, side: CGFloat, ring: CGColor, fill: CGColor, text: CGColor) -> CGImage? {
+        let k: CGFloat = 3, d = side * k, edge = side / 16 * k, font = side == 32 ? Self.clusterFont : CTFontCreateCopyWithAttributes(Self.clusterFont, 12 * k, nil, nil)
+        guard let c = CGContext(data: nil, width: Int(d), height: Int(d), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        c.setFillColor(ring); c.fillEllipse(in: CGRect(x: 0, y: 0, width: d, height: d))
+        c.setFillColor(fill); c.fillEllipse(in: CGRect(x: edge, y: edge, width: d - 2 * edge, height: d - 2 * edge))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: n > 999 ? "\(n / 1000)k+" : "\(n)", attributes: [.font: font, .foregroundColor: text]))
+        let w = CTLineGetTypographicBounds(line, nil, nil, nil)
+        c.textPosition = CGPoint(x: (d - w) / 2, y: (d - CTFontGetCapHeight(font)) / 2)
+        CTLineDraw(line, c)
+        return c.makeImage()
     }
     private static let clusterFont: CTFont = {
         #if os(macOS)
@@ -690,7 +711,7 @@ final class GameMapView: PlatformView {
     }
     private func spoken(_ p: Pin) -> String {
         guard let i = p.item else { return "\(p.items.count) places" }
-        return [i.name, i.catName, i.district].filter { !$0.isEmpty }.joined(separator: ", ") + (faded.contains(i.ref) ? ", found" : "")
+        return [stops[i.ref].map { "Stop \($0)" } ?? "", i.name, i.catName, i.district].filter { !$0.isEmpty }.joined(separator: ", ") + (faded.contains(i.ref) ? ", found" : "")
     }
     private var spokenMap: String { items.isEmpty ? "No pins" : items.count == 1 ? "1 pin" : "\(items.count.formatted()) pins" }
 
@@ -1083,7 +1104,7 @@ struct AtlasMapView: PlatformRepresentable {
     @MainActor private func update(_ m: GameMapView, _ c: Coordinator) {
         m.onSelect = onSelect
         m.setInsets(insets)
-        if c.shownID != shownID { c.shownID = shownID; m.setItems(shown) }
+        if c.shownID != shownID { c.shownID = shownID; m.setItems(shown); m.setStops(layer.numbered ? layer.items.map(\.ref) : []) }
         m.setSections(sections, landmarks: landmarks)
         m.setFaded(faded)
         m.setSelected(selected)

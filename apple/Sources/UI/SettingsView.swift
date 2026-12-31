@@ -18,6 +18,11 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Picker("Map style", selection: $mapStyle) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }
+                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .game)
+                    Toggle("Area Outlines", isOn: $areaOutlines)
+                } header: { Text("Map") } footer: { Text("Game Map is the in-game map. Atlas Drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
+                Section {
                     ForEach(EngineKind.allCases) { k in engineRow(k) }
                 } header: { Text("How it answers") } footer: { Text("Distances, drive times, “nearest” and missables are always worked out on your device, whichever you pick.") }
 
@@ -28,11 +33,6 @@ struct SettingsView: View {
                 case .openai: openaiSection
                 case .local: localSection
                 }
-                Section {
-                    Picker("Map style", selection: $mapStyle) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }
-                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .game)
-                    Toggle("Area Outlines", isOn: $areaOutlines)
-                } header: { Text("Map") } footer: { Text("Game Map is the in-game map. Atlas Drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
                 aboutSection
             }
             .formStyle(.grouped)
@@ -63,7 +63,7 @@ struct SettingsView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: k.symbol).font(.title3).frame(width: 28).foregroundStyle(picked ? Color.accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 3) {
-                    ButtonRow { Text(k.title).font(.body.weight(.semibold)); if k == .quick { Text("Works now").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.green.opacity(0.2), in: Capsule()).foregroundStyle(.green) } }
+                    ButtonRow { Text(k.title).font(.body.weight(.semibold)); if k == .quick { Text("Works now").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(.green.opacity(0.2), in: Capsule()).foregroundStyle(Theme.good) } }
                     Text(k.about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Text(k.costAndPrivacy).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -78,7 +78,7 @@ struct SettingsView: View {
     private var appleSection: some View {
         let a = AppleBackend.availability
         return Section("Apple Intelligence") {
-            Label(a.message, systemImage: a.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(a.ok ? .green : .orange)
+            Label(a.message, systemImage: a.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(a.ok ? Theme.good : Theme.warn)
             if !a.ok { Text("Until it’s available, questions are answered with Quick answers.").font(.callout).foregroundStyle(.secondary) }
         }
     }
@@ -137,14 +137,14 @@ struct SettingsView: View {
                 Task { let e = await run(); testing = false; result = e == nil ? (true, "Connected. It works.") : (false, e!) ; if e == nil { atlas.chat.resetEngines() } }
             } label: { HStack { Text("Test Connection"); if testing { ProgressView().controlSize(.small) } } }
                 .disabled(testing)
-            if let r = result { Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").font(.callout).foregroundStyle(r.ok ? .green : .red).fixedSize(horizontal: false, vertical: true) }
+            if let r = result { Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").font(.callout).foregroundStyle(r.ok ? Theme.good : .red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
     private var localSection: some View {
         Section {
             if !MLXModels.supported {
-                Label(MLXModels.unsupportedText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(MLXModels.unsupportedText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
             } else {
                 Text("This device has \(MLXModels.memoryText) of memory. Nothing downloads until you choose a model and confirm.").font(.callout).foregroundStyle(.secondary)
                 ForEach(MLXModels.all) { m in localRow(m) }
@@ -247,7 +247,7 @@ struct WelcomeView: View {
         let apple = ChatSettings.shared.kind == .apple
         return VStack(spacing: 12) {
             Text("Quick answers work right now, on your device, with nothing to set up.").font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if apple { Label("Apple Intelligence is on, so loose questions are understood too.", systemImage: "checkmark.circle.fill").foregroundStyle(.green).multilineTextAlignment(.center) }
+            if apple { Label("Apple Intelligence is on, so loose questions are understood too.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good).multilineTextAlignment(.center) }
             Text("You can switch to Claude, OpenAI, your own server, or a downloaded on-device model any time in Settings.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }

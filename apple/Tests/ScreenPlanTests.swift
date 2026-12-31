@@ -88,4 +88,36 @@ final class ScreenPlanTests: XCTestCase {
         let p = ScreenPlan(size: iPhoneSide), side = p.sidebar(normal: 460, low: 350)
         XCTAssertLessThanOrEqual(side + 5 * p.tab(5, beside: side + 16) + 78, iPhoneSide.width)
     }
+
+    /// On a phone on its side the keyboard leaves about 170 points: the panel takes all but the map's buttons, and its results get the lot.
+    func testTypingOnItsSide() {
+        for s in [iPhoneSide, CGSize(width: 667, height: 375)] {
+            let p = ScreenPlan(size: s, keyboard: 210)
+            XCTAssertGreaterThan(p.sidebar(normal: 460, low: 350), s.width * 0.85); XCTAssertLessThanOrEqual(p.sidebar(normal: 460, low: 350) + 2 * ScreenPlan.gap + 54, s.width, "the map's buttons stay in reach")
+            XCTAssertEqual(ScreenPlan(size: s).sidebar(normal: 460, low: 350), min(350, s.width * 0.45))
+        }
+        XCTAssertEqual(ScreenPlan(size: miniSide, keyboard: 400).sidebar(normal: 460, low: 350), 350, "an iPad's map stays where it is")
+    }
+
+    /// Pins that are framed keep clear of the map's buttons down the side and the name of what's shown along the top.
+    func testFramedPinsKeepClearOfButtonsAndTitle() {
+        for s in [iPhone, small, mini, iPhoneSide, miniSide, big] {
+            let p = ScreenPlan(size: s)
+            XCTAssertGreaterThanOrEqual(p.covered(side: 0, sheet: 0, card: 0).trailing, 60, "\(s)")
+            XCTAssertGreaterThanOrEqual(p.covered(side: 0, sheet: 0, card: 0, title: true).top, 60, "\(s)")
+        }
+        XCTAssertLessThan(ScreenPlan(size: iPhoneSide).covered(side: 0, sheet: 0, card: 0).top, 30, "no title, no margin")
+    }
+
+    /// Nothing over the map may ask for more height than there is, or everything slides down behind the keyboard.
+    func testTheQuestionStaysOverTheKeyboard() {
+        for s in [iPhone, small, mini, iPhoneSide, miniSide, big] {
+            for keys: CGFloat in [0, 210, 301, 420] where keys < s.height - 100 {
+                let p = ScreenPlan(size: s, keyboard: keys)
+                if keys > 100 || !p.phone { XCTAssertLessThanOrEqual(p.overPanel(true), s.height - keys, "\(s) with \(keys) of keyboard") }
+                if !p.wide { XCTAssertLessThanOrEqual(p.sheet(tall: false) + ScreenPlan.gap, s.height - keys) }
+            }
+        }
+        XCTAssertGreaterThan(ScreenPlan(size: mini).overPanel(true), ScreenPlan(size: mini).sheet(tall: false) + ScreenPlan.tabs, "a card stands clear over the panel")
+    }
 }

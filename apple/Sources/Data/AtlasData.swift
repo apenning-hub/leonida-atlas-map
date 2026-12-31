@@ -213,9 +213,14 @@ final class AtlasData: @unchecked Sendable {
         }
         let hits = index.places(q, limit: 400, typing: typing).compactMap { h in itemByRef[h.ref].map { ($0, h.score) } }
         let top = hits.map(\.1).max() ?? 0
-        // the name itself comes first; landmarks after places when it's a tie
-        func rank(_ h: (MapItem, Double)) -> Double { h.1 / max(top, 1) + (h.0.sName.trimmingCharacters(in: .whitespaces) == q ? 2 : h.0.sName.hasPrefix(q) ? 0.6 : 0) - (h.0.kind == .landmark ? 0.02 : 0) }
-        var r = sift(hits.filter { $0.1 > top * 0.35 }.sorted { rank($0) > rank($1) }.map(\.0), slugs)
+        // the name itself comes first, then names that are mostly what was typed, before ones that only mention it: "Rockridge Hospital", then
+        // "SCOOP Crate (hospital storage, by the drums)"; landmarks after places when it's a tie
+        let asked = Double(TextUtil.contentTokens(query).count)
+        func rank(_ h: (MapItem, Double)) -> Double {
+            let n = h.0.sName.trimmingCharacters(in: .whitespaces)
+            return h.1 / max(top, 1) + (n == q ? 2 : n.hasPrefix(q) ? 0.6 : 0) + 0.8 * min(1, asked / Double(max(1, n.split(separator: " ").count))) - (h.0.kind == .landmark ? 0.02 : 0)
+        }
+        var r = sift(hits.filter { $0.1 > top * 0.35 }.map { ($0.0, rank($0)) }.sorted { ($1.1, $0.0.name, $0.0.ref) < ($0.1, $1.0.name, $1.0.ref) }.map(\.0), slugs)
         if r.isEmpty, !slugs.isEmpty { r = sift(slugs.flatMap { itemsByCat[$0] ?? [] }, slugs) }
         return (r.count, Array(r.prefix(limit)))
     }

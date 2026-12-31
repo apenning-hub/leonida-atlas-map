@@ -16,7 +16,7 @@ struct TripCard: View {
                 Spacer()
                 if live { Button { withAnimation(.snappy) { atlas.trip = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close trip") }
             }
-            Text("to \(trip.to.name)").font(.callout.weight(.semibold)).lineLimit(1)
+            Text("to \(trip.to.name)").font(.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             GeometryReader { g in
                 let all = max(1, trip.kinds.reduce(0, +))
                 ZStack(alignment: .leading) {
@@ -24,20 +24,21 @@ struct TripCard: View {
                 }
             }
             .frame(height: 9).accessibilityHidden(true)
-            HStack(spacing: 14) {
-                Label(Trip.clock(trip.flying), systemImage: "fanblades.fill")
-                Label(Trip.clock(trip.running), systemImage: "figure.run")
-                if let k = trip.kinds.indices.max(by: { trip.kinds[$0] < trip.kinds[$1] }) { Label("mostly \(Self.names[k])", systemImage: "road.lanes") }
-            }
+            ViewThatFits(in: .horizontal) { HStack(spacing: 14) { ways }; VStack(alignment: .leading, spacing: 4) { ways } }
             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(Trip.clock(trip.flying)) by helicopter, \(Trip.clock(trip.running)) on foot")
             HStack {
                 Button { withAnimation(.snappy) { atlas.startRace(trip) } } label: { Label("Time It", systemImage: "stopwatch").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
                 Button { atlas.go(trip) } label: { Label("Show", systemImage: "map") }.buttonStyle(.bordered)
             }
-            .buttonBorderShape(.capsule).controlSize(.large)
+            .buttonBorderShape(.capsule).controlSize(.large).cardButtons()
         }
         .padding(14)
+    }
+    @ViewBuilder private var ways: some View {
+        Label(Trip.clock(trip.flying), systemImage: "fanblades.fill")
+        Label(Trip.clock(trip.running), systemImage: "figure.run")
+        if let k = trip.kinds.indices.max(by: { trip.kinds[$0] < trip.kinds[$1] }) { Label("mostly \(Self.names[k])", systemImage: "road.lanes") }
     }
 }
 
@@ -52,9 +53,9 @@ struct RaceCard: View {
             let gone = t.date.timeIntervalSince(race.start), left = race.trip.seconds - gone
             VStack(spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(clock(gone)).font(.system(size: 46, weight: .black)).monospacedDigit().tracking(-2)
+                        Text(clock(gone)).font(.system(size: 46, weight: .black)).monospacedDigit().tracking(-2).fixedSize()
                         Spacer()
-                        Text(left >= 0 ? "\(clock(left)) in hand" : "\(clock(-left)) over").font(.callout.weight(.semibold)).monospacedDigit().foregroundStyle(left >= 0 ? .green : .red)
+                        Text(left >= 0 ? "\(clock(left)) in hand" : "\(clock(-left)) over").font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(left >= 0 ? Theme.good : .red)
                     }
                     GeometryReader { g in
                         let w = g.size.width
@@ -70,7 +71,7 @@ struct RaceCard: View {
                     Button { atlas.endRace(there: true) } label: { Label("I’m There", systemImage: "flag.checkered").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).disabled(gone < 1).keyboardShortcut(.return, modifiers: .command)
                     Button("Cancel") { atlas.endRace(there: false) }.buttonStyle(.bordered)
                 }
-                .buttonBorderShape(.capsule).controlSize(.large)
+                .buttonBorderShape(.capsule).controlSize(.large).cardButtons()
             }
         }
         .padding(16).frame(maxWidth: 360)
@@ -100,7 +101,7 @@ struct Caption: View {
     let text: String
     let close: () -> Void
     var body: some View {
-        Text((try? AttributedString(markdown: text)) ?? AttributedString(text)).font(.callout).padding(.horizontal, 18).padding(.vertical, 12).frame(maxWidth: 440)
+        Text(AnswerText.plain(text)).font(.callout).padding(.horizontal, 18).padding(.vertical, 12).frame(maxWidth: 440)
             .fixedSize(horizontal: false, vertical: true).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).onTapGesture(perform: close)
     }
 }

@@ -11,19 +11,27 @@ struct ChatView: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if chat.messages.isEmpty { emptyState }
                     ForEach(chat.messages) { m in
-                        MessageRow(message: m).id(m.id).transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: m.role == .user ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .opacity))
+                        MessageRow(message: m, name: { atlas.data?.itemByRef[$0]?.name }).id(m.id).transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: m.role == .user ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .opacity))
                         if let n = m.note, !m.streaming { Label(n, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
                         if !m.streaming, let t = m.trip { TripCard(atlas: atlas, trip: t).background(.quaternary, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity)) }
                         if !m.streaming, !m.cards.isEmpty { CardStrip(atlas: atlas, message: m).transition(.move(edge: .trailing).combined(with: .opacity)) }
                         if !m.streaming, !m.chips.isEmpty, m.id == chat.messages.last?.id { Chips(chips: m.chips) { chat.send($0) }.transition(.move(edge: .trailing).combined(with: .opacity)) }
                     }
-                    Color.clear.frame(height: 1).id("end")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .animation(.spring(duration: 0.4, bounce: 0.25), value: chat.messages.map { $0.id.uuidString + String($0.cards.count + $0.chips.count) + ($0.trip?.id.uuidString ?? "") })
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: chat.messages) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+            // an answer is read from its question down; a long one would otherwise end up scrolled past
+            .onChange(of: chat.messages) { _, m in if let q = m.last(where: { $0.role == .user }) { proxy.scrollTo(q.id, anchor: .top) } }
+            .environment(\.openURL, OpenURLAction { u in
+                switch AnswerText.tap(u) {
+                case .place(let r): if let i = atlas.data?.itemByRef[r] { withAnimation(.snappy) { atlas.select(i) } }
+                case .ask(let q): chat.send(q)
+                case nil: return .systemAction
+                }
+                return .handled
+            })
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
         .onChange(of: focused) { _, f in if f { chat.prewarm() } }
@@ -76,6 +84,7 @@ struct ChatView: View {
 
 struct MessageRow: View {
     let message: ChatMessage
+    var name: (String) -> String? = { _ in nil }      // what a place is called
     var body: some View {
         if message.role == .user {
             HStack {
@@ -97,9 +106,7 @@ struct MessageRow: View {
             }
         }
     }
-    private var rendered: AttributedString {
-        (try? AttributedString(markdown: message.text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(message.text)
-    }
+    private var rendered: AttributedString { AnswerText.linked(message.text, refs: message.streaming ? [] : message.refs, name: name) }
 }
 
 /// The places an answer pinned, as cards to tap.

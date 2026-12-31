@@ -24,7 +24,7 @@ struct ContentView: View {
             let w = whole ?? Whole(size: g.size, safe: g.safeAreaInsets)
             let p = ScreenPlan(size: w.size, keyboard: w.size.height - g.size.height, touch: Self.touch)
             ZStack {
-                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(p) + 12 : 0, card: $card, high: $high)
+                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(calm(p)) + 12 : 0, card: $card, high: $high)
                     .ignoresSafeArea(.keyboard)
                 if Self.touch { statusFade(w.safe.top) }
                 if p.wide { sidebar(p) } else { sheet(p) }
@@ -54,6 +54,8 @@ struct ContentView: View {
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    /// Typing leaves little room, and in Search what matters is how many results fit.
+    private func bare(_ p: ScreenPlan) -> Bool { p.typing && (p.low || p.phone && atlas.mode == .search) }
     private func side(_ p: ScreenPlan) -> CGFloat { p.sidebar(normal: panelWidth, low: lowWidth) }
 
     /// How much of the map the panel takes at its side, or a card on a phone on its side.
@@ -62,24 +64,28 @@ struct ContentView: View {
         return p.sideways && (atlas.selected != nil || atlas.me != nil || atlas.run != nil || atlas.trip != nil || atlas.race != nil || atlas.planning != nil) ? ScreenPlan.card : 0
     }
 
-    /// How much of the map is covered, from the edges of the screen.
+    /// The same screen without a keyboard: the map stays where it is while you type.
+    private func calm(_ p: ScreenPlan) -> ScreenPlan { ScreenPlan(size: p.size, touch: p.touch) }
+
+    /// How much of the map is covered, from the edges of the screen. Pulling the sheet up doesn't count either.
     private func insets(_ p: ScreenPlan, _ safe: EdgeInsets) -> EdgeInsets {
-        let calm = ScreenPlan(size: p.size, touch: p.touch)          // the map stays where it is while you type or pull the sheet up
-        let c = calm.covered(side: beside(p), sheet: atlas.panelShown ? calm.sheet(tall: false, bigText: type.isAccessibilitySize) : 0, card: p.sideways ? 0 : card, high: p.phone ? 0 : high)
+        let calm = calm(p)
+        let c = calm.covered(side: beside(calm), sheet: atlas.panelShown ? calm.sheet(tall: false, bigText: type.isAccessibilitySize) : 0, card: p.sideways ? 0 : card, high: p.phone ? 0 : high, title: !atlas.layer.title.isEmpty && (atlas.panelShown || !p.sideways))
         return EdgeInsets(top: c.top + safe.top, leading: c.leading + safe.leading, bottom: c.bottom + safe.bottom, trailing: c.trailing + safe.trailing)
     }
 
     private func sidebar(_ p: ScreenPlan) -> some View {
         HStack(spacing: 0) {
             if atlas.panelShown {
-                PanelView(atlas: atlas, bare: p.low && p.typing)
+                PanelView(atlas: atlas, bare: bare(p))
                     .frame(width: side(p))
                     .frame(maxHeight: .infinity)
                     .background(Theme.panel)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(alignment: .trailing) { resizer }
+                    .overlay(alignment: .trailing) { if !(p.sideways && p.typing) { resizer } }
                     .padding(p.low ? 8 : 12)
+                    .accessibilityElement(children: .contain).accessibilitySortPriority(3)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             VStack { Spacer(); if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: beside(p) > 0 ? beside(p) + 16 : 0)).padding(.bottom, p.low ? 6 : 24) } }
@@ -113,13 +119,14 @@ struct ContentView: View {
             if atlas.panelShown {
                 VStack(spacing: 0) {
                     grabber(p.typing)
-                    PanelView(atlas: atlas, bare: p.low && p.typing)
+                    PanelView(atlas: atlas, bare: bare(p))
                 }
                 .frame(maxWidth: 760).frame(height: p.sheet(tall: tall, bigText: type.isAccessibilitySize))
                 .background(Theme.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal, 8).padding(.bottom, 8)
+                .accessibilityElement(children: .contain).accessibilitySortPriority(3)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: 0)).padding(.bottom, 8).transition(.opacity) }

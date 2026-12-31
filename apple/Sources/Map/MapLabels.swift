@@ -33,6 +33,8 @@ struct MapLabel: Hashable, Sendable {
         case .place, .minor: return 11
         }
     }
+    /// Zoomed out on a phone this one goes first, out over the sea, or Hamlet's name would take its place (as on the web, AT_SEA in web/app.js).
+    var atSea: Bool { kind == .region && text.caseInsensitiveCompare("Watson Bay") == .orderedSame }
     var bold: Bool { kind != .place && kind != .minor }
     /// Extra space between letters, as a share of the text size.
     var spacing: CGFloat { switch kind { case .region, .sea: 0.12; case .district, .water: 0.05; default: 0 } }
@@ -82,7 +84,8 @@ final class LabelPlan: @unchecked Sendable {
 
     /// Measures every name, so make it off the main thread.
     init(_ all: [MapLabel]) {
-        labels = all.enumerated().sorted { ($0.element.kind.rawValue, $0.offset) < ($1.element.kind.rawValue, $1.offset) }.map(\.element)
+        func turn(_ l: MapLabel) -> Int { l.atSea ? -1 : l.kind.rawValue }
+        labels = all.enumerated().sorted { (turn($0.element), $0.offset) < (turn($1.element), $1.offset) }.map(\.element)
         struct Word: Hashable { let text: String, bold: Bool }
         var known: [Word: CGFloat] = [:]          // the same words come up again and again, and measuring is slow
         func em(_ l: MapLabel, _ s: String) -> CGFloat {
@@ -119,7 +122,7 @@ final class LabelPlan: @unchecked Sendable {
         return r
     }
 
-    /// The names that fit at a zoom step, none touching another. A name moves aside for the pins, as far as there is room; a road number under one is left out.
+    /// The names that fit at a zoom step, none touching another. A name moves aside for the pins, as far as there is room; a small one with no room, or a road number under a pin, is left out.
     func placed(_ step: Int) -> [Placed] {
         if let p = plans[step] { return p }
         let zoom = CGFloat(step) / Self.steps, units = 64 / pow(2, zoom - 8)       // the far end of the step, where it's most crowded
@@ -137,7 +140,9 @@ final class LabelPlan: @unchecked Sendable {
         for (i, l) in labels.enumerated() where l.zooms.contains(zoom) {
             let s = zoom < 8.8 ? far[i] : near[i], size = l.size(zoom), w = s.em * size + (l.kind == .shield ? 8 : 0), h = size * (l.kind == .shield ? 1.5 : 1.2 * CGFloat(s.lines.count))
             // in the middle of its spot; a region may also sit beside, over or under it
-            let spots: [(CGFloat, CGFloat)] = l.kind == .region ? [(0, 0), (w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)] : [(0, 0)]
+            var spots: [(CGFloat, CGFloat)] = [(0, 0)]
+            if l.kind == .region { spots += [(w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)] }
+            if l.atSea, zoom < 9 { spots.insert((-w / 2, 0), at: 0) }
             let roams = l.kind == .region || l.kind == .sea, pad: CGFloat = l.kind == .region ? 2 : 4
             func box(_ d: (CGFloat, CGFloat)) -> CGRect { CGRect(x: d.0 - w / 2, y: d.1 - h / 2, width: w, height: h) }
             func onMap(_ d: (CGFloat, CGFloat), _ u: CGFloat) -> CGRect { box(d).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }
@@ -151,16 +156,19 @@ final class LabelPlan: @unchecked Sendable {
                 }
                 return sum
             }
-            guard var spot = spots.first(where: free) ?? (roams && !pinned.isEmpty ? round(w).first(where: free) : nil) else { continue }
+            guard var spot = spots.first(where: free) ?? (l.kind == .region || roams && !pinned.isEmpty ? round(w).first(where: free) : nil) else { continue }
             if !pinned.isEmpty, case var least = hidden(spot), least > 0 {
                 if l.kind == .shield { continue }
-                for d in roams ? round(w) : [(0, h / 2 + 15), (0, -h / 2 - 15)] {
+                let x = w / 2, y = h / 2
+                let beside: [(CGFloat, CGFloat)] = [(0, y + 15), (0, -y - 15), (x + 17, 0), (-x - 17, 0), (x + 12, y + 11), (-x - 12, y + 11), (x + 12, -y - 11), (-x - 12, -y - 11)]
+                for d in roams ? round(w) : beside {
                     let away = 3 * hypot(d.0, d.1)       // better to touch the edge of a pin than to end up far away
                     if away >= least { break }
                     guard free(d) else { continue }
                     let n = hidden(d) + away
                     if n < least { least = n; spot = d }
                 }
+                if !roams, hidden(spot) > w * h / 4 { continue }       // no room anywhere round it: better no name than half of one
             }
             let r = onMap(spot, units).insetBy(dx: -pad, dy: -pad)
             for c in cells(r) { taken[c, default: []].append(r) }

@@ -70,6 +70,69 @@ struct MapItem: Identifiable, Hashable {
     var sNameTokens: Set<String> { Set(TextUtil.contentTokens(name)) }
 }
 
+/// Things that can be lost for good, and the points of no return that lose them (data/missables.json).
+struct Missables: Codable, Sendable {
+    struct Entry: Codable, Identifiable, Sendable, Hashable {
+        let id: String, name: String
+        var kind: String?, character: String?, available: String?, deadline: String?
+        var chapter: Int?
+        var note: String?
+        var refs: [String]?
+        var district: String?
+        var sources: [String]?
+        var confidence: String?
+        /// The ref used to tick it off, alongside the places.
+        var tick: String { "m:" + id }
+    }
+    struct NoReturn: Codable, Identifiable, Sendable, Hashable {
+        let mission: String
+        var chapter: Int?
+        var locks: [String]?
+        var note: String?
+        var id: String { mission }
+        /// Without the note in brackets: "Sunset (Y Hotel front desk)" is Sunset.
+        var short: String { mission.components(separatedBy: " (")[0] }
+    }
+    struct Pack: Codable, Identifiable, Sendable {
+        let id: String, name: String
+        var total: Int?, note: String?, reward: String?
+        var refs: [String]?, sources: [String]?
+    }
+    struct Tip: Codable, Identifiable, Sendable { let id: String, text: String; var sources: [String]? }
+
+    var credit: String?
+    var missables: [Entry] = []
+    var noReturn: [NoReturn] = []
+    var sets: [Pack] = []
+    var tips: [Tip] = []
+
+    func entry(_ id: String) -> Entry? { missables.first { $0.id == id } }
+    var chapters: [Int] { Swift.Set(missables.compactMap(\.chapter)).sorted() }
+
+    /// What a point of no return locks, by name.
+    func locked(by n: NoReturn) -> [Entry] { (n.locks ?? []).compactMap(entry) }
+
+    /// Some of the entries under one heading.
+    struct Group: Identifiable, Sendable { let id: String, title: String, footer: String?, rows: [Entry] }
+    /// What there is to do for one character (or "All") in one chapter (or 0 for all of them), under the point of no return that loses it.
+    /// What belongs to no chapter is always there.
+    func groups(chapter: Int = 0, who: String = "All") -> [Group] {
+        let who = who.lowercased()
+        func keep(_ e: Entry) -> Bool { let c = (e.character ?? "either").lowercased(); return who == "all" || c == who || c == "either" }
+        var used = Set<String>(), out: [Group] = []
+        func add(_ id: String, _ title: String, footer: String? = nil, _ rows: [Entry]) {
+            let r = rows.filter { keep($0) && !used.contains($0.id) }
+            used.formUnion(r.map(\.id))
+            if !r.isEmpty { out.append(Group(id: id, title: title, footer: footer, rows: r)) }
+        }
+        for c in Set(chapters + noReturn.compactMap(\.chapter)).sorted() where chapter == 0 || c == chapter {
+            for n in noReturn where n.chapter == c { add("n-" + n.mission, "Chapter \(c) · Before you start \(n.mission)", footer: n.note, locked(by: n).filter { chapter == 0 || $0.chapter == nil || $0.chapter == c }) }
+            add("c-\(c)", "Chapter \(c) · Anytime in the chapter", missables.filter { $0.chapter == c })
+        }
+        add("any", "Any time", missables.filter { chapter == 0 || $0.chapter == nil })
+        return out
+    }
+}
 
 /// The 100% checklist, grouped as in the Open GTA 6 Map data's categories.
 enum Checklist {

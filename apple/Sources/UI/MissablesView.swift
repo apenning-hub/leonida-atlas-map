@@ -3,29 +3,8 @@ import SwiftUI
 /// What can be lost for good, by chapter, with the points of no return that lose it.
 struct MissablesView: View {
     @Bindable var atlas: AtlasModel
-    @State private var who = "All"
-
-    private struct Group: Identifiable { let id: String; let title: String; let footer: String?; let rows: [Missables.Entry] }
-
-    private var groups: [Group] {
-        let m = atlas.missables
-        func keep(_ e: Missables.Entry) -> Bool { who == "All" || (e.character ?? "either").lowercased() == who.lowercased() || (e.character ?? "either").lowercased() == "either" }
-        var used = Swift.Set<String>(), out: [Group] = []
-        let chapters = Swift.Set(m.chapters + m.noReturn.compactMap(\.chapter)).sorted()
-        for c in chapters {
-            for n in m.noReturn where n.chapter == c {
-                let rows = m.locked(by: n).filter { keep($0) && !used.contains($0.id) }
-                used.formUnion(rows.map(\.id))
-                if !rows.isEmpty { out.append(Group(id: "n-" + n.mission, title: "Chapter \(c) · Before you start \(n.mission)", footer: n.note, rows: rows)) }
-            }
-            let rest = m.missables.filter { $0.chapter == c && keep($0) && !used.contains($0.id) }
-            used.formUnion(rest.map(\.id))
-            if !rest.isEmpty { out.append(Group(id: "c-\(c)", title: "Chapter \(c) · Anytime in the chapter", footer: nil, rows: rest)) }
-        }
-        let loose = m.missables.filter { keep($0) && !used.contains($0.id) }
-        if !loose.isEmpty { out.append(Group(id: "any", title: "Any time", footer: nil, rows: loose)) }
-        return out
-    }
+    @AppStorage("missWho") private var who = "All"
+    @AppStorage("missChapter") private var chapter = 0        // 0: all of them
 
     var body: some View {
         let m = atlas.missables
@@ -33,29 +12,39 @@ struct MissablesView: View {
             ContentUnavailableView("No Missables List", systemImage: "exclamationmark.triangle", description: Text("This build doesn’t include the missables data."))
         } else {
             VStack(spacing: 0) {
-                Picker("Character", selection: $who) { Text("Both").tag("All"); Text("Jason").tag("Jason"); Text("Lucia").tag("Lucia") }
-                    .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.bottom, 8)
+                VStack(spacing: 8) {
+                    Picker("Character", selection: $who) { Text("Both").tag("All"); Text("Jason").tag("Jason"); Text("Lucia").tag("Lucia") }
+                    Picker("Chapter", selection: $chapter) { Text("All").tag(0).accessibilityLabel("All chapters"); ForEach(m.chapters, id: \.self) { Text("Ch. \($0)").tag($0).accessibilityLabel("Chapter \($0)") } }
+                }
+                .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.bottom, 8)
+                let groups = m.groups(chapter: chapter, who: who), rows = groups.flatMap(\.rows)
                 List {
                     Section {
-                        let left = m.missables.filter { !atlas.found.contains($0.tick) }.count
-                        Text("\(left) of \(m.missables.count) still to do. Tick each one when you’ve done it, or knowingly let it go. Save manually before every point of no return: there’s no mission replay.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Button("Show All on Map") { atlas.showMissables(m.missables) }.foregroundStyle(Color.accentColor).buttonStyle(.plain).frame(minHeight: 36)
-                    }
+                        let left = rows.filter { !atlas.found.contains($0.tick) }.count
+                        ButtonRow {
+                            Text("\(left) of \(rows.count) still to do").foregroundStyle(.secondary).monospacedDigit().padding(.trailing, 8)
+                            Button("Show on Map") { atlas.showMissables(rows) }.foregroundStyle(Color.accentColor).buttonStyle(.plain).frame(minHeight: 36)
+                        }
+                    } footer: { note("Tick each one when it’s done, or when you knowingly let it go. May spoil the story.") }
                     ForEach(groups) { g in
                         Section {
                             ForEach(g.rows) { Row(atlas: atlas, entry: $0) }
                         } header: { Text(g.title).textCase(nil).font(.subheadline.weight(.semibold)) }
-                        footer: { if let f = g.footer { Text(f) } }
+                        footer: { if let f = g.footer { note(f) } }
                     }
                     if !m.tips.isEmpty {
                         Section("Good to Know") { ForEach(m.tips) { t in Label { Text(t.text).font(.callout) } icon: { Image(systemName: "lightbulb").foregroundStyle(.yellow) } } }
                     }
                     if let c = m.credit { Section { Text(c).font(.caption).foregroundStyle(.secondary) } }
                 }
-                .panelList()
+                .panelList().id("\(chapter) \(who)")        // from the top again
             }
         }
+    }
+
+    /// A Mac would set it in bold and cut it off after a line.
+    private func note(_ s: String) -> some View {
+        Text(s).font(.footnote.weight(.regular)).foregroundStyle(Theme.quiet).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
     }
 
     private struct Row: View {
@@ -71,11 +60,11 @@ struct MissablesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Button { atlas.showMissable(entry) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 6) {
+                            Side(spacing: 6) {
                                 Text(entry.name).font(.body.weight(.medium)).foregroundStyle(on ? .secondary : .primary).multilineTextAlignment(.leading)
                                 badge
                             }
-                            if let d = entry.deadline { Label(d, systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                            if let d = entry.deadline { Label(d, systemImage: "clock").font(.caption.weight(.medium)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
                             if let n = entry.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                             if let a = entry.available { Text(a).font(.caption).foregroundStyle(.secondary) }
                             if entry.confidence == "low" || entry.confidence == "medium" { Text("Reports differ on this one.").font(.caption).foregroundStyle(.secondary) }

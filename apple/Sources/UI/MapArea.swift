@@ -14,7 +14,7 @@ struct MapArea: View {
         ZStack {
             AtlasMapView(layer: atlas.layer, shown: atlas.shown, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, command: atlas.mapCommand,
                          sections: atlas.data?.sections ?? [], landmarks: atlas.data?.landmarks ?? [],
-                         me: atlas.me, route: atlas.run?.tour != nil ? [] : atlas.run.map { Array($0.stops[min($0.at, $0.stops.count)...]) } ?? [], guide: guide, tour: atlas.run.flatMap { r in r.tour.map { t in (t.id.uuidString + "\(r.at)", { t.path(from: r.at) }) } } ?? ("", { [] }), trip: atlas.trip, circling: atlas.circling,
+                         me: atlas.me, route: atlas.run?.tour != nil ? [] : atlas.run.map { Array($0.stops[min($0.at, $0.stops.count)...]) } ?? [], guide: guide, tour: atlas.run.flatMap { r in r.tour.map { t in (t.id.uuidString + "\(r.at)", { t.path(from: r.at) }) } } ?? road, trip: atlas.trip, circling: atlas.circling,
                          onSelect: { item in DispatchQueue.main.async { withAnimation(.snappy) { atlas.selected = item } } },
                          onMe: { p in DispatchQueue.main.async { withAnimation(.snappy) { atlas.me = p; atlas.selected = nil } } },
                          onCircle: { r in DispatchQueue.main.async { withAnimation(.snappy) { atlas.circled(r) } } },
@@ -22,12 +22,12 @@ struct MapArea: View {
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
-                    if !atlas.layer.title.isEmpty, !(plan.sideways && beside), !(plan.phone && atlas.selected != nil && atlas.layer.items.count == 1) { pill }
-                    Spacer(minLength: 50)
+                    if !atlas.layer.title.isEmpty, !(plan.sideways && (beside || plan.typing || card > plan.size.height - 64)), !(plan.phone && atlas.selected != nil && atlas.layer.items.count == 1) { pill }
+                    Spacer(minLength: 56)
                 }
                 .frame(minHeight: plan.sideways ? 0 : 40, alignment: .top)
                 if atlas.circling { Text("Draw around an area to grab everything in it").font(.callout.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9).glassEffect(.regular, in: Capsule()).padding(.trailing, plan.phone ? 56 : 0).transition(.scale.combined(with: .opacity)) }
-                if !plan.stacked { VStack(spacing: 0) { place }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 } }
+                if !plan.stacked { VStack(spacing: 0) { place }.padding(.trailing, plan.sideways ? 0 : 54).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 } }
                 Spacer(minLength: 0)
                 #if os(macOS)
                 VStack(spacing: 0) {
@@ -47,20 +47,18 @@ struct MapArea: View {
             .animation(.spring(duration: 0.4, bounce: 0.28), value: atlas.selected?.ref)
             .animation(.snappy, value: atlas.layer.title)
             .animation(.snappy, value: atlas.circling)
-            tools.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
+            tools.accessibilityElement(children: .contain).accessibilitySortPriority(1).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(12)
             VStack(spacing: 0) { over }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card = $0 }
                 .frame(maxWidth: plan.sideways ? ScreenPlan.card : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: plan.sideways ? .bottomLeading : .bottom)
-                .padding(.leading, panelWidth).padding(.horizontal, plan.phone ? 8 : 12).padding(.bottom, plan.sideways ? ScreenPlan.gap : tabs + (atlas.panelShown && !plan.wide ? plan.sheet(tall: false) + ScreenPlan.gap : 0) + ScreenPlan.gap)
+                .padding(.leading, panelWidth).padding(.horizontal, plan.phone ? 8 : 12).padding(.bottom, plan.sideways ? ScreenPlan.gap : plan.overPanel(atlas.panelShown))
             if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil), card == 0 || plan.size.width - panelWidth > 1000 { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
-            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil, !(plan.sideways && atlas.trip != nil) { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, plan.phone && !atlas.layer.title.isEmpty ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
+            if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil, !(plan.phone && (plan.sideways || type.isAccessibilitySize) && atlas.trip != nil) { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, !atlas.layer.title.isEmpty && plan.size.width - panelWidth < 1000 ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
         }
         .animation(.snappy, value: atlas.chat.caption)
     }
 
-    /// The tab bar's height, with the space under it.
-    private var tabs: CGFloat { plan.wide ? plan.low ? 66 : 92 : ScreenPlan.tabs }
     /// A card stands beside the map, where the panel was.
     private var beside: Bool { !plan.stacked && !atlas.panelShown && (atlas.selected != nil || near) }
     private var near: Bool { atlas.me != nil && atlas.selected == nil && atlas.run == nil && atlas.trip == nil && atlas.planning == nil && !(plan.phone && atlas.panelShown) }
@@ -71,7 +69,7 @@ struct MapArea: View {
         if let s = atlas.selected {
             Callout(atlas: atlas, item: s, room: plan.cardRoom(bigText: type.isAccessibilitySize, sheet: atlas.panelShown ? plan.sheet(tall: false, bigText: type.isAccessibilitySize) : 0)).id(s.ref)
                 .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: grow).combined(with: .opacity), removal: .scale(scale: 0.92, anchor: grow).combined(with: .opacity)))
-        } else if near, let me = atlas.me { NearYou(atlas: atlas, me: me).transition(.scale(scale: 0.8, anchor: grow).combined(with: .opacity)) }
+        } else if near, let me = atlas.me { NearYou(atlas: atlas, me: me, room: plan.cardRoom(bigText: type.isAccessibilitySize, sheet: atlas.panelShown ? plan.sheet(tall: false, bigText: type.isAccessibilitySize) : 0)).transition(.scale(scale: 0.8, anchor: grow).combined(with: .opacity)) }
     }
 
     /// What sits over the tab bar: one thing at a time, the most pressing first.
@@ -80,7 +78,7 @@ struct MapArea: View {
         if let r = atlas.race {
             RaceCard(atlas: atlas, race: r).id(r.id).transition(rise)
         } else if let n = atlas.planning {
-            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Working out the quickest way round \(n)") }.font(.callout.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: Capsule()).transition(rise)
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Working out the quickest way round \(n)") }.font(.callout.weight(.semibold)).padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).transition(rise)
         } else if plan.phone, atlas.panelShown {
             EmptyView()
         } else if plan.stacked, atlas.selected != nil {
@@ -92,6 +90,12 @@ struct MapArea: View {
         } else if let t = atlas.trip {
             if !(atlas.panelShown && atlas.mode == .ask) { TripCard(atlas: atlas, trip: t, live: true).id(t.id).frame(maxWidth: 340).glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous)).transition(rise) }
         } else if plan.stacked { place }
+    }
+
+    /// The way round the stops of a route that was asked for.
+    private var road: (id: String, path: () -> [CGPoint]) {
+        guard let w = atlas.way, w.layer == atlas.layer.fitID, atlas.run == nil, atlas.trip == nil else { return ("", { [] }) }
+        return (w.layer.uuidString, { w.path })
     }
 
     /// The dotted line from what's chosen to its nearest landmark.
@@ -115,16 +119,17 @@ struct MapArea: View {
     }
     private func tool(_ symbol: String, _ name: String, on: Bool = false, _ go: @escaping () -> Void) -> some View {
         Button(action: go) { Image(systemName: symbol).contentTransition(.symbolEffect(.replace)).foregroundStyle(on ? Tone.pink : .primary).frame(width: 32, height: 32) }
-            .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(name).help(name)
+            .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(name).tip(name)
     }
 
     private var pill: some View {
         HStack(spacing: 8) {
             Text(atlas.layer.title).fontWeight(.semibold).lineLimit(1)
-            if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill") }.buttonStyle(.plain).accessibilityLabel("Start a run").help("Start a run through these") }
+            if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill") }.buttonStyle(.plain).accessibilityLabel("Start a run").tip("Start a run through these") }
             if !atlas.layer.items.isEmpty { Text(atlas.layer.items.count.formatted()).foregroundStyle(.secondary) }
             Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(13) }.buttonStyle(.plain).accessibilityLabel("Clear")
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 9)
         .glassEffect(.regular, in: Capsule())
     }
@@ -134,6 +139,19 @@ struct MapArea: View {
 struct ButtonRow<C: View>: View {
     @ViewBuilder var buttons: C
     var body: some View { ViewThatFits(in: .horizontal) { HStack { buttons }.lineLimit(1).fixedSize(); VStack(alignment: .leading) { buttons } } }
+}
+
+/// Side by side, or one under the other with very large text. What should push the rest to the far side takes `.spread()`, not a spacer.
+struct Side<C: View>: View {
+    var spacing: CGFloat = 10
+    @Environment(\.dynamicTypeSize) private var type
+    @ViewBuilder var content: C
+    var body: some View { (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing / 2)) : AnyLayout(HStackLayout(spacing: spacing))) { content } }
+}
+extension View {
+    func spread() -> some View { frame(maxWidth: .infinity, alignment: .leading) }
+    /// Buttons that have to share a line stop growing where their words would break up.
+    func cardButtons() -> some View { lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 }
 
 /// As high as it needs to be, up to a limit.
@@ -175,7 +193,7 @@ struct Callout: View {
                 Text(item.name).font(.title3.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(item.catName + (item.district.isEmpty ? "" : " · " + item.district) + (item.community ? " · community-reported" : "")).font(.callout).foregroundStyle(.secondary)
                 if !item.desc.isEmpty {
-                    Text(item.desc).font(.callout).lineLimit(whole ? nil : 5).fixedSize(horizontal: false, vertical: true)
+                    Text(item.desc).font(.callout).lineLimit(whole ? nil : atlas.phone && atlas.low ? 3 : 5).fixedSize(horizontal: false, vertical: true)
                         .background { ViewThatFits(in: .vertical) { Text(item.desc).font(.callout).onAppear { cut = false }; Color.clear.onAppear { cut = true } }.hidden() }
                     if cut, !whole { Button("More") { withAnimation(.snappy) { whole = true } }.font(.callout.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Color.accentColor).finger(.leading).accessibilityHint("Shows the whole description") }
                 }

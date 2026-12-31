@@ -25,7 +25,8 @@ enum Theme {
     static let paper = dynamic(light: 0xFFFFFF, dark: 0x000000)
     static let panel = dynamic(light: 0xF6F6F8, dark: 0x1E1E20).opacity(0.72)   // keeps lists readable over the map
     static let ink = dynamic(light: 0x000000, dark: 0xFFFFFF)
-    static let quiet = dynamic(light: 0x86868B, dark: 0x797974)
+    static let quiet = dynamic(light: 0x66666B, dark: 0x9A9A9F)
+    static let good = dynamic(light: 0x1B7A34, dark: 0x30D158), warn = dynamic(light: 0xA34A00, dark: 0xFF9F0A)      // green and orange as text: the system ones are too pale by day
     static let highlight = dynamic(light: 0xB3B3B3, dark: 0x4C4C4C)
     static let frame = dynamic(light: 0xF2F2F2, dark: 0x0D0D0D)
     static let radius: CGFloat = 16
@@ -67,6 +68,14 @@ extension View {
         contentShape(Rectangle())
         #else
         frame(minWidth: 44, minHeight: 44, alignment: a).contentShape(Rectangle())
+        #endif
+    }
+    /// What a button does, when a mouse rests on it. Not on a phone or iPad, where VoiceOver would read it out after the name, twice the same.
+    func tip(_ s: String) -> some View {
+        #if os(macOS)
+        help(s)
+        #else
+        self
         #endif
     }
     /// Easier to hit than it looks, without taking more room.

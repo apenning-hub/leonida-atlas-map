@@ -6,6 +6,7 @@ struct MapLayer: Equatable {
     var title: String
     var items: [MapItem]
     var highlight: [String]      // section names to outline
+    var numbered = false         // the stops of a route, in order
     var fitID = UUID()
     static let empty = MapLayer(title: "", items: [], highlight: [])
 }
@@ -75,6 +76,8 @@ final class AtlasModel {
     /// The route being worked out.
     private(set) var planning: String?
     @ObservationIgnored private var plan: Task<Void, Never>?
+    /// The roads between the stops of a route that was asked for, and the layer it belongs to.
+    private(set) var way: (layer: UUID, path: [CGPoint])?
     /// The drive on show, and the one being raced.
     var trip: Trip?
     @ObservationIgnored private var quick: QuickAnswers?
@@ -158,6 +161,10 @@ final class AtlasModel {
     }
 
     // MARK: missables
+
+    /// What Filters lists: what the chosen area has, and whatever is switched on or being looked for.
+    func listed(_ slug: String, finding: Bool) -> Bool { area.isEmpty || finding || cats.contains(slug) || (counts[slug]?.total ?? 0) > 0 }
+    var filtering: Bool { !cats.isEmpty || !area.isEmpty || !layer.title.isEmpty }
 
     /// Pins the places the missables name (or outlines their district when they have no pin).
     func showMissables(_ list: [Missables.Entry]) {
@@ -271,7 +278,18 @@ final class AtlasModel {
         func spot(_ e: QuickAnswers.End) -> Spot { e.ref.flatMap { data.itemByRef[$0] }.map { Spot($0) } ?? Spot(e.name, e.p) }
         if let m = a.me { me = m.p; mapCommand = MapCommand(kind: .point(m.p)) }
         if let d = a.drive, let t = roads?.trip(from: spot(d.from), to: spot(d.to), pace: pace) { go(t); return t }
-        if a.draws { show(MapLayer(title: a.title.prefix(1).uppercased() + a.title.dropFirst(), items: a.refs.compactMap { data.itemByRef[$0] }, highlight: a.highlight)) }
+        if a.draws { show(MapLayer(title: a.title.prefix(1).uppercased() + a.title.dropFirst(), items: a.refs.compactMap { data.itemByRef[$0] }, highlight: a.highlight, numbered: a.stops))
+            if a.legs.count > 1, let roads {
+                mapCommand = MapCommand(kind: .frame(a.legs))
+                let ends = a.legs, id = layer.fitID, pace = pace
+                Task {
+                    let path = await Task.detached(priority: .userInitiated) { stride(from: 0, to: ends.count - 1, by: 2).flatMap { roads.trip(from: Spot("", ends[$0]), to: Spot("", ends[$0 + 1]), pace: pace)?.path ?? [] } }.value
+                    if layer.fitID == id { way = (id, path) }
+                }
+            }
+            // measured from your pin, so both ends of it are in view
+            if a.way == "near", let me, !layer.items.isEmpty { mapCommand = MapCommand(kind: .frame([me] + layer.items.map { CGPoint(x: $0.x, y: $0.y) })) }
+        }
         return nil
     }
     /// Directions to a place from your pin.

@@ -42,7 +42,7 @@ struct PlaceIndex: Sendable {
         let ranked = score.compactMap { d, s -> (Int32, Double)? in
             let m = Double(hit[d] ?? 0) / Double(need)
             return m < 0.99 && need > 1 ? nil : (d, s * m)
-        }.sorted { $0.1 > $1.1 }.prefix(limit)
+        }.sorted { ($1.1, $0.0) < ($0.1, $1.0) }.prefix(limit)
         return ranked.map { (refs[Int($0.0)], $0.1) }
     }
 
