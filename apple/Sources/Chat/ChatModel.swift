@@ -52,6 +52,17 @@ final class ChatModel {
         }
     }
 
+    /// A language model answers, not only the rules.
+    var thinks: Bool {
+        switch settings.kind {
+        case .quick: false
+        case .apple: AppleBackend.availability.ok
+        case .anthropic: settings.hasAnthropicKey
+        case .openai: true
+        case .local: MLXModels.supported && MLXManager.shared.state(settings.localModel) == .ready
+        }
+    }
+
     private func backend(_ k: EngineKind) -> ChatBackend {
         if let b = backends[k] { return b }
         let b: ChatBackend = switch k { case .quick: QuickBackend(); case .apple: AppleBackend(); case .anthropic: AnthropicBackend(); case .openai: OpenAIBackend(); case .local: MLXBackend() }

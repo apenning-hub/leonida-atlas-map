@@ -37,4 +37,21 @@ final class RoadsTests: XCTestCase {
         XCTAssertLessThan(t.before, 200); XCTAssertLessThan(t.after, 200)
         XCTAssertGreaterThan(t.metres, 9000); XCTAssertLessThan(t.metres, 20000)
     }
+
+    /// Stops close together: no number lies over another, and the first ones always have theirs.
+    func testStopNumbersKeepOffEachOther() {
+        let side: CGFloat = 19, pin: CGFloat = 26
+        func middles(_ at: [CGPoint], _ bare: Set<Int> = []) -> [CGPoint?] { zip(at, StopNumbers.offsets(at, side: side, pin: pin, bare: bare)).map { p, o in o.map { CGPoint(x: p.x + $0.width, y: p.y + $0.height) } } }
+        let apart = middles([CGPoint(x: 0, y: 0), CGPoint(x: 200, y: 0)]).compactMap { $0 }
+        XCTAssertTrue(apart.count == 2 && apart[0].x > 0 && apart[0].y < 0, "top right, with nothing in the way")
+        let row = (0..<5).map { CGPoint(x: Double($0) * 9, y: Double($0 % 2) * 7) }, heap = Array(repeating: CGPoint(x: 50, y: 50), count: 6), crowd = (0..<25).map { CGPoint(x: Double($0 % 5) * 6, y: Double($0 / 5) * 6) }
+        for (at, all) in [(row, true), (heap, true), (crowd, false)] {
+            let m = middles(at), seen = m.compactMap { $0 }
+            if all { XCTAssertEqual(seen.count, at.count, "room for every number") }
+            XCTAssertNotNil(m[0]); XCTAssertGreaterThan(seen.count, 4)
+            for (i, a) in seen.enumerated() { for b in seen[(i + 1)...] { XCTAssertGreaterThanOrEqual(hypot(a.x - b.x, a.y - b.y), side - 0.01) } }
+        }
+        XCTAssertEqual(StopNumbers.offsets([.zero], side: side, pin: pin, bare: [0]), [.zero], "a district's number is right on the road")
+        XCTAssertTrue(StopNumbers.offsets([], side: side, pin: pin).isEmpty)
+    }
 }

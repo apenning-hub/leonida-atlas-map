@@ -67,6 +67,18 @@ struct MapItem: Identifiable, Hashable {
 
     // lowercase search fields, precomputed
     let sName: String
+
+    // a named place: the area its street or district is in, and the real place it's modelled on
+    var area = "", real = ""
+    /// It may not be there in the game, so it's no use for finding your way.
+    var unsure = false
+    /// "Shore Dr, Vice Beach", but not a town's own name again
+    var whereabouts: String { [district, area == district ? "" : area].filter { !$0.isEmpty && $0 != name }.joined(separator: ", ") }
+
+    private static let kinds = ["hotel": "Hotel", "retail": "Shop", "supermarket": "Shop", "clothes": "Shop", "restaurant": "Restaurant", "fastfood": "Restaurant", "transportation": "Transport", "residential": "Residential building", "leisure": "Leisure", "natural": "Nature",
+                                "government": "Government building", "industrial": "Industrial", "utilities": "Utilities", "office": "Offices", "agriculture": "Farm", "church": "Church"]
+    /// A named place's tags in a player's words, as on the web (catName in web/app.js). "demolished", "closed" and the like are about the real building.
+    static func kind(_ tags: [String]) -> String { (tags.lazy.compactMap { kinds[$0] }.first ?? "Landmark") + (tags.contains("enterable") ? " you can enter" : "") }
     var sNameTokens: Set<String> { Set(TextUtil.contentTokens(name)) }
 }
 
@@ -83,6 +95,8 @@ struct Missables: Codable, Sendable {
         var confidence: String?
         /// The ref used to tick it off, alongside the places.
         var tick: String { "m:" + id }
+        /// The first chapter it can turn up in: "From Chapter 3, or after the story" is 3.
+        var from: Int? { chapter ?? available.flatMap { $0.firstMatch(of: /Chapters? (\d)/).flatMap { Int($0.1) } } }
     }
     struct NoReturn: Codable, Identifiable, Sendable, Hashable {
         let mission: String
@@ -115,8 +129,8 @@ struct Missables: Codable, Sendable {
     /// Some of the entries under one heading.
     struct Group: Identifiable, Sendable { let id: String, title: String, footer: String?, rows: [Entry] }
     /// What there is to do for one character (or "All") in one chapter (or 0 for all of them), under the point of no return that loses it.
-    /// What belongs to no chapter is always there.
-    func groups(chapter: Int = 0, who: String = "All") -> [Group] {
+    /// What belongs to no chapter is always there, unless it only turns up later and `later` is off.
+    func groups(chapter: Int = 0, who: String = "All", later: Bool = true) -> [Group] {
         let who = who.lowercased()
         func keep(_ e: Entry) -> Bool { let c = (e.character ?? "either").lowercased(); return who == "all" || c == who || c == "either" }
         var used = Set<String>(), out: [Group] = []
@@ -129,8 +143,15 @@ struct Missables: Codable, Sendable {
             for n in noReturn where n.chapter == c { add("n-" + n.mission, "Chapter \(c) · Before you start \(n.mission)", footer: n.note, locked(by: n).filter { chapter == 0 || $0.chapter == nil || $0.chapter == c }) }
             add("c-\(c)", "Chapter \(c) · Anytime in the chapter", missables.filter { $0.chapter == c })
         }
-        add("any", "Any time", missables.filter { chapter == 0 || $0.chapter == nil })
+        add("any", "Any time", missables.filter { chapter == 0 || $0.chapter == nil && (later || ($0.from ?? 0) <= chapter) })
         return out
+    }
+    /// The tips that give nothing away about what comes after a chapter (0: all of them).
+    func tips(chapter: Int) -> [Tip] {
+        if chapter == 0 { return tips }
+        return tips.filter { t in
+            !t.text.contains(/(?i)credits|final|after the story/) && !t.text.matches(of: /(after )?Chapter (\d)/).contains { m in (Int(m.2) ?? 0) + (m.1 == nil ? 0 : 1) > chapter }
+        }
     }
 }
 

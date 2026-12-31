@@ -177,3 +177,24 @@ extension Roads {
         return t
     }
 }
+
+/// Where the numbers of a route's stops go, so that no two of them lie over each other.
+enum StopNumbers {
+    /// For every stop, how far its number's middle is from the stop, or nil when there's no room for it at this zoom. The first stops choose first.
+    /// `at` is where they are on screen, `side` how big a number is and `pin` how big a stop's own pin; a stop with no pin (`bare`) has its number right on it.
+    static func offsets(_ at: [CGPoint], side: CGFloat, pin: CGFloat, bare: Set<Int> = []) -> [CGSize?] {
+        let near = (pin + side) / 3        // over the corner of the pin
+        let ring = [-45.0, 0, -90, 45, -135, 90, 180, 135].map { CGPoint(x: cos($0 * .pi / 180), y: sin($0 * .pi / 180)) }        // top right first
+        let round = [near, near + side * 0.8, near + side * 1.6].flatMap { r in ring.map { CGSize(width: $0.x * r, height: $0.y * r) } }
+        var taken: [CGPoint] = []
+        return at.enumerated().map { i, p in
+            func middle(_ o: CGSize) -> CGPoint { CGPoint(x: p.x + o.width, y: p.y + o.height) }
+            func far(_ q: CGPoint, _ all: [CGPoint], _ d: CGFloat) -> Bool { all.allSatisfy { hypot($0.x - q.x, $0.y - q.y) >= d } }
+            let free = ((bare.contains(i) ? [.zero] : []) + round).filter { far(middle($0), taken, side) }
+            let others = at.enumerated().filter { $0.offset != i && !bare.contains($0.offset) }.map(\.element)
+            guard let o = free.first(where: { far(middle($0), others, (pin + side) / 2 - 2) }) ?? free.first else { return nil }
+            taken.append(middle(o))
+            return o
+        }
+    }
+}

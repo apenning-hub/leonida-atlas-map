@@ -160,6 +160,29 @@ final class AtlasModel {
         selected = phone && chat.busy ? nil : item       // on a phone its card would cover the answer being given
     }
 
+    // MARK: search
+
+    func search(_ typed: String) -> [AtlasData.Hit] { data.map { typed.isEmpty ? $0.common : $0.hits(typed, means: quick?.kind(of: typed)) } ?? [] }
+    /// Shows what was picked in Search. The keyboard makes way, and on a phone the panel too, or they would still cover the map.
+    func pick(_ h: AtlasData.Hit) {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+        if phone { panelOpen = false }
+        switch h {
+        case .kind(let c): showOnMap(c.slug)
+        case .area(let a): show(MapLayer(title: a, items: [], highlight: data?.sectionNames(matching: a) ?? []))
+        case .place(let i): show(i)
+        }
+    }
+    /// What was open before Search, to go back to.
+    @ObservationIgnored private var before = (mode: Mode.ask, open: true)
+    func leaveSearch() { mode = before.mode; panelOpen = before.open }
+    /// Asks in the chat, from anywhere in the app.
+    func ask(_ q: String) { mode = .ask; panelOpen = true; if phone { selected = nil }; chat.send(q) }
+    /// Goes up when the question box should be ready to type in.
+    private(set) var askNow = 0
+
     // MARK: missables
 
     /// What Filters lists: what the chosen area has, and whatever is switched on or being looked for.
@@ -335,13 +358,14 @@ final class AtlasModel {
 
     func clear() { plan?.cancel(); planning = nil; run = nil; trip = nil; race = nil; layer = .empty; selected = nil }
 
-    /// Tab bar tap: switch mode; tapping the current mode pops its list, then tucks the panel away.
+    /// Tab bar tap: switch mode; tapping the current mode pops its list, then tucks the panel away. Ask, with nothing asked yet, goes to the question box.
     func select(_ m: Mode) {
+        if m == .search, mode != .search { before = (mode, panelShown) }
         if panelOpen, !panelShown {       // a card is in the way: back to the panel
             selected = nil
             if m != mode { openCategory = nil; openList = nil; mode = m }
         } else if m == mode, panelOpen {
-            if openCategory != nil || openList != nil { openCategory = nil; openList = nil } else { panelOpen = false }
+            if openCategory != nil || openList != nil { openCategory = nil; openList = nil } else if m == .ask, chat.messages.isEmpty { askNow += 1 } else { panelOpen = false }
         } else {
             if m != mode { openCategory = nil; openList = nil }
             mode = m; panelOpen = true

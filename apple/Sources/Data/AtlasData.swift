@@ -68,9 +68,10 @@ final class AtlasData: @unchecked Sendable {
         }
         open.locations.forEach(add)
         for l in open.landmarks {
-            let state = (l.tags ?? []).filter { ["demolished", "cancelled", "unconfirmed", "construction"].contains($0) }.joined(separator: " ")
-            out.append(MapItem(ref: "l:" + l.id, kind: .landmark, name: l.name, cat: "landmark", catName: "Landmark", district: l.district ?? "",
-                               desc: [l.real ?? "", state].filter { !$0.isEmpty }.joined(separator: " "), x: l.x, y: l.y, community: false, approximate: false, sName: TextUtil.normalise(l.name)))
+            let tags = l.tags ?? []
+            out.append(MapItem(ref: "l:" + l.id, kind: .landmark, name: l.name, cat: "landmark", catName: MapItem.kind(tags), district: l.district ?? "",
+                               desc: "", x: l.x, y: l.y, community: false, approximate: false, sName: TextUtil.normalise(l.name), area: l.area ?? "", real: l.real ?? "",
+                               unsure: !Set(tags).isDisjoint(with: ["demolished", "cancelled", "unconfirmed", "construction"])))
         }
         var seenRefs = Set<String>()
         out = out.filter { seenRefs.insert($0.ref).inserted }
@@ -223,6 +224,32 @@ final class AtlasData: @unchecked Sendable {
         var r = sift(hits.filter { $0.1 > top * 0.35 }.map { ($0.0, rank($0)) }.sorted { ($1.1, $0.0.name, $0.0.ref) < ($0.1, $1.0.name, $1.0.ref) }.map(\.0), slugs)
         if r.isEmpty, !slugs.isEmpty { r = sift(slugs.flatMap { itemsByCat[$0] ?? [] }, slugs) }
         return (r.count, Array(r.prefix(limit)))
+    }
+    /// What a search finds: a kind of place, an area, or one place.
+    enum Hit: Identifiable, Equatable {
+        case kind(Category), area(String), place(MapItem)
+        var id: String { switch self { case .kind(let c): "k:" + c.slug; case .area(let a): "a:" + a; case .place(let i): i.ref } }
+    }
+    /// The kinds most people look for, shown before anything is typed. The same ones as on the web (COMMON in web/app.js).
+    var common: [Hit] {
+        ["shop:ammu-nation", "shop:clothes-shop", "shop:mod-shop", "safehouse", "loot", "flamingo", "card", "package", "stunt", "shop:gas-station", "civic:hospital", "shop:atm"].compactMap { categoryBySlug[$0].map(Hit.kind) }
+    }
+    /// Everything that fits what's been typed so far, kinds of place and areas before single places. An area goes before a kind that fits as well.
+    /// `means` is the kind the words stand for, if any: "guns" are the gun shops, before anything with "gun" in its name.
+    func hits(_ typed: String, means: String? = nil, limit: Int = 40) -> [Hit] {
+        let words = TextUtil.tokens(typed), whole = words.joined(separator: " "), run = words.joined()
+        guard !words.isEmpty else { return [] }
+        /// 3: called just that; 2: begins like that; 1: has words that begin like all of those; 0: no.
+        func fit(_ name: String, _ more: String = "") -> Int {
+            let own = TextUtil.tokens(name), all = own + TextUtil.tokens(more)
+            if own == words || own.map(TextUtil.stem) == words.map(TextUtil.stem) { return 3 }
+            if own.joined(separator: " ").hasPrefix(whole) || run.count > 2 && own.joined().hasPrefix(run) { return 2 }
+            return words.allSatisfy { w in let s = TextUtil.stem(w); return all.contains { $0.hasPrefix(w) || $0.hasPrefix(s) || TextUtil.stem($0) == s } } ? 1 : 0
+        }
+        let kinds = categories.filter { itemsByCat[$0.slug] != nil }.map { ($0.slug == means ? 4 : fit($0.name, $0.slug), 1, $0.name, Hit.kind($0)) }.filter { $0.0 > 0 }.sorted { ($1.0, $0.2.count, $0.2) < ($0.0, $1.2.count, $1.2) }.prefix(6)
+        let areas = districtNames.map { (fit($0), 0, $0, Hit.area($0)) }.filter { $0.0 > 0 }.sorted { ($1.0, $0.2.count, $0.2) < ($0.0, $1.2.count, $1.2) }.prefix(6)
+        let first = (kinds + areas).sorted { ($1.0, $0.1, $0.2.count, $0.2) < ($0.0, $1.1, $1.2.count, $1.2) }.map(\.3)
+        return first + search(query: typed, limit: limit, typing: true).results.map(Hit.place)
     }
     /// Everything with all these words in its name.
     func named(_ words: [String]) -> [MapItem] {

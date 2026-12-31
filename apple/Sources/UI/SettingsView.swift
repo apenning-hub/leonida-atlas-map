@@ -199,59 +199,55 @@ struct SettingsView: View {
     }
 }
 
-/// Three short pages the first time the app opens.
+/// One short page the first time the app opens: what the map shows, and three ways in.
 struct WelcomeView: View {
     var atlas: AtlasModel
     @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
+    @ScaledMetric private var column: CGFloat = 200        // side by side on a phone on its side, unless the text is too big for that
 
-    private let pages: [(symbol: String, title: String, text: String)] = [
-        ("sparkles", "Ask anything", "Type a question like “where are the gun shops?” or “what can I miss in Chapter 1?” and the places get pinned on the map."),
-        ("mappin.and.ellipse", "Tap pins, tick things off", "Tap a pin for details. Mark what you’ve found, follow routes, and track your progress toward 100%. Darker buildings are ones you can enter: the map key is in Settings."),
-        ("bolt.fill", "Choose how it answers", ""),
+    private let ways: [(symbol: String, title: String, text: String)] = [
+        (Mode.filters.symbol, "Pick what to see", "The map starts empty. Choose shops, collectibles and more in Filters. Darker buildings are ones you can enter."),
+        (Mode.ask.symbol, "Or just ask", "“Where are the gun shops?” “What can I miss before Tourist Trap?” The answer lands on the map."),
+        (Mode.checklist.symbol, "Tick things off", "Tap a pin and mark it Found. Your 100% and missables are kept on this device."),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
-            let p = pages[page]
-            GeometryReader { g in
-                ScrollView {
-                    VStack(spacing: 16) {
-                        Image(systemName: p.symbol).font(.system(size: 56)).foregroundStyle(Color.accentColor).frame(height: 70).symbolEffect(.bounce, value: page).accessibilityHidden(true)
-                        Text(p.title).font(.largeTitle.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                        if page < 2 { Text(p.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center) } else { engineText }
-                    }
-                    .padding(.horizontal, 28).padding(.vertical, 24).frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity, minHeight: g.size.height)
+        GeometryReader { g in
+            let beside = g.size.width > g.size.height && g.size.width > 3 * column + 80
+            ScrollView {
+                VStack(spacing: beside ? 20 : 36) {
+                    Text("Welcome to Leonida Atlas").font(beside ? .title.bold() : .largeTitle.bold()).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    let rows = beside ? AnyLayout(HStackLayout(alignment: .top, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 26))
+                    rows { ForEach(ways, id: \.title) { way($0, beside: beside) } }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .padding(.horizontal, 28).padding(.vertical, 24).frame(maxWidth: beside ? 860 : 520)
+                .frame(maxWidth: .infinity, minHeight: g.size.height)
             }
-            .id(page).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .move(edge: .leading).combined(with: .opacity)))
-            HStack(spacing: 8) { ForEach(0..<3, id: \.self) { Circle().fill(page == $0 ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 8, height: 8) } }.accessibilityElement().accessibilityLabel("Page \(page + 1) of 3").padding(.vertical, 12)
-            VStack(spacing: 10) {
-                Button { next() } label: { Text(page < 2 ? "Continue" : "Get Started").font(.headline).frame(maxWidth: .infinity, minHeight: 36) }
-                    .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-                if page == 2 { Button("Choose Another Way…") { finish(); atlas.showSettings = true }.controlSize(.large) }
-                else { Button { finish() } label: { Text("Skip").finger() }.controlSize(.large).foregroundStyle(.secondary) }
-            }
-            .frame(maxWidth: 420).padding(.horizontal, 28).padding(.bottom, 24)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .animation(.snappy, value: page)
+            Button { finish() } label: { Text("Get Started").font(.headline).frame(maxWidth: .infinity, minHeight: 36) }
+                .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .frame(maxWidth: 420).padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 20)
+        }
         #if os(macOS)
         .frame(width: 520, height: 520)
         #endif
         .interactiveDismissDisabled()
     }
 
-    private var engineText: some View {
-        let apple = ChatSettings.shared.kind == .apple
-        return VStack(spacing: 12) {
-            Text("Quick answers work right now, on your device, with nothing to set up.").font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if apple { Label("Apple Intelligence is on, so loose questions are understood too.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good).multilineTextAlignment(.center) }
-            Text("You can switch to Claude, OpenAI, your own server, or a downloaded on-device model any time in Settings.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+    private func way(_ w: (symbol: String, title: String, text: String), beside: Bool) -> some View {
+        let side = beside ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+        return side {
+            Image(systemName: w.symbol).font(.system(size: 28, weight: .semibold)).foregroundStyle(Color.accentColor).frame(width: 40, height: beside ? 34 : nil, alignment: beside ? .leading : .center).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(w.title).font(.headline)
+                Text(w.text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
     }
 
-    private func next() { if page < 2 { page += 1 } else { finish() } }
     private func finish() { UserDefaults.standard.set(true, forKey: "welcomed"); atlas.showWelcome = false; dismiss() }
 }

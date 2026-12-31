@@ -324,7 +324,8 @@ final class GameMapView: PlatformView {
     func setStops(_ refs: [String]) {
         let new = Dictionary(zip(refs, 1...)) { a, _ in a }
         if new == stops { return }
-        stops = new
+        stops = new; stopLevel = nil; stopAt = [:]
+        names.top.zPosition = new.isEmpty ? 11 : 9.5        // no area's name over the number of a stop
         for (i, l) in pinLayers { dress(l, pins[i]) }
         redraw()
     }
@@ -406,7 +407,7 @@ final class GameMapView: PlatformView {
         tourLine.path = p; tourCase.path = p
     }
     private var tripID: UUID?, tripAt: [CGPoint] = [], tripBox = CGRect.null
-    private var calls: [(layer: CALayer, at: CGPoint, off: CGSize)] = []
+    private var calls: [(layer: CALayer, at: CGPoint, bare: Bool)] = []
     private let callHost = CALayer()        // over the names, or a district's own name would hide its number
     func setTrip(_ t: Trip?) {
         if t?.id == tripID { return }
@@ -418,7 +419,7 @@ final class GameMapView: PlatformView {
             let l = CALayer(); l.actions = Self.still; l.contents = image(StopNumber(n: i + 1)); l.minificationFilter = .trilinear
             l.bounds = CGRect(x: 0, y: 0, width: 22, height: 22); callHost.addSublayer(l)
             if !still { Self.spring(l, from: 0.01, delay: 0.3 + 0.12 * Double(i)) }
-            return (l, GameWorld.point(x: c.at.x, y: c.at.y), c.spot.item == nil ? .zero : CGSize(width: 11, height: -11))
+            return (l, GameWorld.point(x: c.at.x, y: c.at.y), c.spot.item == nil)
         }
         if let o = tripAt.first, tripAt.count > 1 {
             if !still {
@@ -440,7 +441,11 @@ final class GameMapView: PlatformView {
             if i == tripAt.count - 1 || abs(q.x - last.x) + abs(q.y - last.y) > 3 { p.addLine(to: q); last = q }
         }
         road.path = p; casing.path = p
-        for c in calls { let q = camera.screen(c.at, in: s); c.layer.position = CGPoint(x: q.x + c.off.width, y: q.y + c.off.height) }
+        let on = calls.map { camera.screen($0.at, in: s) }
+        for ((c, q), o) in zip(zip(calls, on), StopNumbers.offsets(on, side: 22, pin: 26, bare: Set(calls.indices.filter { calls[$0].bare }))) {
+            c.layer.isHidden = o == nil
+            if let o { c.layer.position = CGPoint(x: q.x + o.width, y: q.y + o.height) }
+        }
         let at = camera.screen(o, in: s)
         carHost.setAffineTransform(CGAffineTransform(a: 1 / camera.units, b: 0, c: 0, d: 1 / camera.units, tx: at.x, ty: at.y))
         car.setAffineTransform(CGAffineTransform(scaleX: camera.units, y: camera.units))
@@ -488,7 +493,12 @@ final class GameMapView: PlatformView {
         if guideAt.count > 1 {
             let p = CGMutablePath(); for q in guideAt.dropFirst() { p.move(to: at(q)); p.addLine(to: at(guideAt[0])) }; guide.path = p
         } else if guide.path != nil { guide.path = nil }
-        for l in labels { l.layer.position = at(l.at) }
+        var taken = guideAt.first.map { [CGRect(origin: at($0), size: .zero).insetBy(dx: -20, dy: -20)] } ?? []        // a name moves up or down where it would lie over the chosen pin or another name
+        for l in labels {
+            let q = at(l.at), b = l.layer.bounds, over = CGRect(x: q.x - b.width / 2, y: q.y - 2 * b.height, width: b.width, height: b.height)
+            let r = [0, 3, -1.1, 4.1].lazy.map { over.offsetBy(dx: 0, dy: $0 * b.height) }.first { r in !taken.contains { $0.intersects(r) } } ?? over
+            taken.append(r); l.layer.position = CGPoint(x: q.x, y: r.maxY + b.height)
+        }
         meLayer.isHidden = me == nil
         if let me { meLayer.position = at(me) }
     }
@@ -627,9 +637,23 @@ final class GameMapView: PlatformView {
         l.sublayers = nil
         if let n {
             let b = CALayer(); b.actions = Self.still
-            b.contents = stopNumber(n); b.frame = CGRect(x: d / 2 + 1, y: d / 2 - 20, width: 19, height: 19)       // over its top right corner
-            l.addSublayer(b); l.zPosition += 0.9 - 0.01 * CGFloat(min(n, 80))
+            b.contents = stopNumber(n); b.bounds = CGRect(x: 0, y: 0, width: 19, height: 19)
+            l.addSublayer(b); place(b, p, d); l.zPosition += 0.9 - 0.01 * CGFloat(min(n, 80))
         }
+    }
+    // where each stop's number sits next to its pin, worked out again when the zoom crosses a step; nil when it has to wait for a closer look
+    private var stopLevel: Int?, stopAt: [String: CGSize?] = [:]
+    private func place(_ b: CALayer, _ p: Pin, _ d: CGFloat) {
+        guard let r = p.item?.ref, let o = stopAt[r, default: CGSize(width: 10.5, height: -10.5)] else { b.isHidden = true; return }
+        b.isHidden = false; b.position = CGPoint(x: d / 2 + o.width, y: d / 2 + o.height)
+    }
+    private func placeStops(_ s: CGSize) {
+        let level = Int((log2(camera.units) * 4).rounded())
+        if stops.isEmpty || level == stopLevel { return }
+        stopLevel = level
+        let order = pins.filter { $0.item.map { stops[$0.ref] != nil } == true }.sorted { stops[$0.item!.ref]! < stops[$1.item!.ref]! }
+        stopAt = Dictionary(zip(order.map { $0.item!.ref }, StopNumbers.offsets(order.map { camera.screen($0.at, in: s) }, side: 19, pin: 26))) { a, _ in a }
+        for (i, l) in pinLayers { if let b = l.sublayers?.first { place(b, pins[i], l.bounds.width) } }
     }
     private func stopNumber(_ n: Int) -> CGImage? { cluster(n, side: 19, ring: CGColor(gray: 1, alpha: 1), fill: CGColor(srgbRed: 0, green: 0.44, blue: 0.94, alpha: 1), text: CGColor(gray: 1, alpha: 1)) }
 
@@ -663,6 +687,7 @@ final class GameMapView: PlatformView {
             l.position = camera.screen(p.at, in: s)
             if let r = selected, p.item?.ref == r { halo.isHidden = still; halo.position = l.position; ringed = true }
         }
+        placeStops(s)
         if !ringed { halo.isHidden = true }
         fadePins = false; arriving = false
     }

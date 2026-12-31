@@ -4,6 +4,7 @@ struct ChatView: View {
     @Bindable var chat: ChatModel
     var atlas: AtlasModel
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -23,7 +24,8 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             // an answer is read from its question down; a long one would otherwise end up scrolled past
-            .onChange(of: chat.messages) { _, m in if let q = m.last(where: { $0.role == .user }) { proxy.scrollTo(q.id, anchor: .top) } }
+            // (with very large text the question alone would fill the panel, so there it starts at the answer)
+            .onChange(of: chat.messages) { _, m in if let q = m.last(where: { $0.role == (type.isAccessibilitySize ? .assistant : .user) }) { proxy.scrollTo(q.id, anchor: .top) } }
             .environment(\.openURL, OpenURLAction { u in
                 switch AnswerText.tap(u) {
                 case .place(let r): if let i = atlas.data?.itemByRef[r] { withAnimation(.snappy) { atlas.select(i) } }
@@ -35,14 +37,15 @@ struct ChatView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
         .onChange(of: focused) { _, f in if f { chat.prewarm() } }
+        .onChange(of: atlas.askNow) { focused = true }
     }
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button { atlas.showSettings = true } label: {
+            if !(type.isAccessibilitySize && atlas.phone) { Button { atlas.showSettings = true } label: {
                 Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.note).foregroundStyle(Theme.quiet).lineLimit(1).roomy()
             }
-            .buttonStyle(.plain).padding(.horizontal, 6).accessibilityHint("Opens Settings to change how it answers")
+            .buttonStyle(.plain).padding(.horizontal, 6).accessibilityHint("Opens Settings to change how it answers") }
             HStack(spacing: 8) {
                 TextField("Ask About Leonida", text: $chat.input)
                     .textFieldStyle(.plain).accessibilityLabel("Ask About Leonida").font(Theme.message)
@@ -56,6 +59,7 @@ struct ChatView: View {
                     .accessibilityLabel("Send")
                     .disabled(chat.busy || chat.input.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 12)
         // what scrolls under the field fades out, so the two never read as one
@@ -66,7 +70,7 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ask anything about Leonida").font(.title3.bold())
-                Text("Places get pinned on the map as you ask. Try one of these.").foregroundStyle(.secondary)
+                Text("The answer lands on the map. Try one:").foregroundStyle(.secondary)
             }
             .padding(.bottom, 4)
             ForEach(ChatModel.suggestions, id: \.self) { s in

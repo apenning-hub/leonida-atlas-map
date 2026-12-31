@@ -40,10 +40,9 @@ struct Finder {
 
     init(_ data: AtlasData) {
         iconic = data.items.filter { Self.icons.contains($0.cat) && !$0.approximate }
-        let vague = ["demolished", "cancelled", "unconfirmed", "construction"]
         landmarks = data.items.filter { i in
             if i.cat == "building:landmark" { return true }
-            return i.kind == .landmark && i.name.count > 3 && !i.name.contains("?") && i.name != "Bus Stop" && !vague.contains { i.desc.contains($0) }
+            return i.kind == .landmark && i.name.count > 3 && !i.name.contains("?") && i.name != "Bus Stop" && !i.unsure
         }
     }
 

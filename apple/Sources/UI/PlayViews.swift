@@ -24,7 +24,6 @@ struct FindIt: View {
         HStack(alignment: .top, spacing: 12) {
             IslandDot(x: item.x, y: item.y)
             VStack(alignment: .leading, spacing: 8) {
-                if !item.district.isEmpty { Label(item.district, systemImage: "mappin.and.ellipse").fontWeight(.semibold) }
                 if let b = near?.icon { line(b) }
                 if let b = near?.landmark { line(b) }
             }
@@ -35,7 +34,7 @@ struct FindIt: View {
     private func line(_ b: Bearing) -> some View {
         Button { atlas.showLandmark(b) } label: {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: b.metres < 25 ? "smallcircle.filled.circle" : "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(b.metres < 25 ? 0 : b.degrees)).foregroundStyle(Tone.pink).frame(width: 16)
+                Image(systemName: b.metres < 25 ? "smallcircle.filled.circle" : "arrow.up").fontWeight(.heavy).rotationEffect(.degrees(b.metres < 25 ? 0 : b.degrees)).foregroundStyle(Tone.pink).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 16)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(b.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if b.from.kind == .location { Text(b.from.catName).font(.caption).foregroundStyle(.secondary) }

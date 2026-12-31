@@ -15,7 +15,7 @@ struct PlaceIndex: Sendable {
             func add(_ text: String, _ w: UInt8) {
                 for t in TextUtil.contentTokens(text) where t.count > 1 { best[t] = max(best[t] ?? 0, w) }
             }
-            add(i.desc, 1); add(i.district, 2); add(i.catName, 3); add(i.name, 8)
+            add(i.desc, 1); add(i.real, 1); add(i.area, 2); add(i.district, 2); add(i.catName, 3); add(i.name, 8)
             for (t, w) in best { table[t, default: []].append(Posting(doc: Int32(n), weight: w)) }
         }
         words = table

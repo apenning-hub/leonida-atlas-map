@@ -105,6 +105,15 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         return a
     }
 
+    /// The kind of place these words stand for: "guns" are the gun shops, "petrol" the gas stations.
+    func kind(of words: String) -> String? {
+        #if targetEnvironment(simulator)
+        LowMemory.lend(); defer { LowMemory.keep() }
+        #endif
+        js.setObject(words, forKeyedSubscript: "SAID" as NSString)
+        return js.evaluateScript("book().get(keyOf(SAID))?.cat").flatMap { $0.isString ? $0.toString() : nil }
+    }
+
     /// The kinds of place that count towards 100%.
     private static func counted(_ js: JSContext) -> [String] {
         if let c = js.objectForKeyedSubscript("COUNTED"), c.isArray { return c.toArray() as? [String] ?? [] }

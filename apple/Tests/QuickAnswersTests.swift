@@ -138,4 +138,47 @@ final class QuickAnswersTests: XCTestCase {
         for t in ["hosp", "loot", "mural", "gas", "key lento", "crate", "a"] { XCTAssertEqual(data.search(query: t, limit: 40, typing: true).results.map(\.ref), again.search(query: t, limit: 40, typing: true).results.map(\.ref), t) }
         for name in ["Rockridge Hospital", "Eden Hospice"] { XCTAssertEqual(data.search(query: name, limit: 5, typing: true).results.first?.name, name) }
     }
+
+    private func name(_ h: AtlasData.Hit?) -> String { switch h { case .kind(let c): "kind " + c.slug; case .area(let a): "area " + a; case .place(let i): "place " + i.name; case nil: "nothing" } }
+
+    /// Kinds of place and areas come before single places, also when they're called something else.
+    func testSearchPutsKindsAndAreasFirst() throws {
+        let data = try AtlasData.load(openURL: XCTUnwrap(Self.bundle.url(forResource: "locations", withExtension: "json")), roadworksURL: nil), quick = try XCTUnwrap(Self.quick)
+        func hits(_ q: String) -> [AtlasData.Hit] { data.hits(q, means: quick.kind(of: q)) }
+        for (q, first) in [("ammu", "kind shop:ammu-nation"), ("ammunation", "kind shop:ammu-nation"), ("guns", "kind shop:ammu-nation"), ("petrol", "kind shop:gas-station"), ("hospitals", "kind civic:hospital"), ("flamingos", "kind flamingo"),
+                           ("atm", "kind shop:atm"), ("vice beach", "area Vice Beach"), ("port g", "area Port Gellhorn"), ("hamlet", "area Hamlet"), ("vice", "area Vice City")] { XCTAssertEqual(name(hits(q).first), first, q) }
+        XCTAssertTrue(hits("beach").prefix(3).allSatisfy { name($0).hasPrefix("area ") }, "\(hits("beach").prefix(5).map(name))")
+        for q in ["ammu", "beach", "port", "gas", "h", "vice"] {
+            let h = hits(q), places = h.firstIndex { name($0).hasPrefix("place ") } ?? h.count
+            XCTAssertTrue(h[places...].allSatisfy { name($0).hasPrefix("place ") }, "\(q): \(h.map(name))"); XCTAssertEqual(Set(h.map(\.id)).count, h.count, q)
+        }
+        XCTAssertEqual(name(hits("rockridge hospital").first), "place Rockridge Hospital")
+        for q in ["", "  ", "zzkraken"] { XCTAssertTrue(hits(q).isEmpty, q) }
+        XCTAssertGreaterThan(data.common.count, 9); XCTAssertTrue(data.common.allSatisfy { name($0).hasPrefix("kind ") }, "suggestions, before anything is typed")
+    }
+
+    /// A named place says what it is and where, not how the map's makers tagged the real building.
+    func testNamedPlacesInPlainWords() throws {
+        let data = try AtlasData.load(openURL: XCTUnwrap(Self.bundle.url(forResource: "locations", withExtension: "json")), roadworksURL: nil)
+        XCTAssertEqual(MapItem.kind(["enterable", "retail", "reused"]), "Shop you can enter"); XCTAssertEqual(MapItem.kind(["demolished", "hotel"]), "Hotel"); XCTAssertEqual(MapItem.kind(["l4", "closed"]), "Landmark")
+        let h = try XCTUnwrap(data.itemByRef["l:L1"])
+        XCTAssertEqual([h.name, h.catName, h.whereabouts], ["Vice Regal Hotel", "Hotel", "Washington Beach, Vice Beach"]); XCTAssertTrue(h.real.contains("Ritz-Carlton")); XCTAssertTrue(h.desc.isEmpty)
+        XCTAssertEqual(data.search(query: "ritz-carlton bal harbour", limit: 5).results.first?.ref, h.ref, "still found by the real place's name")
+        let marks = data.items.filter { $0.kind == .landmark }
+        XCTAssertGreaterThan(marks.count, 1000)
+        for i in marks { for w in ["demolished", "enterable", "unconfirmed", "reused"] { XCTAssertFalse("\(i.catName) \(i.desc)".lowercased().contains(w), i.name) } }
+    }
+
+    /// One chapter's page keeps quiet about what only turns up later.
+    func testAChapterGivesNothingAwayAboutLaterOnes() throws {
+        let m = try JSONDecoder().decode(Missables.self, from: Data(contentsOf: XCTUnwrap(Self.bundle.url(forResource: "missables", withExtension: "json"))))
+        for c in m.chapters {
+            let rows = m.groups(chapter: c, later: false).flatMap(\.rows)
+            XCTAssertTrue(rows.allSatisfy { ($0.from ?? 0) <= c }, "chapter \(c): \(rows.filter { ($0.from ?? 0) > c }.map(\.name))")
+            XCTAssertEqual(rows.filter { $0.chapter == c }.count, m.missables.filter { $0.chapter == c }.count, "all of its own")
+            for t in m.tips(chapter: c) { for later in (c + 1)...9 { XCTAssertFalse(t.text.contains("Chapter \(later)"), t.text) }; XCTAssertFalse(t.text.contains("credits"), t.text) }
+        }
+        XCTAssertFalse(m.groups(chapter: 1, later: false).flatMap(\.rows).contains { $0.name.contains("Kyle") }, "he's from Chapter 3"); XCTAssertTrue(m.groups(chapter: 3, later: false).flatMap(\.rows).contains { $0.name.contains("Kyle") })
+        XCTAssertFalse(m.tips(chapter: 1).isEmpty); XCTAssertEqual(m.tips(chapter: 0).count, m.tips.count)
+    }
 }

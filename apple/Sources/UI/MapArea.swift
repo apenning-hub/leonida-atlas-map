@@ -119,7 +119,7 @@ struct MapArea: View {
     }
     private func tool(_ symbol: String, _ name: String, on: Bool = false, _ go: @escaping () -> Void) -> some View {
         Button(action: go) { Image(systemName: symbol).contentTransition(.symbolEffect(.replace)).foregroundStyle(on ? Tone.pink : .primary).frame(width: 32, height: 32) }
-            .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel(name).tip(name)
+            .buttonStyle(.glass).buttonBorderShape(.circle).dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityLabel(name).tip(name)        // a bigger symbol would burst out of its circle
     }
 
     private var pill: some View {
@@ -176,7 +176,7 @@ struct Callout: View {
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     Button { atlas.selected = nil } label: { Image(systemName: "xmark").font(.callout.weight(.bold)).frame(width: 22, height: 22) }
-                        .buttonStyle(.glass).buttonBorderShape(.circle).keyboardShortcut(.cancelAction).accessibilityLabel("Close").padding(8)
+                        .buttonStyle(.glass).buttonBorderShape(.circle).dynamicTypeSize(...DynamicTypeSize.xxxLarge).keyboardShortcut(.cancelAction).accessibilityLabel("Close").padding(8)
                 }
             ViewThatFits(in: .vertical) { details; ScrollView { details } }
         } }
@@ -191,13 +191,13 @@ struct Callout: View {
     private var details: some View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.name).font(.title3.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text(item.catName + (item.district.isEmpty ? "" : " · " + item.district) + (item.community ? " · community-reported" : "")).font(.callout).foregroundStyle(.secondary)
+                Text([item.catName, item.whereabouts, item.approximate ? "approximate spot" : "", item.community ? "reported by players" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !item.desc.isEmpty {
                     Text(item.desc).font(.callout).lineLimit(whole ? nil : atlas.phone && atlas.low ? 3 : 5).fixedSize(horizontal: false, vertical: true)
                         .background { ViewThatFits(in: .vertical) { Text(item.desc).font(.callout).onAppear { cut = false }; Color.clear.onAppear { cut = true } }.hidden() }
                     if cut, !whole { Button("More") { withAnimation(.snappy) { whole = true } }.font(.callout.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Color.accentColor).finger(.leading).accessibilityHint("Shows the whole description") }
                 }
-                if item.approximate { Text("Approximate location").font(.caption).foregroundStyle(.secondary) }
+                if !item.real.isEmpty { Text("Based on \(item.real)").font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
                 FindIt(atlas: atlas, item: item).padding(.vertical, 6)
                 ButtonRow {
                     if Checklist.counts(item.cat) {
@@ -208,7 +208,8 @@ struct Callout: View {
                         .buttonStyle(.borderedProminent).tint(on ? .green : .accentColor).overlay { Burst(trigger: burst) }
                     }
                     if atlas.me != nil { Button { if let t = atlas.drive(to: item) { atlas.go(t) } } label: { Label("Drive", systemImage: "car.fill") }.buttonStyle(.bordered) }
-                    Button("Ask") { atlas.mode = .ask; atlas.panelOpen = true; if atlas.phone { atlas.selected = nil }; atlas.chat.send("Tell me about \(item.name)" + (item.district.isEmpty ? "" : " in \(item.district)")) }.buttonStyle(.bordered)
+                    // the rules alone would only say again what the card says
+                    if atlas.chat.thinks { Button("Ask About This") { atlas.ask("Tell me about \(item.name)" + (item.district.isEmpty ? "" : " in \(item.district)")) }.buttonStyle(.bordered) }
                 }
                 .buttonBorderShape(.capsule).padding(.top, 4).zIndex(1)
             }
