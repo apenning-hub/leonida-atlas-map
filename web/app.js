@@ -78,7 +78,7 @@ function styleLayers() {
   const T = THEMES[theme];
   const dots = {"line-color": T.border, "line-dasharray": [0.1, 3.4]};
   const names = (id, rank, minzoom, size, color, more = {}) => ({id, type: "symbol", source: "landmarks", minzoom, filter: ["==", ["get", "rank"], rank],
-    layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": size, "text-max-width": 9, "text-padding": 4, ...more},
+    layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": size, "text-max-width": 9, "text-padding": 4, "text-variable-anchor-offset": ["center", [0, 0], "top", [0, 1.7], "bottom", [0, -1.7], "left", [1.8, 0], "right", [-1.8, 0]], "text-justify": "auto", ...more},
     paint: {"text-color": color, "text-halo-color": T.halo, "text-halo-width": 1.4, "text-opacity": rank > 2 ? 0.85 : 1}});
   return [
     {id: "bg", type: "background", paint: {"background-color": seaColor()}},
@@ -96,21 +96,26 @@ function styleLayers() {
       paint: {"text-color": T.shieldText}},
     names("water-label", 2, 11.4, LINEAR([11, 10.5], [14, 13]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.06}), names("sight-label", 1, 12.2, LINEAR([12, 10.5], [14, 12.5]), T.label, {"text-font": ["Noto Sans Bold"]}),
     names("sea-label", 0, 8.8, LINEAR([8, 10.5], [12, 15]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.14}),
+    {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
+      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false], "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin. Closer in, landmarks' names step aside for the pins
+    // over the filters' pins, which can cover a whole region or district; what was searched for stays on top
     {id: "section-label", type: "symbol", source: "section-pts", minzoom: 11.2, maxzoom: 15.5,
       layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
       paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
-    {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
-      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin
-    // over the filters' pins, which zoomed out can cover a whole region; what was searched for stays on top
     {id: "region-label", type: "symbol", source: "regions-pts", maxzoom: 12.2,
-      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([8, 11], [11, 17]), "text-letter-spacing": 0.14, "text-max-width": ["step", ["zoom"], 5, 8.8, 10], "text-padding": 3, "text-variable-anchor-offset": ["center", [0, 0], "left", [0, 0], "right", [0, 0], "top", [0, 0], "bottom", [0, 0], "left", [2.6, 0]], "text-justify": "auto"},
+      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([7.9, 10.5], [8.1, 11.2], [11, 17]), "text-letter-spacing": 0.14, "text-max-width": ["step", ["zoom"], 5, 8.8, 10], "text-padding": 3, "text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], ANCHORS("right", "center"), ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"},
       paint: {"text-color": T.region, "text-halo-color": T.halo, "text-halo-width": 2, "text-opacity": LINEAR([11.9, 1], [12.2, 0])}},
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
     {id: "r-blips", type: "symbol", source: "result",
-      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true}},
+      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false]}},
+    // the stops of a route, numbered as in the answer
+    {id: "r-dot", type: "circle", source: "result", filter: ["has", "num"], paint: {"circle-radius": 8.5, "circle-translate": [10, -10], "circle-color": "#007AFF", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5}},
+    {id: "r-num", type: "symbol", source: "result", filter: ["has", "num"], layout: {"text-field": ["get", "num"], "text-font": ["Noto Sans Bold"], "text-size": 11, "text-allow-overlap": true, "text-ignore-placement": true}, paint: {"text-color": "#fff", "text-translate": [10, -10]}},
   ];
 }
 // route-shield badge (9-slice so it stretches round the ref text); redrawn per theme
+const ANCHORS = (...first) => ["literal", [...first, "top", "bottom"].flatMap(a => [a, [0, 0]]).concat("top", [[.3, .9]], "left", [[2.6, 0]])]; // where a name may sit round its point, best first
+const AT_SEA = "Watson Bay"; // zoomed out on a small phone its name goes first, out over the sea, or Hamlet's would take its place
 function shieldImage() {
   const T = THEMES[theme], c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
   g.fillStyle = T.shield[0]; g.strokeStyle = T.shield[1]; g.lineWidth = 2; g.beginPath(); g.roundRect(2, 6, 28, 20, 8); g.fill(); g.stroke();
@@ -169,9 +174,11 @@ function mountBase(again = told) { // the two styles end at different zooms, so 
 const FC = (features = []) => ({type: "FeatureCollection", features});
 // room to move past the coast; more of it to the south when the sheet covers the lower half, so all of Leonida fits above it
 const narrow = matchMedia("(max-width:899px)"), limits = () => narrow.matches ? [ll(-46000, -62000), ll(26000, 22000)] : [ll(-38000, -20000), ll(18000, 22000)];
-const short = () => innerHeight < 500; // a phone on its side: the sheet starts tucked away
+const short = () => innerHeight < 500; // no room for the sheet and the map: it starts tucked away
+const side = matchMedia("(min-width:560px) and (max-width:899px) and (max-height:499px)"); // a phone on its side: the sheet stands beside the map
+const beside = () => narrow.matches ? side.matches && detent !== "peek" : panelOpen();
 const newMap = () => new maplibregl.Map({
-  container: "map", bounds: HOME, fitBoundsOptions: {padding: narrow.matches ? {top: short() ? 6 : 20, left: 20, right: 20, bottom: short() ? 166 : innerHeight * .52 + 12} : {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30}}, minZoom: 7.6, maxZoom: 15.3,
+  container: "map", bounds: HOME, fitBoundsOptions: {padding: narrow.matches ? side.matches ? {top: 6, left: 20, right: 20, bottom: 84} : {top: short() ? 6 : 20, left: 20, right: 20, bottom: short() ? 166 : innerHeight * .52 + 12} : {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30}}, minZoom: 7.6, maxZoom: 15.3,
   maxBounds: limits(), renderWorldCopies: false, attributionControl: false, refreshExpiredTiles: false,
   dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, maxTileCacheSize: 400, locale: {"Map.Title": "Map of Leonida"},
   style: {version: 8, glyphs: BASE + "fonts/{fontstack}/{range}.pbf", sources: TIDX ? {base: baseSource()} : {}, layers: styleLayers().filter(l => l.id === "bg" || TIDX && l.id === "base")},
@@ -345,8 +352,8 @@ function openPopup(refs, lnglat) {
   popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: byKeys()}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
   map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: {}}]));
   popup.on("close", () => { map.getSource("sel")?.setData(FC()); if (byKeys() && from?.isConnected) from.focus(); });
-  const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel or an edge hides part of it
-  const dx = over(!narrow.matches && panelOpen() ? P.right + 10 : 10, innerWidth - 10, b.left, b.right), dy = over(10, (narrow.matches ? P.top : innerHeight) - 10, b.top, b.bottom);
+  const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel, the tab bar or an edge hides part of it
+  const dx = over(beside() ? P.right + 10 : 10, innerWidth - 10, b.left, b.right), pin = map.project(lnglat || ll(items[0].x, items[0].y)).y, dy = over(10, Math.min(narrow.matches && !side.matches ? P.top : innerHeight, $(".tabbar").getBoundingClientRect().top) - 10, Math.min(b.top, pin - 16), Math.max(b.bottom, pin + 16)); // the pin too, not just its card
   if (dx || dy) map.panBy([dx, dy], {duration: 250});
 }
 
@@ -354,16 +361,19 @@ function openPopup(refs, lnglat) {
 const panelOpen = () => !$(".app").classList.contains("nopanel");
 function padding() { // keep answers clear of the panel/sheet and the map buttons
   const P = $("#panel").getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  if (side.matches) return {top: 60, left: beside() ? P.right + 24 : 30, right: 64, bottom: 90};
   if (narrow.matches) { const vis = Math.max(0, H - P.top); return {top: 70, left: 30, right: 64, bottom: Math.min(H * .6, vis + 24)}; }
   return {top: 70, left: panelOpen() ? Math.min(W * .6, $("#panel").offsetWidth + 40) : 40, right: 70, bottom: 110};
 }
+// to one point, in the middle of what the panel leaves free. An offset, as padding would stick to the map; and flyTo drops both when motion is reduced
+function flyTo(center, ms) { const p = padding(), o = {center, zoom: Math.max(map.getZoom(), 14.2), duration: ms, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2]}; matchMedia("(prefers-reduced-motion: reduce)").matches ? map.easeTo(o) : map.flyTo(o); }
 let resultTitle = "", resultCount = 0;
-function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null}) {
+function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null, stops = false}) {
   let items = refs.map(r => LOC.get(r)).filter(Boolean);
   for (const cat of categories) items.push(...[...LOC.values()].filter(l => l.cat === cat && (!within.length || within.some(w => inDistrict(l, w)))));
   if (checklist) items.push(...[...LOC.values()].filter(l => COMPLETION.has(groupOf(l.cat || "landmarks")) && (!within.length || within.some(w => inDistrict(l, w)))));
   items = [...new Map(items.map(l => [l.ref, l])).values()].filter(l => l.x != null && !(unfound && FOUND.has(l.ref)));
-  const feats = toFeatures(items);
+  const feats = toFeatures(items); if (stops) feats.forEach(f => f.properties.num = String(refs.indexOf(f.properties.refs.split(",")[0]) + 1));
   map.getSource("result")?.setData(FC(feats));
   const polys = highlight.map(h => SEC.get(norm(h))).filter(Boolean);
   map.getSource("hl")?.setData(FC(polys.map(s => ({type: "Feature", geometry: {type: "Polygon", coordinates: [[...s.points, s.points[0]].map(p => ll(p[0], p[1]))]}, properties: {}}))));
@@ -371,7 +381,7 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   resultTitle = title || ""; resultCount = items.length; renderBar();
   const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
   popup?.remove();
-  if (pts.length === 1) map.flyTo({center: pts[0], zoom: Math.max(map.getZoom(), 14.2), duration: 1100, padding: padding()});
+  if (pts.length === 1) flyTo(pts[0], 1100);
   else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100}); }
   if (feats.length === 1) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); map.isMoving() ? map.once("moveend", show) : show(); } // with reduced motion the map is already there
   return {drawn: items.length, markers: feats.length, missing_refs: refs.filter(r => !LOC.has(r))};
@@ -448,7 +458,7 @@ function renderFilterCounts() {
   renderHundred(got, tot);
   document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = COMPLETION.has(groupOf(s));
     r.querySelector(".acc").textContent = track ? `${d.toLocaleString()}/${k.toLocaleString()}` : k.toLocaleString();
-    r.classList.toggle("zero", !k); r.classList.toggle("done", track && k > 0 && d === k);
+    r.classList.toggle("zero", !k); r.classList.toggle("nohere", !!F.district && !k && !F.cats.has(s)); r.classList.toggle("done", track && k > 0 && d === k);
     const mb = r.querySelector(".minibar i"); if (mb) mb.style.setProperty("--p", `${pct(d, k)}%`);
     const v = r.querySelector(".vis"); if (v) { v.setAttribute("aria-pressed", F.cats.has(s)); r.classList.toggle("on", F.cats.has(s)); } });
   document.querySelectorAll("[data-area]").forEach(sel => sel.value = F.district);
@@ -541,7 +551,7 @@ function buildFilterPanel() {
     sheet("peek"); };
   $("#fclear").onclick = () => { F.cats.clear(); F.district = ""; applyFilters(); };
   $("#hidefound").checked = F.hideFound; $("#hidefound").onchange = e => { F.hideFound = e.target.checked; applyFilters(); };
-  $("#ffilter").oninput = e => { const q = norm(e.target.value);
+  $("#ffilter").oninput = e => { const q = norm(e.target.value); $("#fgroups").classList.toggle("finding", !!q);
     document.querySelectorAll("#fgroups .frow").forEach(r => r.hidden = q && !norm(r.textContent).includes(q));
     document.querySelectorAll("#fgroups .fgroup").forEach(g => g.hidden = ![...g.querySelectorAll(".frow")].some(r => !r.hidden)); };
 }
@@ -583,7 +593,7 @@ function fitDistrict(name) {
 }
 
 /* ---------- missables: what you can lose for good, by chapter, with the points of no return ---------- */
-let mchar = store.get("mchar") || "";
+let mchar = store.get("mchar") || "", mchap = +store.get("mchap") || 0; // who, and which chapter (0: all)
 const mhost = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const msrc = a => (a || []).filter(u => /^https:\/\//.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(mhost(u))}</a>`).join(" · ");
 function missRow(m) {
@@ -592,7 +602,9 @@ function missRow(m) {
 }
 function renderMiss() {
   if (!MS) { $("#mlist").innerHTML = `<p class="empty">The missables list isn’t available in this build.</p>`; return; }
-  const rows = MS.missables.filter(m => !mchar || m.character === "either" || m.character === mchar), chs = [...new Set(MS.missables.map(m => m.chapter).filter(c => c != null))].sort((a, b) => a - b);
+  const all = [...new Set(MS.missables.map(m => m.chapter).filter(c => c != null))].sort((a, b) => a - b), chs = all.filter(c => !mchap || c === mchap);
+  const rows = MS.missables.filter(m => (!mchar || m.character === "either" || m.character === mchar) && (!mchap || m.chapter == null || m.chapter === mchap));
+  $("#mchap").style.gridTemplateColumns = `repeat(${all.length + 1}, 1fr)`; $("#mchap").innerHTML = [0, ...all].map(c => `<button type="button" role="tab" data-chap="${c}" aria-selected="${c === mchap}"${c ? ` aria-label="Chapter ${c}"` : ""}>${c ? "Ch. " + c : "All"}</button>`).join("");
   const done = rows.filter(m => FOUND.has("m:" + m.id)).length;
   let h = `<p class="secfoot" style="margin-top:10px">${done} of ${rows.length} handled. Ticks stay on this device. May contain story spoilers.</p>`;
   for (const ch of [...chs, null]) {
@@ -610,6 +622,7 @@ function renderMiss() {
 function buildMissables() {
   renderMiss();
   document.querySelectorAll("#mchar button").forEach(b => b.onclick = () => { mchar = b.dataset.char; store.set("mchar", mchar || null); renderMiss(); });
+  $("#mchap").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; mchap = +b.dataset.chap; store.set("mchap", mchap || null); renderMiss(); $("#missview .scroll").scrollTop = 0; $(`#mchap [data-chap="${mchap}"]`).focus({preventScroll: true}); });
   $("#mlist").addEventListener("click", e => {
     if (e.target.closest("a")) return;
     const it = e.target.closest(".mrow"), st = e.target.closest(".mset");
@@ -711,10 +724,10 @@ document.addEventListener("keydown", e => {
 let detent = "half";
 function sheetY(d) {
   const P = $("#panel"), H = P.offsetHeight, head = $(".phead").offsetHeight + 18 + 84;
-  return d === "full" ? 0 : d === "peek" ? Math.max(0, H - head) : Math.max(0, H - Math.round(innerHeight * .52));
+  return d === "full" ? 0 : d === "peek" ? Math.max(0, H - head) : side.matches ? 0 : Math.max(0, H - Math.round(innerHeight * .52));
 }
 function sheet(d) {
-  if (d) detent = d;
+  if (d) detent = d; if (side.matches && detent === "full") detent = "half"; // beside the map it is open or tucked away
   const P = $("#panel"); if (!narrow.matches) { P.style.removeProperty("--sheet-y"); return; }
   P.style.setProperty("--sheet-y", sheetY(detent) + "px"); P.dataset.detent = detent;
   P.style.setProperty("--sheet-pad", sheetY(detent) + 86 + "px"); // keep the bottom of each view above the tab bar at every detent
@@ -728,7 +741,7 @@ function sheet(d) {
   const end = e => { if (!dragging) return; dragging = false; P.classList.remove("dragging");
     const dy = e.clientY - y0, v = dy / Math.max(1, performance.now() - t0), y = base + dy;
     if (!moved) return sheet(detent === "peek" ? "half" : detent);
-    const opts = ["full", "half", "peek"].map(d => [d, sheetY(d)]);
+    const opts = (side.matches ? ["half", "peek"] : ["full", "half", "peek"]).map(d => [d, sheetY(d)]);
     let target = opts.reduce((a, b) => Math.abs(b[1] - y) < Math.abs(a[1] - y) ? b : a)[0];
     if (v > .5) target = detent === "full" ? "half" : "peek"; else if (v < -.5) target = detent === "peek" ? "half" : "full";
     sheet(target); };
@@ -903,11 +916,24 @@ let engine = store.get("engineChoice"); if (!NAMES[engine]) engine = "quick";
 const setEngine = e => { engine = e; };
 function md(s) {
   const inline = t => t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  let out = "", list = false;
-  for (const l of esc(s).split("\n")) { const m = l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
-    if (m) { if (!list) { out += "<ul>"; list = true; } out += `<li>${inline(m[1])}</li>`; continue; }
-    if (list) { out += "</ul>"; list = false; } if (l.trim()) out += `<p>${inline(l.replace(/^#+\s*/, ""))}</p>`; }
-  return out + (list ? "</ul>" : "");
+  let out = "", list = "";
+  for (const l of esc(s).split("\n")) { const m = l.match(/^\s*([-*•]|\d+[.)])\s+(.*)/), kind = m && (/\d/.test(m[1]) ? "ol" : "ul"); // the stops of a route keep their numbers
+    if (list && list !== kind) { out += `</${list}>`; list = ""; }
+    if (m) { if (!list) out += `<${list = kind}>`; out += `<li>${inline(m[2])}</li>`; continue; }
+    if (l.trim()) out += `<p>${inline(l.replace(/^#+\s*/, ""))}</p>`; }
+  return out + (list ? `</${list}>` : "");
+}
+// in a quick answer, a place's name shows it on the map, and a question given as an example asks it
+function linkUp(el, refs) {
+  const at = new Map(); for (const r of refs) { const l = LOC.get(r), n = l?.name.replace(/^"(.*)"$/, "$1"); if (n) (at.get(n) || at.set(n, []).get(n)).push(r); }
+  const link = (n, attr) => { const a = document.createElement("a"); a.href = "#"; a.role = "button"; a.className = "lnk"; Object.assign(a.dataset, attr); n.replaceWith(a); a.append(n); };
+  for (const n of el.querySelectorAll("b")) { const rs = at.get(n.textContent); if (rs) link(n, {go: rs.length > 1 ? rs.shift() : rs[0]}); }
+  const texts = [], W = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); while (W.nextNode()) texts.push(W.currentNode);
+  for (let t of texts) for (let m; m = t.data.match(/(?<=\b(?:ask|for|like|or|say) )“([^”]{6,})”/i);) { const q = t.splitText(m.index); t = q.splitText(m[0].length); link(q, {ask: m[1]}); }
+}
+function goTo(ref) { // from a name in the text to its pin
+  const l = LOC.get(ref); if (!l) return; if (detent === "full") sheet("half");
+  const show = () => openPopup([ref]); flyTo(ll(l.x, l.y), 900); map.isMoving() ? map.once("moveend", show) : show();
 }
 function add(cls) { $("#empty")?.remove(); const d = document.createElement("div"); d.className = "msg " + cls; $("#log").appendChild(d); $("#log").scrollTop = 1e9; return d; }
 let busy = false;
@@ -931,8 +957,8 @@ async function ask() {
     const why = ["nokey", "nosetup", "nodevice"].includes(e?.code) ? e.message : e?.status === 401 || e?.status === 403 ? `${who} rejected the API key.` : e?.status === 429 ? `${who} is busy or out of quota right now.` : e instanceof TypeError ? `Couldn't reach ${who}. Check your connection and settings.` : String(e?.message || e).slice(0, 160);
     add("bot").innerHTML = `<p class="err">${esc(why)} Here's a quick answer instead.</p>`;
   }
-  if (!text) { via = "quick"; const r = await quick(q); text = r.t; if (r.d) draw(r.d); }
-  bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : "");
+  let refs = null; if (!text) { via = "quick"; const r = await quick(q); text = r.t; refs = r.d?.refs || []; if (r.d) draw(r.d); }
+  bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : ""); if (refs) linkUp(bot, refs);
   busy = false; $("#send").disabled = false;
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
   if (resultCount) sheet("half");
@@ -942,9 +968,10 @@ $("#q").addEventListener("input", autosize);
 $("#form").addEventListener("submit", e => { e.preventDefault(); ask(); });
 $("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
 $("#q").addEventListener("focus", () => sheet("full"));
-document.addEventListener("click", e => { const a = e.target.closest("[data-ask]"); if (a) { $("#q").value = a.dataset.ask; ask(); }
+document.addEventListener("click", e => { if (e.target.closest(".lnk")) e.preventDefault(); const a = e.target.closest("[data-ask]"); if (a) { $("#q").value = a.dataset.ask; ask(); }
+  const g = e.target.closest("[data-go]"); if (g) goTo(g.dataset.go);
   const f = e.target.closest("[data-found]"); if (f) { const on = !FOUND.has(f.dataset.found); setFound(f.dataset.found, on); f.classList.toggle("on", on); f.setAttribute("aria-pressed", on); f.textContent = on ? "Found ✓" : "Mark Found"; } });
-const chips = ["What can I miss in Chapter 1?", "Nearest Ammu-Nation to Vice Beach", "What's left for 100%?", "Show yellow boxes in Hamlet", "Show hospitals in Vice City", "Which districts have the most flamingos?"];
+const chips = ["What can I miss in Chapter 1?", "Nearest Ammu-Nation to Vice Beach", "What's left for 100%?", "Plan a route for the 1010 murals", "Show yellow boxes in Hamlet", "Show hospitals in Vice City", "Which districts have the most flamingos?"];
 $("#chips").innerHTML = chips.map(c => `<li class="tap"><button type="button" class="rowbtn" data-ask="${esc(c)}">${esc(c)}</button></li>`).join("");
 
 /* tabs */
@@ -1130,7 +1157,7 @@ try {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const src = (id, data, extra = {}) => map.addSource(id, {type: "geojson", data, buffer: 64, tolerance: 0.3, ...extra});
   src("shields", FC(vec ? (vec.routes || []).map(r => pt(uv(r.u, r.v), {ref: r.ref})) : []));
-  src("regions-pts", FC(vec ? vec.regions.map(r => pt(uv(r.u, r.v), {name: r.name})) : []));
+  src("regions-pts", FC(vec ? vec.regions.toSorted((a, b) => (b.name === AT_SEA) - (a.name === AT_SEA)).map(r => pt(uv(r.u, r.v), {name: r.name, ...(r.name === AT_SEA && {sea: 1})})) : []));
   src("borders", FC(borders(D.sections).map(b => ({type: "Feature", geometry: {type: "LineString", coordinates: b.points.map(p => ll(p[0], p[1]))}, properties: {big: b.big}}))));
   src("section-pts", FC(D.sections.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name}))));
   const uses = new Map(); for (const l of D.landmarks) uses.set(l.name, (uses.get(l.name) || 0) + 1);

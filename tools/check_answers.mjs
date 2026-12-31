@@ -1,7 +1,7 @@
 // Quick answers check: asks every question in tools/questions.json in the real web app (headless Chrome, one session) and compares
 // the answer and its pins with what data/ says. No dependencies; takes well under a minute.
 //   node tools/check_answers.mjs            failures only (exit code 1 if any)
-//   node tools/check_answers.mjs -v         every answer;  -g typo  one group;  -o out.json  save the answers
+//   node tools/check_answers.mjs -v         every answer;  -g typo  one group (-g '!typo'  all but that one);  -o out.json  save the answers
 //   node tools/check_answers.mjs -a in.json check saved answers instead (the Mac app writes them: see apple/README.md)
 // PORT and CDP_PORT choose the ports. The questions run in order in one conversation, as a player's would.
 import {spawn} from "node:child_process";
@@ -10,7 +10,7 @@ import {readFileSync, writeFileSync, existsSync, statSync, rmSync} from "node:fs
 import {join, extname, normalize} from "node:path";
 const ROOT = join(import.meta.dirname, ".."), json = f => JSON.parse(readFileSync(join(ROOT, f)));
 const arg = f => { const i = process.argv.indexOf(f); return i < 0 ? null : process.argv[i + 1] || true; };
-const QS = json("tools/questions.json").filter(q => !arg("-g") || q.g === arg("-g"));
+const G = arg("-g"), wanted = g => !G || (G[0] === "!" ? g !== G.slice(1) : g === G), QS = json("tools/questions.json").filter(q => wanted(q.g));
 
 /* ---------- what data/ says ---------- */
 const norm = s => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -94,8 +94,8 @@ async function web() {
 
 // every kind of place by its plain name, singular and plural
 const flip = n => /[^s]s$/.test(n) ? n.replace(/ies$/, "y").replace(/(x|ch|sh)es$/, "$1").replace(/s$/, "") : /[^aeiou]y$/.test(n) ? n.replace(/y$/, "ies") : /(x|ch|sh|s)$/.test(n) ? n + "es" : n + "s";
-if (!arg("-g") || arg("-g") === "names") for (const c of [...L.categories, {slug: "roadworks", name: "Road works"}]) if (c.slug !== "other") for (const n of [c.name, flip(c.name)].map(n => n.toLowerCase())) {
-  const k = c.name === "Landmark" ? "landmark|building:landmark" : c.slug; // the plain word means them all
+if (wanted("names")) for (const c of [...L.categories, {slug: "roadworks", name: "Road works"}]) if (c.slug !== "other") for (const n of [c.name, flip(c.name)].map(n => n.toLowerCase())) {
+  const k = c.name === "Landmark" ? "landmark|building:landmark" : c.slug === "treasure" ? "treasure|kenton" : c.slug; // the plain word means them all
   const asked = new Set(QS.map(q => q.q)); QS.push(...[{g: "names", q: n, pins: k}, {g: "names", q: "show all " + n, pins: k}, {g: "names", q: "how many " + n, pins: k, say: pick(k).length === 1 ? "\\bone\\b" : `{${k}}`}, {g: "names", q: `nearest ${n} to Vice Beach`, in: k.split("|"), max: 3, not: "to Vice Beach: Vice Beach( in| \\(|\\.)"}].filter(q => !asked.has(q.q)));
 }
 

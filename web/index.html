@@ -99,6 +99,7 @@
       <section class="view" id="missview" hidden>
         <div class="scroll">
           <div class="seg seg3" id="mchar" role="tablist" aria-label="Character"><button type="button" role="tab" data-char="" aria-selected="true">Everyone</button><button type="button" role="tab" data-char="Jason" aria-selected="false">Jason</button><button type="button" role="tab" data-char="Lucia" aria-selected="false">Lucia</button></div>
+          <div class="seg" id="mchap" role="tablist" aria-label="Chapter"></div>
           <div id="mlist"><p class="empty wait">Loading…</p></div>
         </div>
       </section>
@@ -131,6 +132,13 @@
 <dialog id="settings" class="sheetdlg" aria-label="Settings">
   <form method="dialog">
     <header class="dlghead"><span></span><h2>Settings</h2><button class="done" value="ok">Done</button></header>
+    <p class="sechead">Map style</p>
+    <div class="seg" id="styleseg" role="tablist" aria-label="Map style"><button type="button" role="tab" data-style="game" aria-selected="true">Game map</button><button type="button" role="tab" data-style="atlas" aria-selected="false">Atlas drawn</button></div>
+    <ul id="mapkey" aria-label="Map key"></ul>
+    <ul class="list inset"><li class="row"><span class="rl">Area outlines</span><label class="switch"><input type="checkbox" id="outlinesToggle" aria-label="Area outlines" checked><span></span></label></li></ul>
+    <p class="secfoot">Game map is the in-game map. Atlas drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. The moon button switches either one to night. Area outlines shows the borders of counties and neighbourhoods as fine dots.</p>
+    <ul class="list inset"><li class="row"><button type="button" class="rowbtn" id="mapSave">Save Whole Map for Offline Use</button></li></ul>
+    <p class="secfoot testres" id="mapRes" role="status"></p>
     <p class="sechead">Answers</p>
     <ul class="list inset">
       <li class="row"><label class="radio"><input type="radio" name="engine" value="quick"><span class="rt"><b>Quick Answers</b><small>Instant, works offline, nothing to set up. Free, and nothing leaves your device.</small></span></label></li>
@@ -172,13 +180,6 @@
       <progress id="wlProg" max="1" value="0" hidden></progress>
     </div>
     <p class="secfoot privacy">Your API keys are stored only in this browser and are sent only to the provider you choose. Nothing goes through any server of ours. Chats with Quick Answers and on-device models never leave your device.</p>
-    <p class="sechead">Map style</p>
-    <div class="seg" id="styleseg" role="tablist" aria-label="Map style"><button type="button" role="tab" data-style="game" aria-selected="true">Game map</button><button type="button" role="tab" data-style="atlas" aria-selected="false">Atlas drawn</button></div>
-    <ul id="mapkey" aria-label="Map key"></ul>
-    <ul class="list inset"><li class="row"><span class="rl">Area outlines</span><label class="switch"><input type="checkbox" id="outlinesToggle" aria-label="Area outlines" checked><span></span></label></li></ul>
-    <p class="secfoot">Game map is the in-game map. Atlas drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. The moon button switches either one to night. Area outlines shows the borders of counties and neighbourhoods as fine dots.</p>
-    <ul class="list inset"><li class="row"><button type="button" class="rowbtn" id="mapSave">Save Whole Map for Offline Use</button></li></ul>
-    <p class="secfoot testres" id="mapRes" role="status"></p>
     <p class="sechead">Your progress</p>
     <ul class="list inset">
       <li class="row"><button type="button" class="rowbtn" id="progSave">Save a Copy</button></li>
