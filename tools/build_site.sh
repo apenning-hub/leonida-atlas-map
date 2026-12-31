@@ -6,7 +6,19 @@ rm -rf _site && mkdir -p _site/data
 cp -R web/. _site/
 cp data/locations.json data/vector.json data/checklist.json data/missables.json data/roadworks.json _site/data/
 cp -R tiles _site/tiles   # pre-rendered map (tools/render_tiles.py)
-BUILD=$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)-$(date +%s)
-sed -i.bak "s/__BUILD__/$BUILD/" _site/sw.js && rm _site/sw.js.bak
+python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+S = Path("_site")
+# the web map shows the land as pictures and needs only the region outlines and road shields of vector.json: 10 KB to download instead of 850
+v = json.loads((S / "data/vector.json").read_text(encoding="utf-8")); v.pop("land", None)
+(S / "data/vector.json").write_text(json.dumps(v, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+# sw.js lists the files the app needs offline with a hash of each, so an update fetches only what changed
+app = ["index.html", "app.js", "style.css", "manifest.webmanifest", "tiles/index.json", *(f"fonts/Noto Sans {w}/0-255.pbf" for w in ("Bold", "Regular")),
+       *(p.relative_to(S).as_posix() for d in ("vendor", "data", "icons") for p in sorted((S / d).iterdir()) if p.name not in ("icon-512.png", "preview.jpg"))]
+files = {p: hashlib.sha256((S / p).read_bytes()).hexdigest()[:12] for p in app}
+sw = (S / "sw.js").read_text(encoding="utf-8"); assert "{/*FILES*/}" in sw
+(S / "sw.js").write_text(sw.replace("{/*FILES*/}", json.dumps(files, indent=1)), encoding="utf-8")
+PY
 touch _site/.nojekyll
-echo "built _site ($BUILD): $(du -sh _site | cut -f1)"
+echo "built _site: $(du -sh _site | cut -f1)"

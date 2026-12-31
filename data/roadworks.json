@@ -1,6 +1,6 @@
 {
  "credit": "Facts compiled from GTA Wiki (gta.wiki) and public player guides; notes written for Leonida Atlas, CC BY 4.0. No text or images copied. Positions set by hand, guided by the stunt jump pins of Open GTA 6 Map (CC BY 4.0).",
- "updated": "2026-12-15",
+ "updated": "2026-12-31",
  "roadworks": [
   {
    "id": "gellhorn-west",
@@ -71,7 +71,8 @@
    ],
    "sources": [
     "https://gta.fandom.com/wiki/Interstate_97",
-    "https://warppipes.com/en/gta-6/stunt-jumps/sj-richard-barebone-overpass-south"
+    "https://warppipes.com/en/gta-6/stunt-jumps/sj-richard-barebone-overpass-south",
+    "https://www.magicgameworld.com/gta-6-lake-bonner-richard-barebone-i97-stunt-jumps/"
    ],
    "confidence": "high"
   },

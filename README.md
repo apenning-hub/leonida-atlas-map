@@ -3,7 +3,7 @@
 A free, open-source map companion for exploring Leonida. Ask a question like *"where are the gun shops near Vice Beach?"* or *"what can I miss before Tourist Trap?"* and the answer is pinned on the map.
 
 - **Works on** iPhone, iPad, Mac and any web browser.
-- **8,700+ places**, 100% checklist, missables and points of no return, roadworks, routes and drive times.
+- **10,100+ places**, 100% checklist, missables and points of no return, roadworks, routes and drive times.
 - **Two map styles**: the *Game map* (the in-game map, the default) or *Atlas drawn* (our own map, drawn from open data). Switch in Settings; both have a night look.
 - **Bring your own brain**: instant offline answers, Apple Intelligence, a model you download onto your device, or your own API key (Claude, OpenAI, OpenRouter, Ollama, LM Studio).
 - **Private by default**: no accounts and no tracking. Progress and keys stay on your device.
@@ -18,7 +18,9 @@ A free, open-source map companion for exploring Leonida. Ask a question like *"w
 
 1. Open the web app in **Safari**: `https://apenning-hub.github.io/leonida-atlas-map/`
 2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
-3. Open **Leonida Atlas** from your Home Screen. It runs full screen and keeps working offline after the first load.
+3. Open **Leonida Atlas** from your Home Screen. It runs full screen and works offline after the first load. For a sharp map everywhere without a connection, open **Settings** and tap **Save Whole Map for Offline Use** (about 18 MB for the Game map).
+
+Your ticks are kept on the device, and Safari and the Home Screen app keep separate lists. **Settings → Your progress** saves a copy you can add to the other one.
 
 ### Mac
 
@@ -84,6 +86,8 @@ open http://localhost:8765/web/
 
 Ask by link: `…/web/#q=where-are-the-ammu-nations`.
 
+That runs the files as they are. `sh tools/build_site.sh` makes `_site/`, the version that is published: it cuts the map data down to what the web app uses, and gives `web/sw.js` the list of files (with a hash of each) that make the app work offline and update itself. After a new map render, run `python3 tools/build_preview.py` to refresh the picture shown in link previews; its address, and the site's, are near the top of `web/index.html`.
+
 ---
 
 ## What's inside
@@ -126,7 +130,7 @@ Code: [MIT](LICENSE). Data: see [DATA_LICENSES.md](DATA_LICENSES.md).
 | `crossings.geojson` | Level crossings | `railway` |
 | `boundaries.geojson` | Area boundaries at every level: county (`admin_level` 6), municipality (8), neighbourhood (10) and the game's regions; filter by `level` to turn each on or off | `name`, `level`, `admin_level`, `municipality`, `county`, `area_m2` |
 | `districts.geojson` | Regions and neighbourhoods | `name`, `kind`, `municipality`, `county` |
-| `places.geojson` | Every collectible, activity, mission and event start, shop and service (8,771) | `name`, `category`, `category_name`, `group`, `description`, `district`, OSM tags such as `amenity` / `shop` where one fits, `x`, `y` (game metres) |
+| `places.geojson` | Every collectible, activity, mission and event start, shop and service (10,102) | `name`, `category`, `category_name`, `group`, `description`, `district`, OSM tags such as `amenity` / `shop` where one fits, `x`, `y` (game metres) |
 | `places_<group>.geojson` | The same, one file per group: collectibles, activities, crime, places, other | as above |
 | `landmarks.geojson` | Landmarks | `name`, `district`, `tags`, `x`, `y` |
 

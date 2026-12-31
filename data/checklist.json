@@ -73,7 +73,7 @@
    "group": "Story and Tasks",
    "name": "Stick Ups",
    "target": 50,
-   "note": "50 different small stores.",
+   "note": "50 of the 91 on the in-game map. Five are diners and fast food places, listed here under food and drink.",
    "total": 91,
    "map": [
     "store:convenience-store",
@@ -377,8 +377,13 @@
    "group": "Exploration and Activities",
    "name": "Bret's Target Decks",
    "target": 15,
-   "note": "As Jason only.",
-   "hard": 15
+   "note": "As Jason only. He texts each deck; the pins show the area.",
+   "map": [
+    "bret"
+   ],
+   "auto": [
+    "bret"
+   ]
   },
   {
    "id": "scan",
@@ -731,6 +736,10 @@
        "name": "Another Life"
       },
       {
+       "ref": "c:story:pool-day",
+       "name": "Pool Day"
+      },
+      {
        "ref": "c:story:company-cars",
        "name": "Company Cars"
       },
@@ -936,8 +945,16 @@
        "name": "Catch a Bigger Fish"
       },
       {
+       "ref": "c:side:by-invitation-only",
+       "name": "By Invitation Only"
+      },
+      {
        "ref": "c:side:search-the-dive-sites",
        "name": "Search the Dive Sites"
+      },
+      {
+       "ref": "c:side:check-in-with-kenton",
+       "name": "Check in with Kenton"
       },
       {
        "ref": "c:side:maritime-disputes",

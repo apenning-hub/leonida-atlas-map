@@ -2,15 +2,25 @@
 // Engines: quick (rules, offline), claude and openai (your own key, called from the browser), device (WebLLM, opt-in download).
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const norm = s => String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }};
+const NORMS = new Map(); // searching compares the same 11,000 names and notes on every key press
+const norm = s => { s = String(s || ""); let n = NORMS.get(s); if (n === undefined) NORMS.set(s, n = s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim()); return n; };
+const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } }};
+const saved = (k, d) => { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } }, savedList = k => { const a = saved(k, []); return Array.isArray(a) ? a : []; };
 const BASE = new URL(".", location.href).href;
 
 /* ---------- paths: deployed build (flat) or repo checkout (web/ beside data/ at the repo root) ---------- */
-async function firstOk(urls, check) { for (const u of urls) { try { const r = await fetch(u, {method: "HEAD"}); if (r.ok && (!check || check(r))) return u; } catch {} } return null; }
-const notHtml = r => !(r.headers.get("content-type") || "").includes("text/html");
-const dataUrl = n => firstOk([`data/${n}.json`, `../data/${n}.json`], notHtml);
-const [DATA, VECTOR, CHECK, MISS, ROADWORKS, TILEIDX] = await Promise.all([...["locations", "vector", "checklist", "missables", "roadworks"].map(dataUrl), firstOk(["tiles/index.json", "../tiles/index.json"], notHtml)]);
+let ROOT = "", booted; const dataReady = new Promise(r => booted = r); // true once the places are on the map, false if they couldn't load
+async function loadJSON(url, onProgress) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + " " + r.status);
+  if (!onProgress || !r.body) return r.json();
+  const rd = r.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; onProgress(n); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+const TIDX = await loadJSON("tiles/index.json").catch(() => { ROOT = "../"; return loadJSON("../tiles/index.json"); }).catch(() => { ROOT = ""; return null; });
+// everything the app needs starts downloading now; the map doesn't wait for it
+const data = (n, onProgress) => { const p = loadJSON(`${ROOT}data/${n}.json`, onProgress); p.catch(() => {}); return p; };
+const PLACES = data("locations", n => progress(n)), EXTRAS = ["vector", "roadworks", "missables", "checklist"].map(n => data(n).catch(() => null));
 
 /* ---------- projection: the game world is web-mercator tile (128,128) at zoom 8 ---------- */
 const DEG = 180 / Math.PI;
@@ -33,8 +43,8 @@ let theme = store.get("theme"); if (!THEMES[theme]) theme = matchMedia("(prefers
 /* ---------- map style: "game" is the in-game map (gtadb.org's tiles, tiles/game), "atlas" is our own drawn map (tiles/day, tiles/night) ----------
    tiles/index.json lists the blocks that exist in each set (the rest is open sea) and each set's sea colour. The game set has
    one look; at night it is shown at reduced brightness, and the sea behind it is darkened to match. */
-const TBASE = TILEIDX ? new URL(".", new URL(TILEIDX, location.href)).href : null;
-const TIDX = TILEIDX ? await fetch(TILEIDX).then(r => r.json()).then(j => { j.has = Object.fromEntries(Object.entries(j.blocks).map(([t, zs]) => [t, new Set(Object.entries(zs).flatMap(([z, bs]) => bs.map(b => z + "/" + b)))])); return j; }).catch(() => null) : null;
+const TBASE = new URL(ROOT + "tiles/", location.href).href;
+if (TIDX) TIDX.has = Object.fromEntries(Object.entries(TIDX.blocks).map(([t, zs]) => [t, new Set(Object.entries(zs).flatMap(([z, bs]) => bs.map(b => z + "/" + b)))]));
 const GAME = TIDX?.sets?.game && TIDX.has.game?.size ? {sea: TIDX.sea.game || "#2E8FB0", dim: TIDX.sets.game.night ?? 0.5} : null;
 let outlines = store.get("outlines") !== "off";
 const vis = on => ({visibility: on ? "visible" : "none"});
@@ -68,7 +78,7 @@ function styleLayers() {
       layout: {"text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 10, "icon-image": "shield", "icon-text-fit": "both", "icon-text-fit-padding": [1, 3, 1, 3], "text-padding": 8, "icon-padding": 4},
       paint: {"text-color": T.shieldText}},
     {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
-      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "o"]}},
+      layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
     {id: "r-blips", type: "symbol", source: "result",
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true}},
@@ -91,40 +101,54 @@ function applyTheme() {
   document.documentElement.dataset.map = theme;
   document.querySelectorAll("#styleseg button").forEach(b => b.setAttribute("aria-selected", b.dataset.style === mapStyle));
   document.querySelectorAll("[data-theme]").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === theme));
-  store.set("theme", theme);
+  store.set("theme", theme); $('meta[name="theme-color"]').content = seaColor(); keepOverview();
 }
 
 /* ---------- base map: pre-rendered tiles (tools/render_tiles.py), 1024 px blocks shown at 512 css px so they're sharp on Retina ----------
    Block zoom gz covers the world in 2^gz × 2^gz blocks; the world is web-mercator tile (128,128) at zoom 8, so source zoom = gz + 8.
    Below that, the one gz 0 block is scaled into place. A set's deepest level (game: 5, ours: 6) is the source's maxzoom; closer in, MapLibre enlarges it. */
 let EMPTY = null; const empty = async () => { if (!EMPTY) { const c = new OffscreenCanvas(1, 1); c.getContext("2d"); EMPTY = await (await c.convertToBlob({type: "image/png"})).arrayBuffer(); } return EMPTY.slice(0); };
-maplibregl.addProtocol("atlas", (params, abort) => baseTile(params, abort).catch(async () => ({data: await empty()})));
+const tileUrl = (t, b) => `${TBASE}${t}/${b}.${TIDX.sets?.[t]?.ext || "webp"}${TIDX.rev?.[t] ? "?v=" + TIDX.rev[t] : ""}`;
+maplibregl.addProtocol("atlas", baseTile);
+// open sea is an empty tile. A tile that can't be fetched is an error, so MapLibre shows the level above it instead of a hole
 async function baseTile(params, abort) {
   const [t, Z, X, Y] = params.url.slice(8).split("/"), z = +Z, x = +X, y = +Y, idx = TIDX; if (!idx) return {data: await empty()};
-  const gz = z - 8, get = async (bz, bx, by) => idx.has[t]?.has(`${bz}/${bx}_${by}`) ? fetch(`${TBASE}${t}/${bz}/${bx}_${by}.${idx.sets?.[t]?.ext || "webp"}${idx.rev?.[t] ? "?v=" + idx.rev[t] : ""}`, {signal: abort.signal}) : null;
-  if (gz >= 0) { if (gz > setZmax(t)) return {data: await empty()}; const r = await get(gz, x - 128 * 2 ** gz, y - 128 * 2 ** gz); return {data: r?.ok ? await r.arrayBuffer() : await empty()}; }
+  const gz = z - 8, get = async (bz, bx, by) => { const b = `${bz}/${bx}_${by}`; if (!idx.has[t]?.has(b)) return null; const r = await fetch(tileUrl(t, b), {signal: abort.signal}); if (!r.ok) throw new Error(`tile ${t}/${b}: ${r.status}`); return r; };
+  if (gz >= 0) { if (gz > setZmax(t)) return {data: await empty()}; const r = await get(gz, x - 128 * 2 ** gz, y - 128 * 2 ** gz); return {data: r ? await r.arrayBuffer() : await empty()}; }
   const k = 2 ** (z - 1); if (x !== k || y !== k) return {data: await empty()};          // the one tile holding the whole world, top-left aligned
-  const r = await get(0, 0, 0); if (!r?.ok) return {data: await empty()};
+  const r = await get(0, 0, 0); if (!r) return {data: await empty()};
   const c = new OffscreenCanvas(512, 512), w = 512 / 2 ** -gz; c.getContext("2d").drawImage(await createImageBitmap(await r.blob()), 0, 0, w, w);
   return {data: await (await c.convertToBlob({type: "image/png"})).arrayBuffer()};
 }
 const baseTiles = () => [`atlas://${tileSet()}/{z}/{x}/{y}`];
 const baseSource = () => ({type: "raster", tiles: baseTiles(), tileSize: 512, minzoom: 6, maxzoom: 8 + setZmax(tileSet())});
-function mountBase() {          // the two styles end at different zooms, so changing style swaps the source
-  const s = map.getSource("base"); if (!s) return;
-  if (s.maxzoom === 8 + setZmax(tileSet())) return s.setTiles(baseTiles());
+function mountBase(again = told) { // the two styles end at different zooms, so changing style swaps the source; so does trying again after tiles failed
+  const s = map.getSource("base"); if (!s || !again && s.tiles?.[0] === baseTiles()[0]) return;
+  if (!again && s.maxzoom === 8 + setZmax(tileSet())) return s.setTiles(baseTiles());
   map.removeLayer("base"); map.removeSource("base"); map.addSource("base", baseSource());
   map.addLayer(styleLayers().find(l => l.id === "base"), map.getLayer("region-line") ? "region-line" : undefined);
 }
 
 /* ---------- map ---------- */
 const FC = (features = []) => ({type: "FeatureCollection", features});
-const map = new maplibregl.Map({
-  container: "map", bounds: HOME, fitBoundsOptions: {padding: innerWidth >= 900 ? {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30} : {top: 60, left: 20, right: 20, bottom: innerHeight * .5}}, minZoom: 7.6, maxZoom: 15.3,
-  maxBounds: [ll(-38000, -20000), ll(18000, 22000)], renderWorldCopies: false, attributionControl: false, refreshExpiredTiles: false,
-  dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, maxTileCacheSize: 400,
-  style: {version: 8, glyphs: BASE + "fonts/{fontstack}/{range}.pbf", sources: {}, layers: [{id: "bg", type: "background", paint: {"background-color": seaColor()}}]},
+// room to move past the coast; more of it to the south when the sheet covers the lower half, so all of Leonida fits above it
+const narrow = matchMedia("(max-width:899px)"), limits = () => narrow.matches ? [ll(-46000, -62000), ll(26000, 22000)] : [ll(-38000, -20000), ll(18000, 22000)];
+const short = () => innerHeight < 500; // a phone on its side: the sheet starts tucked away
+const newMap = () => new maplibregl.Map({
+  container: "map", bounds: HOME, fitBoundsOptions: {padding: narrow.matches ? {top: short() ? 6 : 20, left: 20, right: 20, bottom: short() ? 166 : innerHeight * .52 + 12} : {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30}}, minZoom: 7.6, maxZoom: 15.3,
+  maxBounds: limits(), renderWorldCopies: false, attributionControl: false, refreshExpiredTiles: false,
+  dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, maxTileCacheSize: 400, locale: {"Map.Title": "Map of Leonida"},
+  style: {version: 8, glyphs: BASE + "fonts/{fontstack}/{range}.pbf", sources: TIDX ? {base: baseSource()} : {}, layers: styleLayers().filter(l => l.id === "bg" || TIDX && l.id === "base")},
 });
+let map; try { map = newMap(); } catch (e) { fatal("This browser can’t draw the map: it needs WebGL. Turn on hardware acceleration, or try another browser."); throw e; }
+let told = false; const retryTiles = () => { if (!told) return; told = false; notice("nTiles"); mountBase(true); };
+map.on("error", e => { 
+  if (e.sourceId !== "base") return console.warn(e.error?.message || e.error);
+  if (told) return; told = true; // say it once; the level above stands in for a missing tile
+  notice("nTiles", navigator.onLine ? "Parts of the map couldn’t load" : "Offline: the map is blurred where it isn’t saved", "", "Try Again", retryTiles); setTimeout(() => notice("nTiles"), 8000);
+});
+addEventListener("online", retryTiles);
+narrow.addEventListener("change", () => map.setMaxBounds(limits()));
 map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
 if (matchMedia("(hover:hover)").matches) map.addControl(new maplibregl.NavigationControl({showCompass: false}), "bottom-right");
 const mapReady = new Promise(r => map.once("load", r));
@@ -175,13 +199,6 @@ async function addIcons(slugs) {
 }
 
 /* ---------- data ---------- */
-async function loadJSON(url, onProgress) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url + " " + r.status);
-  if (!onProgress || !r.body) return r.json();
-  const rd = r.body.getReader(); const parts = []; let n = 0;
-  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; onProgress(n); }
-  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
-}
 let D = null, MS = null; const MSBY = new Map();
 const LOC = new Map(), CAT = new Map(), SEC = new Map(), DISTRICTS = new Set();
 /* ---------- tools (shared by every engine) ---------- */
@@ -268,11 +285,11 @@ const toolDefs = () => TOOL_DEFS;
 async function runTool(name, input) { try { return await T[name](input || {}); } catch (e) { return {error: String(e?.message || e)}; } }
 
 /* ---------- features ---------- */
-function toFeatures(items, order = 0) {
+function toFeatures(items) {
   const groups = new Map();
   for (const l of items) { if (l.x == null) continue; const k = l.precision === "district" ? `${l.cat}|${l.district}` : l.ref; (groups.get(k) || groups.set(k, []).get(k)).push(l); }
-  return [...groups.values()].map((g, i) => ({type: "Feature", geometry: {type: "Point", coordinates: ll(g[0].x, g[0].y)},
-    properties: {refs: g.map(l => l.ref).join(","), cat: g[0].cat || "landmarks", icon: iconKey(g[0].cat || "landmarks"), dk: dkey(g[0]), o: order + i}}));
+  return [...groups.values()].map(g => ({type: "Feature", geometry: {type: "Point", coordinates: ll(g[0].x, g[0].y)},
+    properties: {refs: g.map(l => l.ref).join(","), cat: g[0].cat || "landmarks", icon: iconKey(g[0].cat || "landmarks"), dk: dkey(g[0])}}));
 }
 
 /* ---------- popups ---------- */
@@ -281,16 +298,19 @@ function popupFor(items) {
   const l = items[0];
   if (items.length === 1) {
     const where = [l.district, l.area !== l.district ? l.area : ""].filter(Boolean).join(", ");
-    return `<div class="pop"><h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · district-level position" : ""}${l.community ? " · community-reported" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">real world: ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${COMPLETION.has(groupOf(l.cat || "landmarks")) ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask</button></div></div>`;
+    return `<div class="pop"><h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · district-level position" : ""}${l.community ? " · community-reported" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">real world: ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${COMPLETION.has(groupOf(l.cat || "landmarks")) ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask</button></div></div>`;
   }
   return `<div class="pop"><h3>${items.length} ${esc(catName(l))}</h3><p class="where">${esc(l.district)} · district-level positions</p><ol>${items.map(i => `<li>${esc(i.name)}</li>`).join("")}</ol></div>`;
 }
 function openPopup(refs, lnglat) {
   const items = refs.map(r => LOC.get(r)).filter(Boolean); if (!items.length) return;
-  popup?.remove();
-  popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: false}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
+  popup?.remove(); const from = document.activeElement;
+  popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: byKeys()}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
   map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: {}}]));
-  popup.on("close", () => map.getSource("sel")?.setData(FC()));
+  popup.on("close", () => { map.getSource("sel")?.setData(FC()); if (byKeys() && from?.isConnected) from.focus(); });
+  const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel or an edge hides part of it
+  const dx = over(!narrow.matches && panelOpen() ? P.right + 10 : 10, innerWidth - 10, b.left, b.right), dy = over(10, (narrow.matches ? P.top : innerHeight) - 10, b.top, b.bottom);
+  if (dx || dy) map.panBy([dx, dy], {duration: 250});
 }
 
 /* ---------- drawing (answers and search picks) ---------- */
@@ -313,9 +333,9 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   resultTitle = title || ""; resultCount = items.length; renderBar();
   const pts = feats.map(f => f.geometry.coordinates); polys.forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
   popup?.remove();
-  if (pts.length === 1) map.flyTo({center: pts[0], zoom: Math.max(map.getZoom(), 14.2), duration: 1100, essential: true, padding: padding()});
-  else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100, essential: true}); }
-  if (feats.length === 1) map.once("moveend", () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates));
+  if (pts.length === 1) map.flyTo({center: pts[0], zoom: Math.max(map.getZoom(), 14.2), duration: 1100, padding: padding()});
+  else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100}); }
+  if (feats.length === 1) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); map.isMoving() ? map.once("moveend", show) : show(); } // with reduced motion the map is already there
   return {drawn: items.length, markers: feats.length, missing_refs: refs.filter(r => !LOC.has(r))};
 }
 function clearResult() { draw({}); map.getSource("sel")?.setData(FC()); }
@@ -335,18 +355,24 @@ const COMPLETION = new Set(["collectibles", "activities", "crime"]);
 const groupOf = slug => KIND_GROUP[slug.split(":")[0]] || "other";
 
 /* ---------- 100% progress: found items, kept in this browser only ---------- */
-const FOUND = new Set((() => { try { return JSON.parse(store.get("found") || "[]"); } catch { return []; } })());
+const FOUND = new Set(savedList("found"));
 function setFound(ref, on) { setFoundAll([ref], on); }
 function setFoundAll(refs, on) {
   for (const ref of refs) on ? FOUND.add(ref) : FOUND.delete(ref);
-  store.set("found", JSON.stringify([...FOUND]));
+  keep("found", [...FOUND]);
   foundChanged();
 }
+function keep(k, v) { if (!store.set(k, JSON.stringify(v))) notice("nKeep", "This browser isn’t saving your progress", "", "OK", () => notice("nKeep")); } // storage full or switched off
+addEventListener("storage", e => { // another tab ticked something: take over its lists, so neither tab overwrites the other
+  if (e.key === "found") { FOUND.clear(); savedList("found").forEach(x => FOUND.add(x)); }
+  else if (e.key === "counts") { Object.keys(COUNTS).forEach(k => delete COUNTS[k]); Object.assign(COUNTS, saved("counts", {})); } else return;
+  if (D) { foundChanged(); renderMiss(); }
+});
 // numbers typed in from the game's own 100% page: {line id: {v: value, t: when}}
-const COUNTS = (() => { try { return JSON.parse(store.get("counts") || "{}"); } catch { return {}; } })();
+const COUNTS = Object(saved("counts", {}));
 function setCount(id, v) {
   COUNTS[id] = {v: Math.max(0, Math.round(+v) || 0), t: Date.now()};
-  store.set("counts", JSON.stringify(COUNTS));
+  keep("counts", COUNTS);
   renderFilterCounts();
 }
 function foundChanged() {
@@ -359,7 +385,7 @@ function foundChanged() {
     const p = $("#flist .lhead p"); if (p) p.firstChild.textContent = p.firstChild.textContent.replace(/^\d+ of \d+ found/, `${n} of ${t} found`);
   }
 }
-const F = {cats: new Set(JSON.parse(store.get("filters") || "[]")), district: store.get("filterDistrict") || "", hideFound: store.get("hideFound") === "1"};
+const F = {cats: new Set(savedList("filters")), district: store.get("filterDistrict") || "", hideFound: store.get("hideFound") === "1"};
 function applyFilters() {
   const expr = ["all", ["in", ["get", "cat"], ["literal", [...F.cats]]]];
   if (F.district) expr.push(["in", norm(F.district), ["get", "dk"]]);
@@ -371,8 +397,8 @@ function applyFilters() {
   renderBar(); renderFilterCounts();
 }
 let countCache = null;
-const CHEV = `<svg class="chev" viewBox="0 0 8 13" width="8" height="13"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const EYE = `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`;
+const CHEV = `<svg aria-hidden="true" class="chev" viewBox="0 0 8 13" width="8" height="13"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const EYE = `<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`;
 const pct = (a, b) => b ? 100 * a / b : 0;
 function renderFilterCounts() {
   if (!D) return;
@@ -434,7 +460,7 @@ function buildHundred() {
   const groups = [...new Set(CK.lines.map(l => l.group))];
   $("#lines").innerHTML = groups.map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span></p><ul class="list inset">${CK.lines.filter(l => l.group === g).map(l =>
     `<li class="line" data-line="${l.id}"><input type="checkbox" class="check green" aria-label="${esc(l.name)} complete"><span class="tx"><b>${esc(l.name)}</b>${l.note ? `<small>${esc(l.note)}</small>` : ""}${l.map ? `<button type="button" class="onmap">Show on Map</button>` : ""}<span class="minibar"><i></i></span></span><span class="num${l.unit === "$" ? " money" : ""}"><input type="number" inputmode="numeric" min="0" placeholder="0" aria-label="${esc(l.name)} so far"><span></span></span></li>`).join("")}</ul></section>`).join("");
-  $("#clists").innerHTML = `<section class="fgroup"><p class="sechead"><span>Missions, Challenges and Trophies</span></p><ul class="list inset">${CK.lists.map(L => `<li class="clist tap" data-list="${L.id}"><span class="tx"><b>${esc(L.name)}</b>${L.spoiler ? "<small>Names may spoil the story</small>" : ""}<span class="minibar"><i></i></span></span><span class="acc"></span>${CHEV}</li>`).join("")}</ul></section>`;
+  $("#clists").innerHTML = `<section class="fgroup"><p class="sechead"><span>Missions, Challenges and Trophies</span></p><ul class="list inset">${CK.lists.map(L => `<li class="clist tap" data-list="${L.id}"><span class="tx"><b>${esc(L.name)}</b>${L.spoiler ? "<small>Names may spoil the story</small>" : ""}<span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(L.name)}">${CHEV}</button></li>`).join("")}</ul></section>`;
   document.querySelectorAll("[data-hard]").forEach(b => b.onclick = () => { hard = b.dataset.hard === "1"; store.set("hard", hard ? "1" : null); renderFilterCounts(); });
   const of = e => CK.lines.find(l => l.id === e.target.closest(".line")?.dataset.line);
   $("#lines").addEventListener("change", e => { const l = of(e); if (!l) return;
@@ -446,7 +472,7 @@ function buildHundred() {
 function renderCheckList(id) {
   const L = CK.lists.find(x => x.id === id); listSlug = "list:" + id;
   const all = L.groups.flatMap(g => g.items), n = all.filter(i => FOUND.has(i.ref)).length;
-  $("#flist").innerHTML = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>100%</button></div><div class="lt"><div><h3>${esc(L.name)}</h3><p>${n} of ${all.length} found</p></div></div></header>` +
+  $("#flist").innerHTML = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg aria-hidden="true" viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>100%</button></div><div class="lt"><div><h3>${esc(L.name)}</h3><p>${n} of ${all.length} found</p></div></div></header>` +
     L.groups.map(g => `<section data-cgroup><p class="sechead"><span>${esc(g.name)}</span><button type="button" class="tickall">Tick All</button></p><ul class="list inset items">${g.items.map(i =>
       `<li class="it${FOUND.has(i.ref) ? " got" : ""}" data-ref="${i.ref}"><input type="checkbox" class="check fd" aria-label="${esc(i.name)} done"${FOUND.has(i.ref) ? " checked" : ""}><button type="button" class="go"><b>${esc(i.name)}</b></button></li>`).join("")}</ul></section>`).join("");
   $("#flist").scrollTop = 0; showView("list");
@@ -489,13 +515,13 @@ function renderList(slug) {
   const items = [...LOC.values()].filter(l => (l.cat || "landmarks") === slug && (!F.district || inDistrict(l, F.district)))
     .sort((a, b) => (a.district || "~").localeCompare(b.district || "~") || a.name.localeCompare(b.name, undefined, {numeric: true}));
   const done = items.filter(l => FOUND.has(l.ref)).length;
-  let html = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${currentTab === "progress" ? "100%" : "Filters"}</button>
+  let html = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg aria-hidden="true" viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${currentTab === "progress" ? "100%" : "Filters"}</button>
     <button type="button" class="pillbtn${F.cats.has(slug) ? " on" : ""}" id="lshow">${F.cats.has(slug) ? "On Map" : "Show on Map"}</button></div>
     <div class="lt"><img src="${iconURL(slug)}" alt="" width="34" height="34"><div><h3>${esc(c.name)}</h3><p id="lcount">${track ? `${done} of ${items.length} found` : `${items.length} places`}${F.district ? " · " + esc(F.district) : ""}</p></div></div></header>`;
   const groups = new Map(); for (const l of items) { const k = l.district || "Elsewhere"; (groups.get(k) || groups.set(k, []).get(k)).push(l); }
   for (const [d, ls] of groups) {
     html += `<p class="sechead"><span>${esc(d)}</span><span>${track ? `${ls.filter(l => FOUND.has(l.ref)).length}/${ls.length}` : ls.length}</span></p><ul class="list inset items">` + ls.map(l =>
-      `<li class="it${FOUND.has(l.ref) ? " got" : ""}" data-ref="${esc(l.ref)}">${track ? `<input type="checkbox" class="check fd" aria-label="Found"${FOUND.has(l.ref) ? " checked" : ""}>` : ""}<button type="button" class="go"><b>${esc(l.name)}</b>${l.desc ? `<small>${esc(l.desc.slice(0, 120))}${l.desc.length > 120 ? "…" : ""}</small>` : ""}</button></li>`).join("") + `</ul>`;
+      `<li class="it${FOUND.has(l.ref) ? " got" : ""}" data-ref="${esc(l.ref)}">${track ? `<input type="checkbox" class="check fd" aria-label="${esc(l.name)} found"${FOUND.has(l.ref) ? " checked" : ""}>` : ""}<button type="button" class="go"><b>${esc(l.name)}</b>${l.desc ? `<small>${esc(l.desc.slice(0, 120))}${l.desc.length > 120 ? "…" : ""}</small>` : ""}</button></li>`).join("") + `</ul>`;
   }
   $("#flist").innerHTML = html; $("#flist").scrollTop = 0;
   showView("list");
@@ -559,9 +585,9 @@ function buildMissables() {
 }
 
 /* ---------- status pills on the map ---------- */
-const XICON = `<svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const XICON = `<svg aria-hidden="true" viewBox="0 0 12 12" width="10" height="10"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 function renderBar() {
-  const bar = $("#layerbar"); bar.textContent = "";
+  const bar = $("#pills"); bar.textContent = "";
   const pill = (title, sub, onClear) => { const p = document.createElement("div"); p.className = "pill";
     const b = document.createElement("b"), s = document.createElement("span"), x = document.createElement("button");
     b.textContent = title; s.textContent = sub; x.type = "button"; x.innerHTML = XICON; x.setAttribute("aria-label", "Clear " + title); x.onclick = onClear; p.append(b, s, x); bar.appendChild(p); };
@@ -572,6 +598,15 @@ function renderBar() {
     pill(names.length > 2 ? `${names.length} categories` : names.join(" + "), `${n.toLocaleString()}${F.district ? " · " + F.district : ""}`, () => { F.cats.clear(); applyFilters(); });
   }
 }
+
+/* notices sit under the pills: loading, errors, a new version */
+function notice(id, text, sub = "", button = "", fn = null) {
+  let p = document.getElementById(id); if (!text) return p?.remove();
+  if (!p) { p = document.createElement("div"); p.id = id; p.className = "pill note"; p.innerHTML = `<b></b><span aria-hidden="true"></span><button type="button"></button>`; $("#notices").append(p); }
+  const [b, i, x] = p.children; if (b.textContent !== text) b.textContent = text; i.textContent = sub; i.hidden = !sub; x.textContent = button; x.hidden = !button; x.onclick = fn;
+}
+let loadedBytes = 0;
+function progress(n = loadedBytes) { loadedBytes = n; const mb = n ? `${(n / 1048576).toFixed(1)} MB` : ""; if ($("#loading").classList.contains("done")) notice("nLoad", "Loading places…", mb); }
 
 /* ---------- search (results replace the panel content while typing, like Apple Maps) ---------- */
 let hits = [], hi = 0, prevTab = "ask";
@@ -584,14 +619,15 @@ function searchAll(q) {
   f.results.forEach((r, i) => out.push({kind: "place", s: 30 - i * .5, l: LOC.get(r.ref)}));
   return out.sort((a, b) => b.s - a.s).slice(0, 30);
 }
-const PIN = `<svg class="ic" viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="13" fill="var(--fill2)"/><path d="M8 8h10v10H8z" fill="none" stroke="var(--label2)" stroke-width="1.8" stroke-dasharray="3 2"/></svg>`;
+const PIN = `<svg aria-hidden="true" class="ic" viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="13" fill="var(--fill2)"/><path d="M8 8h10v10H8z" fill="none" stroke="var(--label2)" stroke-width="1.8" stroke-dasharray="3 2"/></svg>`;
 function renderHits() {
   const ul = $("#results"), q = $("#search").value.trim();
   $("#noresults").hidden = !q || hits.length > 0;
   ul.hidden = !hits.length;
   ul.style.setProperty("--sep-left", "54px");
+  const inp = $("#search"); inp.setAttribute("aria-expanded", hits.length > 0); hits.length ? inp.setAttribute("aria-activedescendant", "hit" + hi) : inp.removeAttribute("aria-activedescendant");
   ul.innerHTML = hits.map((h, i) => {
-    const sel = i === hi ? ' aria-selected="true"' : "";
+    const sel = ` id="hit${i}" aria-selected="${i === hi}"`;
     if (h.kind === "cat") return `<li class="tap" role="option" data-i="${i}"${sel}><img class="ic" src="${iconURL(h.c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(h.c.name)}</b><small>${F.cats.has(h.c.slug) ? "Shown on map · tap to hide" : `Category · ${(countCache?.get(h.c.slug) || h.c.count || 0).toLocaleString()} places`}</small></span>${CHEV}</li>`;
     if (h.kind === "district") return `<li class="tap" role="option" data-i="${i}"${sel}>${PIN}<span class="tx"><b>${esc(h.d)}</b><small>Area</small></span>${CHEV}</li>`;
     return `<li class="tap" role="option" data-i="${i}"${sel}><img class="ic" src="${iconURL(h.l.cat || "landmarks")}" alt="" width="26" height="26"><span class="tx"><b>${esc(h.l.name)}</b><small>${esc(catName(h.l))}${h.l.district ? " · " + esc(h.l.district) : ""}</small></span></li>`;
@@ -612,20 +648,29 @@ function pick(h) {
 }
 function fitItems(items) { const pts = items.filter(l => l.x != null).map(l => ll(l.x, l.y)); if (!pts.length) return; const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14, duration: 900}); }
 let st = 0;
-$("#search").addEventListener("focus", () => searchMode(true));
+$("#search").addEventListener("focus", () => { if (!byKeys()) searchMode(true); }); // tabbing past the field leaves the panel as it is; typing opens the results
 $("#search").addEventListener("input", e => { searchMode(true); clearTimeout(st); st = setTimeout(() => { if (!D) return; hits = searchAll(e.target.value); hi = 0; renderHits(); }, 60); });
 $("#search").addEventListener("keydown", e => {
-  if (e.key === "ArrowDown") { hi = Math.min(hits.length - 1, hi + 1); renderHits(); e.preventDefault(); }
-  else if (e.key === "ArrowUp") { hi = Math.max(0, hi - 1); renderHits(); e.preventDefault(); }
+  if (e.key === "ArrowDown") { hi = Math.max(0, Math.min(hits.length - 1, hi + 1)); renderHits(); $("#hit" + hi)?.scrollIntoView({block: "nearest"}); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { hi = Math.max(0, hi - 1); renderHits(); $("#hit" + hi)?.scrollIntoView({block: "nearest"}); e.preventDefault(); }
   else if (e.key === "Enter") { pick(hits[hi]); e.preventDefault(); }
   else if (e.key === "Escape") { $("#searchCancel").click(); }
 });
 $("#searchCancel").onclick = () => { $("#search").value = ""; hits = []; renderHits(); $("#search").blur(); searchMode(false); sheet("half"); };
 $("#results").addEventListener("click", e => { const li = e.target.closest("li"); if (li) pick(hits[+li.dataset.i]); });
-document.addEventListener("keydown", e => { if (e.key === "/" && !e.target.closest("input,textarea,select")) { e.preventDefault(); $("#search").focus(); } });
+const byKeys = () => document.documentElement.classList.contains("keys"); // the last thing used was the keyboard: show focus rings, move focus into popups
+document.addEventListener("pointerdown", () => document.documentElement.classList.remove("keys"), true);
+document.addEventListener("keydown", e => {
+  const typing = e.target.closest("input:not([type=checkbox]):not([type=radio]),textarea,select");
+  if (typing ? e.key === "Tab" : !e.metaKey && !e.ctrlKey && !e.altKey) document.documentElement.classList.add("keys");
+  const tab = e.target.closest('[role="tab"]'), step = {ArrowRight: 1, ArrowLeft: -1}[e.key]; // tabs and segmented controls: arrow keys move between them
+  if (tab && step) { const all = [...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]:not(:disabled)')], n = all[(all.indexOf(tab) + step + all.length) % all.length]; n.focus(); n.click(); return e.preventDefault(); }
+  if (typing || e.target.closest("dialog")) return;
+  if (e.key === "/") { e.preventDefault(); openPanel(); $("#search").focus(); }
+  if (e.key === "Escape") popup?.remove();
+}, true);
 
 /* ---------- bottom sheet (narrow screens): drag between peek, half and full, like Apple Maps ---------- */
-const narrow = matchMedia("(max-width:899px)");
 let detent = "half";
 function sheetY(d) {
   const P = $("#panel"), H = P.offsetHeight, head = $(".phead").offsetHeight + 18 + 84;
@@ -653,7 +698,7 @@ function sheet(d) {
   for (const el of [$("#grabber"), $(".phead")]) { el.addEventListener("pointerdown", start); }
   addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
   narrow.addEventListener("change", () => sheet()); addEventListener("resize", () => sheet());
-  sheet("half");
+  sheet(short() ? "peek" : "half");
 })();
 
 /* ---------- engine 1: quick answers (no model) ---------- */
@@ -891,11 +936,12 @@ function md(s) {
 function add(cls) { $("#empty")?.remove(); const d = document.createElement("div"); d.className = "msg " + cls; $("#log").appendChild(d); $("#log").scrollTop = 1e9; return d; }
 let busy = false;
 async function ask() {
-  const q = $("#q").value.trim(); if (!q || busy || !D) return;
+  const q = $("#q").value.trim(); if (!q || busy) return;
   setTab("ask"); $("#q").blur();
   busy = true; $("#send").disabled = true; $("#q").value = ""; autosize();
   add("you").textContent = q;
   const bot = add("bot"); const status = t => { bot.innerHTML = `<p class="tool">${esc(t)}</p>`; $("#log").scrollTop = 1e9; };
+  if (!D) { status("Loading places…"); if (!(await dataReady)) { bot.innerHTML = `<p class="err">The places couldn’t load, so there is nothing to answer from. Check your connection and reload.</p>`; busy = false; $("#send").disabled = false; return; } }
   status(engine === "quick" ? "Looking…" : "Thinking…");
   let text = null, via = engine;
   try {
@@ -915,15 +961,15 @@ async function ask() {
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
   if (resultCount) sheet("half");
 }
-function autosize() { const t = $("#q"); t.style.height = "38px"; t.style.height = Math.min(120, t.scrollHeight + 1) + "px"; }
+function autosize() { const t = $("#q"); t.style.height = "38px"; t.style.height = Math.min(120, t.scrollHeight + 1) + "px"; t.style.overflowY = t.scrollHeight > 119 ? "auto" : "hidden"; }
 $("#q").addEventListener("input", autosize);
 $("#form").addEventListener("submit", e => { e.preventDefault(); ask(); });
 $("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
 $("#q").addEventListener("focus", () => sheet("full"));
 document.addEventListener("click", e => { const a = e.target.closest("[data-ask]"); if (a) { $("#q").value = a.dataset.ask; ask(); }
-  const f = e.target.closest("[data-found]"); if (f) { const on = !FOUND.has(f.dataset.found); setFound(f.dataset.found, on); f.classList.toggle("on", on); f.textContent = on ? "Found ✓" : "Mark Found"; } });
+  const f = e.target.closest("[data-found]"); if (f) { const on = !FOUND.has(f.dataset.found); setFound(f.dataset.found, on); f.classList.toggle("on", on); f.setAttribute("aria-pressed", on); f.textContent = on ? "Found ✓" : "Mark Found"; } });
 const chips = ["What can I miss in Chapter 1?", "Nearest Ammu-Nation to Vice Beach", "What's left for 100%?", "Show yellow boxes in Hamlet", "Show hospitals in Vice City", "Which districts have the most flamingos?"];
-$("#chips").innerHTML = chips.map(c => `<li class="tap" data-ask="${esc(c)}"><span class="tx"><b>${esc(c)}</b></span></li>`).join("");
+$("#chips").innerHTML = chips.map(c => `<li class="tap"><button type="button" class="rowbtn" data-ask="${esc(c)}">${esc(c)}</button></li>`).join("");
 
 /* tabs */
 let currentTab = "ask";
@@ -954,8 +1000,8 @@ document.addEventListener("focusout", () => setTimeout(() => { if (!isText(docum
   R.onpointerdown = e => { R.setPointerCapture(e.pointerId); R.onpointermove = m => { w = m.clientX - $("#panel").getBoundingClientRect().left; set(w); }; };
   R.onpointerup = R.onpointercancel = () => { R.onpointermove = null; if (w) store.set("panelW", Math.round(w)); };
   R.ondblclick = () => { document.documentElement.style.removeProperty("--panel-w"); store.set("panelW", null); w = 0; }; }
-const SUN = `<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>`;
-const MOON = `<svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>`;
+const SUN = `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>`;
+const MOON = `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>`;
 function themeIcon() { $("#themeBtn").innerHTML = theme === "night" ? SUN : MOON; $("#themeBtn").setAttribute("aria-label", theme === "night" ? "Day map" : "Night map"); }
 $("#themeBtn").onclick = () => { theme = theme === "night" ? "day" : "night"; applyTheme(); themeIcon(); };
 themeIcon();
@@ -965,7 +1011,7 @@ function setOutlines(on) {
   for (const id of ["region-line", "section-line"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
 }
 { const t = document.getElementById("outlinesToggle"); if (t) { t.checked = outlines; t.onchange = () => setOutlines(t.checked); } }
-function setMapStyle(v) { mapStyle = v === "atlas" || !GAME ? "atlas" : "game"; store.set("mapStyle", mapStyle); applyTheme(); }
+function setMapStyle(v) { mapStyle = v === "atlas" || !GAME ? "atlas" : "game"; store.set("mapStyle", mapStyle); applyTheme(); mapSaved(); }
 $("#home").onclick = () => map.fitBounds(HOME, {padding: padding(), duration: 900});
 
 /* settings */
@@ -1002,9 +1048,10 @@ const openSettings = () => {
   dlg.querySelector(`input[value="${engine}"]`).checked = true; showPanes(engine);
   $("#apiKey").value = store.get("anthropicKey") || ""; $("#claudeModel").value = claudeModel();
   const o = oaCfg(); $("#oaBase").value = o.base; $("#oaKey").value = o.key; $("#oaModel").value = o.model; $("#oaPreset").value = [...$("#oaPreset").options].some(x => x.value === o.base) ? o.base : "";
-  wlSelect.value = wlPick().id; wlStatus(); dlg.showModal();
+  wlSelect.value = wlPick().id; wlStatus(); mapSaved(); say("progRes", ""); dlg.showModal();
 };
 $("#settingsBtn").onclick = openSettings;
+for (const d of [dlg, $("#welcome")]) d.addEventListener("click", e => { if (e.target === d) d.close(); }); // a click beside the sheet closes it
 { const b2 = $("#settingsBtn").cloneNode(true); b2.id = "settingsBtn2"; b2.onclick = openSettings; $(".searchrow").appendChild(b2); }
 dlg.addEventListener("close", () => {
   const k = $("#apiKey").value.trim(); if (k !== (store.get("anthropicKey") || "")) { store.set("anthropicKey", k || null); anthropic = null; claudeMsgs = []; }
@@ -1014,6 +1061,51 @@ dlg.addEventListener("close", () => {
   store.set("oaBase", n.base || null); store.set("oaKey", n.key || null); store.set("oaModel", n.model || null);
   const e = dlg.querySelector('input[name="engine"]:checked')?.value || "quick"; store.set("engineChoice", e); setEngine(e);
 });
+
+/* ---------- the map on this device: the overview by itself, all of it when asked ---------- */
+const MB = {game: 18, day: 42, night: 32}, KEPT = "tiles-1"; // sizes of tiles/; the cache sw.js reads tiles from
+const blocks = zmax => { const t = tileSet(); return Object.entries(TIDX?.blocks[t] || {}).flatMap(([z, bs]) => +z <= zmax ? bs.map(b => tileUrl(t, z + "/" + b)) : []); };
+async function keepTiles(urls, onProgress) { // six at a time, skipping what is already here
+  const c = await caches.open(KEPT), have = new Set((await c.keys()).map(q => q.url)), todo = urls.filter(u => !have.has(u)); let n = urls.length - todo.length;
+  await Promise.all(Array.from({length: 6}, async () => { for (let u; (u = todo.pop());) { const q = await fetch(u); if (!q.ok) throw new Error(u + " " + q.status); await c.put(u, q); onProgress?.(++n / urls.length); } }));
+}
+async function keepOverview() { // enough to show every part of Leonida offline, if coarsely
+  if (!navigator.serviceWorker?.controller || navigator.connection?.saveData) return;
+  await keepTiles(blocks(2)).catch(() => {});
+}
+let saving = false;
+async function mapSaved() { // the row in Settings: what is saved of the map being shown
+  if (saving) return; const btn = $("#mapSave"), t = tileSet(), name = t === "game" ? "Game map" : `Atlas drawn map (${t})`;
+  if (!("caches" in window) || !TIDX || ROOT) { btn.disabled = true; return say("mapRes", "This browser can’t save the map."); }
+  const c = await caches.open(KEPT).catch(() => null), have = new Set(((await c?.keys()) || []).map(q => q.url)), all = blocks(9).every(u => have.has(u));
+  btn.dataset.saved = all ? "1" : ""; btn.classList.toggle("danger", all); btn.textContent = all ? "Remove Saved Map" : "Save Whole Map for Offline Use";
+  say("mapRes", all ? `The whole ${name} is on this device.` : `About ${MB[t]} MB for the ${name}. Without it, only the parts you have looked at are sharp offline.`);
+}
+$("#mapSave").onclick = async () => {
+  if (saving) return; saving = true; const btn = $("#mapSave"); btn.disabled = true; let err = "";
+  try {
+    if (btn.dataset.saved) { const c = await caches.open(KEPT); await Promise.all(blocks(9).map(u => c.delete(u))); keepOverview(); }
+    else { navigator.storage?.persist?.(); await keepTiles(blocks(9), p => { $("#mapRes").textContent = `Saving… ${Math.floor(100 * p)}%`; }); }
+  } catch (e) { err = e?.name === "QuotaExceededError" ? "There isn’t enough space on this device." : "That stopped part way. Check your connection and tap Save again; it carries on from there."; }
+  saving = false; btn.disabled = false; await mapSaved(); if (err) say("mapRes", err, false);
+};
+
+/* ---------- a copy of the progress: to keep, or to move to another browser ---------- */
+$("#progSave").onclick = () => {
+  const f = new File([JSON.stringify({app: "leonida-atlas", saved: new Date().toISOString(), found: [...FOUND], counts: COUNTS})], `leonida-atlas-progress-${new Date().toISOString().slice(0, 10)}.json`, {type: "application/json"});
+  if (iosBrowser && navigator.canShare?.({files: [f]})) return navigator.share({files: [f]}).catch(() => {});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+$("#progLoad").onclick = () => $("#progFile").click();
+$("#progFile").onchange = async e => { // adds to what is here; nothing already ticked is lost
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()), refs = j.found.filter(x => typeof x === "string"), before = FOUND.size;
+    for (const [k, c] of Object.entries(Object(j.counts))) if (Number.isFinite(c?.v) && !(COUNTS[k]?.t > c.t)) COUNTS[k] = {v: Math.max(0, Math.round(c.v)), t: +c.t || 0};
+    keep("counts", COUNTS); setFoundAll(refs, true); renderMiss();
+    say("progRes", `Added ${(FOUND.size - before).toLocaleString()} ticks. You now have ${FOUND.size.toLocaleString()}.`, true);
+  } catch { say("progRes", "That file isn’t a copy of Leonida Atlas progress.", false); }
+};
 
 /* ---------- key tests, welcome sheet, install hint ---------- */
 function say(id, msg, ok) { const el = $("#" + id); el.textContent = msg; el.className = "secfoot testres" + (ok === true ? " ok" : ok === false ? " bad" : ""); }
@@ -1038,15 +1130,24 @@ welcome.addEventListener("close", () => store.set("welcomed", "1"));
 $("#showWelcome").onclick = () => { dlg.close(); welcome.showModal(); };
 const iosBrowser = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 if (iosBrowser && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches && store.get("installDismissed") !== "1") $("#installHint").hidden = false;
+let installer = null;
+addEventListener("beforeinstallprompt", e => { // Android: the same card, with a button that installs
+  if (!matchMedia("(hover:none)").matches || store.get("installDismissed") === "1") return;
+  e.preventDefault(); installer = e; const h = $("#installHint"); if (!h) return; h.querySelector("span").textContent = "Atlas then opens full screen and works offline."; $("#installGo").hidden = h.hidden = false;
+});
+addEventListener("appinstalled", () => { store.set("installDismissed", "1"); $("#installHint")?.remove(); });
+$("#installGo").onclick = () => installer?.prompt();
 $("#installX").onclick = () => { $("#installHint").hidden = true; store.set("installDismissed", "1"); };
 
-/* ---------- boot ---------- */
+/* ---------- boot: the map first, the places when they arrive ---------- */
+mapReady.then(() => {
+  $("#loading").classList.add("done"); setTimeout(() => $("#loading").hidden = true, 300);
+  if (!D) progress(); if (!TIDX) notice("nTiles", "Couldn’t load the map pictures", "", "Try Again", () => location.reload());
+  if (!store.get("welcomed")) welcome.showModal();
+});
 try {
-  const [d, vec, rw] = await Promise.all([
-    loadJSON(DATA, n => $("#loadingText").textContent = `Loading Leonida… ${(n / 1048576).toFixed(1)} MB`),
-    VECTOR ? loadJSON(VECTOR).catch(() => null) : null,
-    ROADWORKS ? loadJSON(ROADWORKS).catch(() => null) : null]);
-  D = d;
+  const [d, vec, rw, ms, ck] = await Promise.all([PLACES, ...EXTRAS, mapReady]);
+  D = d; CK = ck || CK; MS = ms; MS?.missables.forEach(m => MSBY.set(m.id, m));
   if (rw?.roadworks?.length) {
     D.categories.push({slug: "roadworks", name: "Road works", group: "Places", count: rw.roadworks.length, source: "atlas"});
     for (const w of rw.roadworks) D.locations.push({id: "roadworks-" + w.id, cat: "roadworks", name: w.name, district: w.district, area: w.district, municipality: "", x: w.x, y: w.y, precision: "exact", desc: `${w.note} ${w.placed}.`, src: "atlas", sources: w.sources});
@@ -1057,12 +1158,9 @@ try {
   D.categories.forEach(c => CAT.set(c.slug, c));
   D.sections.forEach(s => { SEC.set(norm(s.name), s); DISTRICTS.add(s.name); if (s.municipality) DISTRICTS.add(s.municipality); });
 
-  await mapReady;
-  const poly = rings => ({type: "Feature", geometry: {type: "Polygon", coordinates: rings.map(ring)}, properties: {}});
   const pt = (c, props) => ({type: "Feature", geometry: {type: "Point", coordinates: c}, properties: props});
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const src = (id, data, extra = {}) => map.addSource(id, {type: "geojson", data, buffer: 64, tolerance: 0.3, ...extra});
-  map.addSource("base", baseSource());
   src("regions", FC(vec ? vec.regions.flatMap(r => r.rings.map(g => ({type: "Feature", geometry: {type: "LineString", coordinates: [...g, g[0]].map(p => uv(p[0], p[1]))}, properties: {}}))) : []));
   src("shields", FC(vec ? (vec.routes || []).map(r => pt(uv(r.u, r.v), {ref: r.ref})) : []));
   src("regions-pts", FC(vec ? vec.regions.map(r => pt(uv(r.u, r.v), {name: r.name})) : []));
@@ -1074,7 +1172,7 @@ try {
   src("places", FC(toFeatures(all)));
   setShield();
   await addIcons(["landmarks", ...D.categories.map(c => c.slug)]);
-  for (const l of styleLayers()) if (l.id !== "bg") map.addLayer(l);
+  for (const l of styleLayers()) if (l.id !== "bg" && l.id !== "base") map.addLayer(l);
   applyTheme();
 
   for (const id of ["f-blips", "r-blips"]) {
@@ -1087,12 +1185,19 @@ try {
     if (f) openPopup(f.properties.refs.split(","), f.geometry.coordinates);
   });
 
-  if (MISS) { MS = await loadJSON(MISS).catch(() => null); MS?.missables.forEach(m => MSBY.set(m.id, m)); }
-  if (CHECK) CK = await loadJSON(CHECK).catch(() => CK);
   buildFilterPanel(); buildHundred(); buildMissables(); foundChanged();
   window.atlas = {map, tool: runTool, engines: {get engine() { return engine; }}, ll, F, applyFilters, draw, searchAll, pick, get resultCount() { return resultCount; }, setTheme(t) { theme = t; applyTheme(); }, setStyle: setMapStyle};
-  if (!store.get("welcomed")) welcome.showModal();
-  $("#loading").classList.add("done"); setTimeout(() => $("#loading").hidden = true, 300);
+  notice("nLoad", ""); booted(true);
+  if ($("#search").value) $("#search").dispatchEvent(new Event("input")); // typed while loading
   const h = decodeURIComponent(location.hash.replace(/^#q=/, "")); if (location.hash.startsWith("#q=") && h) { $("#q").value = h.replace(/-/g, " "); ask(); }
-} catch (e) { console.error(e); $("#loadingText").textContent = "Couldn't load the map. Reload to try again."; $(".spinner").hidden = true; }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+} catch (e) {
+  console.error(e); booted(false); document.querySelectorAll(".wait").forEach(p => p.textContent = "Couldn’t load this.");
+  if (TIDX) mapReady.then(() => notice("nLoad", "Couldn’t load the places", "", "Try Again", () => location.reload())); else fatal("Couldn’t load Leonida. Check your connection, then try again.");
+}
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker; let had = !!sw.controller, checked = Date.now();
+  sw.addEventListener("controllerchange", () => { if (had) notice("nNew", "A new version is ready", "", "Reload", () => location.reload()); had = true; keepOverview(); });
+  sw.register("sw.js").then(reg => document.addEventListener("visibilitychange", () => { // a Home Screen app is rarely reloaded: look for a new version when it comes back
+    if (!document.hidden && Date.now() - checked > 36e5) { checked = Date.now(); reg.update().catch(() => {}); } })).catch(() => {});
+  setTimeout(keepOverview, 3000);
+}
