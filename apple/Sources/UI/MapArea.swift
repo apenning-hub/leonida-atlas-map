@@ -126,7 +126,7 @@ struct MapArea: View {
         HStack(spacing: 8) {
             Text(atlas.layer.title).fontWeight(.semibold).lineLimit(1)
             if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill") }.buttonStyle(.plain).accessibilityLabel("Start a run").tip("Start a run through these") }
-            if !atlas.layer.items.isEmpty { Text(atlas.layer.items.count.formatted()).foregroundStyle(.secondary) }
+            if !atlas.layer.items.isEmpty { Text(atlas.layerCount.formatted()).foregroundStyle(.secondary) }
             Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(13) }.buttonStyle(.plain).accessibilityLabel("Clear")
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -200,7 +200,7 @@ struct Callout: View {
                 if !item.real.isEmpty { Text("Based on \(item.real)").font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
                 FindIt(atlas: atlas, item: item).padding(.vertical, 6)
                 ButtonRow {
-                    if Checklist.counts(item.cat) {
+                    if atlas.data?.counts(item.cat) == true {
                         let on = atlas.found.contains(item.ref)
                         Button { withAnimation(.snappy) { atlas.setFound(item, !on) }; if !on { burst += 1 } } label: {
                             Label(on ? "Found" : "Mark Found", systemImage: on ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace))

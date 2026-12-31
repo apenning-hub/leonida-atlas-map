@@ -60,3 +60,5 @@ node ../tools/check_answers.mjs                                  # the web app, 
 TEST_RUNNER_ANSWERS=/tmp/answers.json xcodebuild test …          # the tests save the Mac app's answers
 node ../tools/check_answers.mjs -a /tmp/answers.json
 ```
+
+Both runs also compare every number in the panel with the data: each kind of place in each area, both sorts of 100%, and the missables and tips of each chapter. What's in an area, and what counts, has one rule in each app: `inDistrict` and `isCounted` in `../web/answers.js`, `within` and `counts` in `Sources/Data/AtlasData.swift`.

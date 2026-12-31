@@ -73,7 +73,27 @@ final class QuickAnswersTests: XCTestCase {
             out.append(["q": x, "a": a.text, "refs": a.refs])
         }
         XCTAssertGreaterThan(out.count, 300)
+        out.append(["counts": try counts(now.found, typed: ["animals": 40])])
         if let f = ProcessInfo.processInfo.environment["ANSWERS"] { try JSONSerialization.data(withJSONObject: out).write(to: URL(fileURLWithPath: f)) }
+    }
+
+    /// Every number the panel shows, as "Key Lento · flamingo": "2/9", for the check to compare with the web app's: each kind in each area, both sorts of 100%, and what's missable when.
+    private func counts(_ found: Set<String>, typed: [String: Int]) throws -> [String: String] {
+        func file(_ n: String) throws -> URL { try XCTUnwrap(Self.bundle.url(forResource: n, withExtension: "json")) }
+        let data = try AtlasData.load(openURL: file("locations"), roadworksURL: file("roadworks")), h = try JSONDecoder().decode(Hundred.self, from: Data(contentsOf: file("checklist")))
+        let m = try JSONDecoder().decode(Missables.self, from: Data(contentsOf: file("missables"))), p = Hundred.Progress(data: data, found: found, typed: typed), o = h.official(p)
+        var out = ["100%": String(format: "%.1f%%, %d of %d", o.percent, o.done, h.lines.count)]
+        for area in [""] + data.districtNames {
+            let t = data.tally(area.isEmpty ? nil : data.refs(inArea: area), found: found), all = h.hardTotals(p, places: data.overall(t), everywhere: area.isEmpty), at = area.isEmpty ? "Everywhere" : area
+            for (c, n) in t where n.total > 0 && c != "landmark" { out["\(at) · \(c)"] = data.counts(c) ? "\(n.found)/\(n.total)" : "\(n.total)" }
+            out["\(at) · Hard 100%"] = "\(all.found) of \(all.total)"
+        }
+        for c in [0] + m.chapters {
+            for who in ["", "Jason", "Lucia"] { out["Chapter \(c) · \(who.isEmpty ? "Both" : who)"] = m.groups(chapter: c, who: who.isEmpty ? "All" : who).flatMap(\.rows).map(\.id).sorted().joined(separator: " ") }
+            out["Chapter \(c) · tips"] = "\(m.tips(chapter: c).count)"
+        }
+        out["Collections"] = "\(m.sets.count)"
+        return out
     }
 
     // MARK: the answer as it's shown
@@ -116,7 +136,7 @@ final class QuickAnswersTests: XCTestCase {
         var seen = Set<String>()
         for c in m.chapters {
             let rows = m.groups(chapter: c).flatMap(\.rows)
-            XCTAssertEqual(Set(rows.map(\.id)), Set(m.missables.filter { $0.chapter == nil || $0.chapter == c }.map(\.id)), "chapter \(c)"); XCTAssertEqual(rows.count, Set(rows.map(\.id)).count)
+            XCTAssertEqual(Set(rows.map(\.id)), Set(m.missables.filter { ($0.chapter ?? c) == c && ($0.from ?? 1) <= c }.map(\.id)), "chapter \(c)"); XCTAssertEqual(rows.count, Set(rows.map(\.id)).count)
             XCTAssertTrue(m.groups(chapter: c).allSatisfy { $0.id == "any" || $0.title.hasPrefix("Chapter \(c) ") })
             seen.formUnion(rows.map(\.id))
         }
@@ -173,12 +193,13 @@ final class QuickAnswersTests: XCTestCase {
     func testAChapterGivesNothingAwayAboutLaterOnes() throws {
         let m = try JSONDecoder().decode(Missables.self, from: Data(contentsOf: XCTUnwrap(Self.bundle.url(forResource: "missables", withExtension: "json"))))
         for c in m.chapters {
-            let rows = m.groups(chapter: c, later: false).flatMap(\.rows)
+            let rows = m.groups(chapter: c).flatMap(\.rows)
             XCTAssertTrue(rows.allSatisfy { ($0.from ?? 0) <= c }, "chapter \(c): \(rows.filter { ($0.from ?? 0) > c }.map(\.name))")
             XCTAssertEqual(rows.filter { $0.chapter == c }.count, m.missables.filter { $0.chapter == c }.count, "all of its own")
-            for t in m.tips(chapter: c) { for later in (c + 1)...9 { XCTAssertFalse(t.text.contains("Chapter \(later)"), t.text) }; XCTAssertFalse(t.text.contains("credits"), t.text) }
+            // what the texts themselves say is checked by tools/build_missables.py
+            for t in m.tips(chapter: c) { for later in (c + 1)...9 { XCTAssertFalse(t.text.contains("Chapter \(later)"), t.text) }; if c < 5 { XCTAssertFalse(t.text.contains("credits"), t.text) } }
         }
-        XCTAssertFalse(m.groups(chapter: 1, later: false).flatMap(\.rows).contains { $0.name.contains("Kyle") }, "he's from Chapter 3"); XCTAssertTrue(m.groups(chapter: 3, later: false).flatMap(\.rows).contains { $0.name.contains("Kyle") })
+        XCTAssertFalse(m.groups(chapter: 1).flatMap(\.rows).contains { $0.name.contains("Kyle") }, "he's from Chapter 3"); XCTAssertTrue(m.groups(chapter: 3).flatMap(\.rows).contains { $0.name.contains("Kyle") })
         XCTAssertFalse(m.tips(chapter: 1).isEmpty); XCTAssertEqual(m.tips(chapter: 0).count, m.tips.count)
     }
 }

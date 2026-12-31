@@ -1,7 +1,8 @@
 // Quick answers check: asks every question in tools/questions.json in the real web app (headless Chrome) and compares
 // the answer and its pins with what data/ says. No dependencies; takes about ten seconds.
+// The numbers in the panel are checked the same way, so that both apps count alike: each kind of place in each area, both sorts of 100%, and the missables of each chapter.
 //   node tools/check_answers.mjs            failures only (exit code 1 if any)
-//   node tools/check_answers.mjs -v         every answer;  -g typo  one group (-g '!typo'  all but that one);  -o out.json  save the answers
+//   node tools/check_answers.mjs -v         every answer;  -g typo  one group (-g '!typo'  all but that one; -g numbers  only the panel);  -o out.json  save the answers
 //   node tools/check_answers.mjs -a in.json check saved answers instead (the Mac app writes them: see apple/README.md)
 // PORT and CDP_PORT choose the ports. The questions run in order in one conversation, as a player's would.
 import {spawn} from "node:child_process";
@@ -20,8 +21,8 @@ const GROUP = Object.fromEntries(L.categories.map(c => [c.slug, c.group]));
 for (const l of LOC.values()) if (l.cat === "bank" && /^ATM/.test(l.name)) l.cat = "bank-atm"; // the banks list holds 34 ATMs; a bank is a bank
 const isCat = (l, c) => c[0] === "#" ? GROUP[l.cat] === c.slice(1) : l.cat === c;
 const inside = (p, x, y) => p.reduce((c, [ax, ay], i) => { const [bx, by] = p.at(i - 1); return (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax ? !c : c; }, false);
-for (const l of LOC.values()) { const s = L.sections.find(s => norm(s.name) === norm(l.district)) || L.sections.find(s => inside(s.points, l.x, l.y)); l.where = [l.district, l.area, l.municipality, s?.name, s?.municipality, s?.county].map(norm).join("|"); } // by position when the district isn't one
-const inArea = (l, a) => l.where.includes(norm(a));
+for (const l of LOC.values()) { const s = L.sections.find(s => norm(s.name) === norm(l.district)) || L.sections.find(s => inside(s.points, l.x, l.y)); l.on = [s?.name, s?.municipality, s?.county].filter(Boolean).map(norm); l.where = [l.district, l.area, l.municipality].map(norm).join("|"); } // by position when the district isn't one
+const AREAS = new Set(L.sections.flatMap(s => [s.name, s.municipality, s.county]).filter(Boolean).map(norm)), inArea = (l, a) => AREAS.has(norm(a)) ? l.on.includes(norm(a)) : [...l.on, l.where].join("|").includes(norm(a)); // Belville isn't Belville East; "Ocean Beach" is both halves
 const pick = spec => { const [cats, areas] = spec.split("@"), cs = cats.split("|").filter(Boolean), as = areas?.split("|");  // "loot|safe@Capri|Hamlet"
   return [...LOC.values()].filter(l => (cs.length ? cs.some(c => isCat(l, c)) : l.cat !== "landmark") && (!as || as.some(a => inArea(l, a)))); };
 const fill = s => s.replace(/\{([^}]+)\}/g, (_, k) => { // {spec} a count from the data, {miss:1} missables in a chapter, {=list:story:3} missions in it, {=total:flamingos} and {=need:flamingos} from the checklist, {=before:Tourist Trap} what it locks, {=left:flamingo} not found yet
@@ -62,6 +63,44 @@ function faults(q, r) {
   return out;
 }
 
+/* ---------- the numbers in the panel, as "Key Lento · flamingo": "2/9" ---------- */
+function numbers() {
+  const out = {}, got = ls => ls.filter(l => FOUND.includes(l.ref)).length, sum = (ls, f) => ls.reduce((n, x) => n + f(x), 0), all = [...LOC.values()].filter(l => l.cat !== "landmark"), counted = l => /^(Collectibles|Activities|Crime)$/.test(GROUP[l.cat.replace("bank-atm", "bank")]);
+  const value = l => Math.max(COUNTS[l.id]?.v || 0, l.auto ? got(all.filter(p => l.auto.includes(p.cat) && !(l.skip || []).some(k => p.name.includes(k)))) : 0), listed = CK.lists.flatMap(l => l.groups.flatMap(g => g.items));
+  out["100%"] = `${(100 * sum(CK.lines, l => Math.min(1, value(l) / l.target)) / CK.lines.length).toFixed(1)}%, ${CK.lines.filter(l => value(l) >= l.target).length} of ${CK.lines.length}`;
+  for (const a of ["", ...new Set(L.sections.flatMap(s => [s.name, s.municipality]).filter(Boolean))]) {
+    const here = a ? all.filter(l => inArea(l, a)) : all, at = a || "Everywhere", by = Map.groupBy(here, l => l.cat.replace("bank-atm", "bank")), sure = here.filter(counted);
+    for (const [c, ls] of by) out[`${at} · ${c}`] = counted(ls[0]) ? `${got(ls)}/${ls.length}` : `${ls.length}`;
+    out[`${at} · Hard 100%`] = `${got(sure) + got(listed) + sum(CK.lines, l => Math.floor((l.hard || 0) * Math.min(1, value(l) / (l.total || l.target))))} of ${sure.length + listed.length + sum(CK.lines, l => l.hard || 0)}`;
+  }
+  const M = json("data/missables.json"), fits = (m, c) => !c || (m.chapter ? m.chapter === c : (m.from || 1) <= c);
+  for (const c of new Set([0, ...MS.map(m => m.chapter || 0)])) {
+    for (const who of ["Both", "Jason", "Lucia"]) out[`Chapter ${c} · ${who}`] = MS.filter(m => fits(m, c) && (who === "Both" || [who, "either"].includes(m.character))).map(m => m.id).sort().join(" ");
+    out[`Chapter ${c} · tips`] = `${M.tips.filter(t => fits(t, c)).length}`;
+  }
+  out.Collections = `${M.sets.length}`;
+  return out;
+}
+const PANEL = `(() => { // the same numbers, read off the web app's panel
+  const out = {}, $$ = s => [...document.querySelectorAll(s)], text = s => document.querySelector(s).textContent, area = document.querySelector("[data-area]"), hard = on => document.querySelector('[data-hard="' + on + '"]').click(), n = s => s.replaceAll(",", "");
+  hard(0); out["100%"] = text("#overall b").replace("≈ ", "") + ", " + text("#overall span").replace(" requirements", ""); hard(1);
+  for (const o of [...area.options]) {
+    area.value = o.value; area.onchange({target: area}); const at = o.value || "Everywhere";
+    for (const r of $$("#fgroups .frow")) { const k = n(r.querySelector(".acc").textContent); if (r.dataset.slug !== "landmarks" && k !== "0" && k !== "0/0") out[at + " · " + r.dataset.slug] = k; }
+    for (const r of $$("#pgroups .frow")) { const k = n(r.querySelector(".acc").textContent), key = at + " · " + r.dataset.slug; if (k !== (out[key] || "0/0")) out[key] += " in Filters, " + k + " in 100%"; }
+    out[at + " · Hard 100%"] = n(text("#overall span"));
+  }
+  hard(0); area.value = ""; area.onchange({target: area});
+  for (const c of $$("#mchap button").map(b => b.dataset.chap)) {
+    for (const who of ["Jason", "Lucia", ""]) { $$("#mchar button").find(b => b.dataset.char === who).click(); document.querySelector('#mchap [data-chap="' + c + '"]').click(); out["Chapter " + c + " · " + (who || "Both")] = $$("#mlist .mrow").map(r => r.dataset.mid).sort().join(" "); }
+    out["Chapter " + c + " · tips"] = "" + $$("#mlist .mtip").length;
+  }
+  out.Collections = "" + $$("#mlist .mset").length;
+  return out; })()`;
+// what the data says of itself: every place stands in the district it names, and there are as many of each kind as it says
+const muddled = () => [...LOC.values()].flatMap(l => { const s = L.sections.find(s => s.name === l.district); return s ? inside(s.points, l.x, l.y) ? [] : [`${l.ref} ${l.name} isn't in ${l.district}`] : l.cat === "landmark" ? [] : [`${l.ref} ${l.name}: no district is called “${l.district}”`]; })
+  .concat(L.categories.flatMap(c => { const n = L.locations.filter(l => l.cat === c.slug).length; return n === c.count ? [] : [`${c.name}: says ${c.count}, there are ${n}`]; }));
+
 /* ---------- the web app: a page for each part, side by side ---------- */
 async function web(parts) {
   const PORT = +(process.env.PORT || 8791), CDP = process.env.CDP_PORT || 9351, TYPE = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json"};
@@ -71,7 +110,7 @@ async function web(parts) {
   await new Promise((r, no) => srv.on("error", no).listen(PORT, "127.0.0.1", r));
   const sleep = ms => new Promise(r => setTimeout(r, ms)), dir = `${process.env.TMPDIR || "/tmp"}/atlas-answers-${CDP}-${Date.now()}`;
   const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${dir}`, "--window-size=1200,800", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], {stdio: "ignore"});
-  const errors = [], socks = [], end = () => { socks.forEach(w => w.close()); chrome.kill(); srv.close(); setTimeout(() => rmSync(dir, {recursive: true, force: true}), 300); };
+  const errors = [], socks = [], end = () => { socks.forEach(w => w.close()); chrome.kill(); srv.close(); setTimeout(() => rmSync(dir, {recursive: true, force: true, maxRetries: 20, retryDelay: 100}), 300); };
   async function page(url, saved = {}) {
     const ws = new WebSocket(url); socks.push(ws); await new Promise(r => ws.onopen = r);
     let id = 0; const wait = new Map();
@@ -94,13 +133,23 @@ async function web(parts) {
     for (const [d, want] of [["", n("")], ["Hamlet", `${n("Hamlet")} · Hamlet`]]) { if (d) await ev(`{const s = document.querySelector("[data-area]"); s.value = "${d}"; s.onchange({target: s});}`); const got = await ev(`document.querySelector("#pills .pill")?.innerText.replace(/\\s+/g, " ").trim()`); if (got !== `15 categories ${want}`) bad.push(`the filters chip says “${got}”, should be “15 categories ${want}”`); }
     return bad;
   }
+  async function panel(url) { // the panel's numbers; then Hide Found: it takes found places off the map and out of the count, in the filters and in an answer, but not the one place asked for
+    const {ev} = await page(url), said = await ev(PANEL), bad = [], all = pick("flamingo").length, left = all - pick("flamingo").filter(l => FOUND.includes(l.ref)).length, kind = L.categories.find(c => c.slug === "flamingo").name;
+    for (const [does, want] of [[`atlas.draw({title: "Asked", categories: ["flamingo"]})`, `Asked ${all}`], [`const h = document.querySelector("#hidefound"); h.checked = true; h.onchange({target: h})`, `Asked ${left}, hidden`],
+      [`atlas.F.cats.add("flamingo"); atlas.applyFilters()`, `Asked ${left}, ${kind} ${left}, hidden`], [`atlas.draw({title: "One", refs: ["${FOUND[0]}"]})`, `One 1, ${kind} ${left}`]]) {
+      const got = await ev(`(() => { ${does}; return [...document.querySelectorAll("#pills .pill")].map(p => p.innerText.replace(/\\s+/g, " ").trim()).join(", ") + (JSON.stringify(atlas.map.getFilter("r-blips") || "").includes("${FOUND[0]}") ? ", hidden" : ""); })()`);
+      if (got !== want) bad.push(`Hide Found: after ${does} the map says “${got}”, should be “${want}”`);
+    }
+    return {said, bad};
+  }
   try {
     const api = p => fetch(`http://127.0.0.1:${CDP}/json${p}`).then(r => r.json()); let up; for (let i = 0; i < 80 && !up; i++) { await sleep(150); up = await api("/version").catch(() => null); }
     const top = new WebSocket(up.webSocketDebuggerUrl), got = new Map(); let n = 0; socks.push(top); await new Promise(r => top.onopen = r); top.onmessage = e => { const m = JSON.parse(e.data); got.get(m.id)?.(m.result); };
     const send = (method, params = {}) => new Promise(r => { got.set(++n, r); top.send(JSON.stringify({id: n, method, params})); });
-    const ids = await Promise.all([...parts, "chip"].map(async () => (await send("Target.createTarget", {url: "about:blank", ...await send("Target.createBrowserContext")})).targetId)); // a window each: a tab behind another draws nothing
-    const bad = chip(`ws://127.0.0.1:${CDP}/devtools/page/${ids.at(-1)}`), out = await Promise.all(parts.map(async (qs, i) => { const ask = await page(`ws://127.0.0.1:${CDP}/devtools/page/${ids[i]}`), rs = []; for (const q of qs) rs.push(await ask(q.q)); return rs; }));
-    return {errors, bad: await bad, answers: new Map(parts.flatMap((qs, i) => qs.map((q, j) => [q, out[i][j]])))};
+    const ids = await Promise.all(["chip", "panel", ...parts].map(async () => (await send("Target.createTarget", {url: "about:blank", ...await send("Target.createBrowserContext")})).targetId)); // a window each: a tab behind another draws nothing
+    const at = i => `ws://127.0.0.1:${CDP}/devtools/page/${ids[i]}`;
+    const [bad, side, ...out] = await Promise.all([chip(at(0)), wanted("numbers") ? panel(at(1)) : {bad: []}, ...parts.map(async (qs, i) => { const ask = await page(at(i + 2)), rs = []; for (const q of qs) rs.push(await ask(q.q)); return rs; })]);
+    return {errors, bad: [...bad, ...side.bad], said: side.said, answers: new Map(parts.flatMap((qs, i) => qs.map((q, j) => [q, out[i][j]])))};
   } finally { end(); }
 }
 
@@ -122,8 +171,13 @@ for (const q of QS) {
   log.push({...r, q: q.q, faults: f});
   if (f.length || process.argv.includes("-v")) console.log(`${f.length ? "✗" : "✓"} [${q.g}] ${q.q}\n    ${plain(r.a).replace(/\n+/g, " / ").slice(0, 420)}  {${r.refs.length} pins}${f.length ? "\n    → " + f.join("; ") : ""}`);
 }
-for (const e of app?.bad || []) console.log("✗ [page]", e);
+const wrong = [...app?.bad || []];
+if (wanted("numbers")) {
+  const said = (saved ? saved.find(r => r.counts)?.counts : app.said) || {}, want = numbers(), keys = [...new Set([...Object.keys(want), ...Object.keys(said)])], off = keys.filter(k => said[k] !== want[k]);
+  by.numbers = [keys.length - off.length, keys.length]; wrong.push(...muddled(), ...off.slice(0, 20).map(k => `${k}: says ${said[k] ?? "nothing"}, should be ${want[k] ?? "nothing"}`), ...off.length > 20 ? [`and ${off.length - 20} more numbers`] : []);
+}
+for (const e of wrong) console.log("✗ [page]", e);
 if (app) for (const e of app.errors) console.log("EXCEPTION", e);
 if (arg("-o")) writeFileSync(arg("-o"), JSON.stringify(log, null, 1));
 console.log(`\n${good} of ${QS.length} right (${Object.entries(by).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-process.exitCode = good === QS.length && !app?.errors.length && !app?.bad.length ? 0 : 1;
+process.exitCode = good === QS.length && !app?.errors.length && !wrong.length ? 0 : 1;

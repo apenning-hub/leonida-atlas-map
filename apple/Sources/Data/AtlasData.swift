@@ -10,6 +10,8 @@ final class AtlasData: @unchecked Sendable {
     let sections: [DistrictSection]
     let landmarks: [RawLandmark]      // for the names on the map
     let sectionRings: [[(Double, Double)]]
+    private let borders: [[String]]        // what each section's borders are called: its district, city and county
+    private let borderNames: Set<String>
     let credit: String
     private let index: PlaceIndex
     let districtNames: [String]     // lowercase-able list for matching
@@ -75,22 +77,38 @@ final class AtlasData: @unchecked Sendable {
         }
         var seenRefs = Set<String>()
         out = out.filter { seenRefs.insert($0.ref).inserted }
+        let rings = open.sections.map { $0.points.compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil } }, names = open.sections.map { [$0.name, $0.municipality ?? "", $0.county ?? ""].map(Self.key).filter { !$0.isEmpty } }
+        let byName = Dictionary(names.enumerated().compactMap { i, n in n.first.map { ($0, i) } }, uniquingKeysWith: { a, _ in a })
+        // half the landmarks give a street, city or county as their district: go by where they stand
+        for i in out.indices { out[i].section = byName[Self.key(out[i].district)] ?? rings.firstIndex { Self.inside(out[i].x, out[i].y, $0) } }
+        sectionRings = rings; borders = names; borderNames = Set(names.joined())
         items = out
         itemByRef = Dictionary(out.map { ($0.ref, $0) }, uniquingKeysWith: { a, _ in a })
         itemsByCat = Dictionary(grouping: out.filter { $0.kind == .location }, by: \.cat)
         sections = open.sections; landmarks = open.landmarks
-        sectionRings = open.sections.map { $0.points.compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil } }
         credit = open.credit ?? ""
         index = PlaceIndex(out)
-        var names = Set(open.sections.map(\.name))
-        for l in open.locations where !(l.district ?? "").isEmpty { names.insert(l.district!) }
-        for s in open.sections { if let m = s.municipality, !m.isEmpty { names.insert(m) } }
-        districtNames = names.sorted()
+        var all = Set(open.sections.map(\.name))
+        for l in open.locations where !(l.district ?? "").isEmpty { all.insert(l.district!) }
+        for s in open.sections { if let m = s.municipality, !m.isEmpty { all.insert(m) } }
+        districtNames = all.sorted()
     }
 
     // MARK: categories
 
     var effectiveCount: [String: Int] { itemsByCat.mapValues(\.count) }
+    /// The group a kind of place is in, as the data has it: "collectibles". The web app reads the same one (groupOf in web/answers.js).
+    func group(_ slug: String) -> String { categoryBySlug[slug]?.group?.lowercased() ?? "places" }
+    /// Does it count towards Hard 100%?
+    func counts(_ slug: String) -> Bool { Checklist.counted.contains(group(slug)) }
+    /// How many of each kind there are, and how many are found, among these refs or everywhere.
+    func tally(_ refs: Set<String>?, found: Set<String>) -> [String: (found: Int, total: Int)] {
+        itemsByCat.mapValues { its in its.reduce(into: (0, 0)) { n, i in if refs?.contains(i.ref) ?? true { n.1 += 1; if found.contains(i.ref) { n.0 += 1 } } } }
+    }
+    /// The sum of what counts towards Hard 100%.
+    func overall(_ tally: [String: (found: Int, total: Int)]) -> (found: Int, total: Int) {
+        tally.reduce(into: (0, 0)) { a, c in if counts(c.key) { a.0 += c.value.found; a.1 += c.value.total } }
+    }
 
     /// Resolve a free-text / slug category reference to matching categories.
     func resolveCategories(_ q: String) -> [Category] {
@@ -158,31 +176,26 @@ final class AtlasData: @unchecked Sendable {
         return best
     }
 
-    func matchesDistrict(_ item: MapItem, _ district: String) -> Bool {
-        let d = TextUtil.normalise(district).trimmingCharacters(in: .whitespaces)
-        if d.isEmpty { return true }
-        if TextUtil.normalise(item.district).contains(d) { return true }
-        for (i, s) in sections.enumerated() {
-            let n = TextUtil.normalise(s.name)
-            if n.contains(d) || [s.municipality, s.county].contains(where: { TextUtil.normalise($0 ?? "") == d }) {
-                if Self.inside(item.x, item.y, sectionRings[i]) { return true }
-            }
-        }
-        return false
-    }
+    private static func key(_ s: String) -> String { TextUtil.normalise(s).trimmingCharacters(in: .whitespaces) }
 
-    /// Every ref inside an area (same rule as matchesDistrict, with the matching polygons worked out once).
-    func refs(inArea area: String) -> Set<String> {
-        let d = TextUtil.normalise(area).trimmingCharacters(in: .whitespaces)
-        let rings = sections.indices.filter { TextUtil.normalise(sections[$0].name).contains(d) || [sections[$0].municipality, sections[$0].county].contains { TextUtil.normalise($0 ?? "") == d } }.map { sectionRings[$0] }
-        let names = Set(Set(items.map(\.district)).filter { TextUtil.normalise($0).contains(d) })
-        return Set(items.filter { i in names.contains(i.district) || rings.contains { Self.inside(i.x, i.y, $0) } }.map(\.ref))
+    /// The borders decide, by the same rule as on the web (inDistrict in web/answers.js): Belville is Belville, not Belville East too.
+    /// A name that's on no border, like "Ocean Beach", is anything called something with that in it.
+    private func within(_ area: String) -> (MapItem) -> Bool {
+        let d = Self.key(area)
+        if d.isEmpty { return { _ in true } }
+        let exact = borderNames.contains(d), fits = { (n: String) in exact ? n == d : n.contains(d) }, on = borders.map { $0.contains(where: fits) }
+        return { i in
+            if let s = i.section, on[s] || exact { return on[s] }
+            return fits(Self.key(i.district)) || fits(Self.key(i.area))
+        }
     }
+    func matchesDistrict(_ item: MapItem, _ district: String) -> Bool { within(district)(item) }
+    /// Every ref inside an area.
+    func refs(inArea area: String) -> Set<String> { Set(items.filter(within(area)).map(\.ref)) }
 
     func sectionNames(matching district: String) -> [String] {
-        let d = TextUtil.normalise(district).trimmingCharacters(in: .whitespaces)
-        guard !d.isEmpty else { return [] }
-        return sections.filter { TextUtil.normalise($0.name).contains(d) || TextUtil.normalise($0.municipality ?? "") == d }.map(\.name)
+        let d = Self.key(district), exact = borderNames.contains(d)
+        return d.isEmpty ? [] : sections.indices.filter { borders[$0].contains { exact ? $0 == d : $0.contains(d) } }.map { sections[$0].name }
     }
 
     static func inside(_ x: Double, _ y: Double, _ ring: [(Double, Double)]) -> Bool {
@@ -203,7 +216,7 @@ final class AtlasData: @unchecked Sendable {
         func sift(_ its: [MapItem], _ slugs: Set<String>) -> [MapItem] {
             var r = its
             if !slugs.isEmpty { r = r.filter { slugs.contains($0.cat) } }
-            if let district, !district.isEmpty { r = r.filter { matchesDistrict($0, district) } }
+            if let district, !district.isEmpty { r = r.filter(within(district)) }
             return r
         }
         let slugs = Set(category.map { resolveCategories($0).map(\.slug) } ?? [])
@@ -258,7 +271,7 @@ final class AtlasData: @unchecked Sendable {
 
     func items(inCategories slugs: Set<String>, district: String?) -> [MapItem] {
         var r = slugs.flatMap { itemsByCat[$0] ?? [] }
-        if let district, !district.isEmpty { r = r.filter { matchesDistrict($0, district) } }
+        if let district, !district.isEmpty { r = r.filter(within(district)) }
         return r
     }
 

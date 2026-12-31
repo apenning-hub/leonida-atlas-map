@@ -8,7 +8,7 @@ export const norm = s => { s = String(s || ""); let n = NORMS.get(s); if (n === 
 
 /* ---------- the data, and what the app around it knows ---------- */
 export let D = null, MS = null, CK = {lines: [], lists: []}; export const LOC = new Map(), CAT = new Map(), SEC = new Map(), MSBY = new Map();
-const HOST = {FOUND: new Set(), official: null, lineValue: null, counts: null, roads: null}; // what's ticked off, the 100% sums, which kinds count towards it, and drive times
+const HOST = {FOUND: new Set(), official: null, lineValue: null, roads: null}; // what's ticked off, the 100% sums, and drive times
 export function load({places, works, missables, checklist}, host) {
   Object.assign(HOST, host); D = places; CK = checklist || CK; MS = missables; MS?.missables.forEach(m => MSBY.set(m.id, m));
   if (works?.roadworks?.length) {
@@ -20,13 +20,19 @@ export function load({places, works, missables, checklist}, host) {
   D.landmarks.forEach(l => { l.ref = "l:" + l.id; l.precision = "exact"; LOC.set(l.ref, l); });
   D.categories.forEach(c => CAT.set(c.slug, c));
   D.sections.forEach(s => { SEC.set(norm(s.name), s); if (s.county === "Mariana County" && /\bKeys?\b|^Southwind$/.test(s.name)) s.chain = KEYS; });
+  D.sections.flatMap(s => [s.name, s.municipality, s.county, s.chain, SEA]).forEach(n => n && AREAS.add(norm(n)));
 }
+const COUNTED = new Set(["Collectibles", "Activities", "Crime"]); // the groups that make up Hard 100%
+export const groupOf = slug => CAT.get(slug)?.group || "Places", isCounted = slug => COUNTED.has(groupOf(slug)); // the data says which group a kind is in; only the landmarks have no kind
+export const inChapter = (x, c) => !c || (x.chapter ?? c) === c && (x.from || 1) <= c; // what a chapter's list may show: its own, and what belongs to none, unless that only turns up later
+const AREAS = new Set(); // everything the borders are called: districts, cities, counties
 const KEYS = "Leonida Keys"; // the island chain in the south: everyone calls it that, but no border on the map does
 const inRing = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 const sectionOf = l => SEC.get(norm(l.district)) || (l.sec ??= D.sections.find(s => inRing(s.points, l.x, l.y)) || {}); // half the landmarks give a street, city or county as their district: go by where they stand
 const SEA = "the open sea"; // the three stretches of water that belong to no county
-export const dkey = l => l.dk ??= (({name, municipality, county, chain}) => [l.district, name, municipality, county, chain, l.municipality, l.area].map(norm).filter((n, i, a) => n && a.indexOf(n) === i).join("|") + (name && !county ? "|" + norm(SEA) : ""))(sectionOf(l));
-export const inDistrict = (l, d) => dkey(l).includes(norm(d));
+// "|key lento|mariana county|…|". The borders decide: a place in the Shoeless Keys whose nearest town is Key Lento isn't in Key Lento. What else it's said to be in (a street, "Ocean Beach") comes after
+export const dkey = l => l.dk ??= (({name, municipality, county, chain}) => `|${[...new Set([name, municipality, county, chain, name && !county && SEA].map(norm).concat([l.district, l.area, l.municipality].map(norm).filter(n => !name || !AREAS.has(n))))].filter(Boolean).join("|")}|`)(sectionOf(l));
+export const inDistrict = (l, d) => { const n = norm(d); return dkey(l).includes(AREAS.has(n) ? `|${n}|` : n); }; // Belville is Belville, not Belville East too; "Ocean Beach" is on no border, so it's both halves
 let MILES = false; // asked in miles, answered in miles
 const km = m => MILES ? (m < 160 ? Math.round(m / .3048 / 10) * 10 + " ft" : (m / 1609.344).toFixed(1) + " mi") : m < 995 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km";
 const mins = s => s < 50 ? "under a minute" : `about ${Math.max(1, Math.round(s / 60))} min`;
@@ -473,7 +479,7 @@ const lineFor = P => { // the line that shares most words with the question; the
 const unfound = ls => ls.filter(l => !HOST.FOUND.has(l.ref));
 function lineSays(l, P) {
   const v = HOST.lineValue(l), cats = (l.map || []).filter(c => !P.cats.length || P.cats.includes(c)), all = (cats.length ? cats : l.map || []).flatMap(itemsOf), left = unfound(all), amt = n => fmtLine(l, n);
-  const t = `${b(l.name)}: you have ${amt(v)} of the ${amt(l.target)} you need for 100%${v >= l.target ? ", so that's done" : ` (${amt(l.target - v)} to go)`}.${l.total ? ` The game has ${amt(l.total)}.` : ""}${all.length && l.unit !== "$" && HOST.counts(all[0].cat) ? ` ${num(left.length)} of the ${num(all.length)} ${unit(all[0].cat)} on the map ${left.length === 1 ? "isn't" : "aren't"} ticked off yet.` : ""}${l.note ? " " + l.note : ""}`;
+  const t = `${b(l.name)}: you have ${amt(v)} of the ${amt(l.target)} you need for 100%${v >= l.target ? ", so that's done" : ` (${amt(l.target - v)} to go)`}.${l.total ? ` The game has ${amt(l.total)}.` : ""}${all.length && l.unit !== "$" && isCounted(all[0].cat) ? ` ${num(left.length)} of the ${num(all.length)} ${unit(all[0].cat)} on the map ${left.length === 1 ? "isn't" : "aren't"} ticked off yet.` : ""}${l.note ? " " + l.note : ""}`;
   return {t, d: left.length ? {title: l.name + " left", refs: left.map(x => x.ref)} : null};
 }
 
@@ -490,7 +496,7 @@ const WAYS = {
     if (/\bcounties\b|\b(every|each) county\b/.test(s) && /\b(drive|route|trip|tour|visit)\b/.test(s) && !/\bfrom .+ to\b/.test(s)) { const left = [...new Set(D.sections.map(x => x.county).filter(Boolean))].map(middle), at = [mem.me || left.sort((x, y) => x.y - y.y).shift()]; while (left.length) { const l = at.at(-1); left.sort((x, y) => crow(x, l) - crow(y, l)); at.push(left.shift()); } return drives(at); }
     if (/\bcounties\b/.test(s) && !cats.length) { const cs = [...new Set(D.sections.map(x => x.county).filter(Boolean))]; return {t: `Leonida has ${b(`${cs.length} counties`)}: ${and(cs.map(c => `${b(c)} (${borders([c]).length} districts)`))}.`, d: {title: "counties", highlight: cs.flatMap(c => borders([c]))}}; }
     if (/^(reset|clear|delete|undo|mark|tick|untick|check off|add)\b/.test(s)) return {t: "I can't change what you've ticked off. Do that on a place's card, or in the 100% and Missables tabs."};
-    if (MS && /\b(just started|started playing|new to|beginner|beginners|starting out|should i know|advice|(?:should|do) i do first)\b/.test(s)) { const n = MS.noReturn[0]; return {t: `Worth knowing early on:\n- ${b(missionName(n))} is the first point of no return: it locks ${n.locks.length} things in Chapter ${n.chapter}. Ask “what can I miss before ${missionName(n)}?”\n${MS.tips.slice(0, 3).map(t => "- " + t.text).join("\n")}`}; }
+    if (MS && /\b(just started|started playing|new to|beginner|beginners|starting out|should i know|advice|(?:should|do) i do first)\b/.test(s)) { const n = MS.noReturn[0]; return {t: `Worth knowing early on:\n- ${b(missionName(n))} is the first point of no return: it locks ${n.locks.length} things in Chapter ${n.chapter}. Ask “what can I miss before ${missionName(n)}?”\n${MS.tips.filter(t => inChapter(t, 1)).slice(0, 3).map(t => "- " + t.text).join("\n")}`}; }
     if (!s || /^(help|help me|what (can|do) (you|i) (do|ask|say|know)( here)?|how does this work|what is this|where|what|how|show|show me|find|who are you|commands)$/.test(s)) return {t: "Ask me things like:\n- Where are the flamingos?\n- Nearest gas station to Hamlet\n- How far is Capri from Key Lento?\n- What can I miss in Chapter 1?\n- What's left in Key Lento?"};
     if (/\b(kinds? of|types? of|which|what|list|all) (the )?(places?|categories|things)\b.*\b(have|know|there|map)\b|^categories$|\bhow many (kinds|types|categories)\b/.test(s)) return {t: `I know ${b(`${D.categories.length} kinds of place`)}. The biggest: ${D.categories.map(c => [itemsOf(c.slug).length, c.slug]).sort((x, y) => y[0] - x[0]).slice(0, 10).map(([n, c]) => `${unit(c)} (${num(n)})`).join(", ")}. Ask for any of them, with an area if you like. The Filters tab lists them all.`};
   },
@@ -645,7 +651,7 @@ const WAYS = {
   },
   standing(P) { // which areas are done, or nearly
     const s = P.s; if (!/\b(districts?|areas?|counties|county|regions?|parts?)\b/.test(s) || !/\b(finished|completed?|done|cleared|100|closest to (?:done|finished|complete)|nearly|almost|most left|least left|left over|unfinished|furthest along)\b/.test(s) || P.cats.length || P.areas.length || !/\b(which|what|any|list|how many|where)\b/.test(s)) return null;
-    const by = new Map(); for (const l of D.locations) if (HOST.counts(l.cat)) { const n = districtOf(l); if (!SEC.has(norm(n))) continue; const o = by.get(n) || by.set(n, {n, all: 0, got: 0}).get(n); o.all++; if (HOST.FOUND.has(l.ref)) o.got++; } const rows = [...by.values()].sort((x, y) => y.got / y.all - x.got / x.all || (x.all - x.got) - (y.all - y.got)), done = rows.filter(r => r.got === r.all), on = rows.filter(r => r.got && r.got < r.all), few = rows.filter(r => r.got < r.all).sort((x, y) => (x.all - x.got) - (y.all - y.got)).slice(0, 3);
+    const by = new Map(); for (const l of D.locations) if (isCounted(l.cat)) { const n = districtOf(l); if (!SEC.has(norm(n))) continue; const o = by.get(n) || by.set(n, {n, all: 0, got: 0}).get(n); o.all++; if (HOST.FOUND.has(l.ref)) o.got++; } const rows = [...by.values()].sort((x, y) => y.got / y.all - x.got / x.all || (x.all - x.got) - (y.all - y.got)), done = rows.filter(r => r.got === r.all), on = rows.filter(r => r.got && r.got < r.all), few = rows.filter(r => r.got < r.all).sort((x, y) => (x.all - x.got) - (y.all - y.got)).slice(0, 3);
     return {t: `${done.length ? `${b(`${done.length} of ${rows.length} districts`)} finished: ${and(done.slice(0, 12).map(r => r.n))}.` : `No district is finished yet, going by what you've ticked off.`}${on.length ? ` Furthest along: ${and(on.slice(0, 4).map(r => `${b(r.n)} (${r.got} of ${r.all})`))}.` : ""} The least left to do: ${and(few.map(r => `${r.n} (${r.all - r.got})`))}.`, d: {title: "furthest along", highlight: (done.length ? done : on.length ? on : few).slice(0, 12).map(r => r.n)}};
   },
   islands({s, cats, areas, places}) { // districts that are islands
@@ -694,7 +700,7 @@ const WAYS = {
     if (P.cats.length !== 1 || !(/\bcounts?\b.*\b(for|towards?|against|to)\b/.test(P.s) || /^(do|does|is|are) (?!i )/.test(P.s) && /\b(100|needed|required|necessary)\b/.test(P.s))) return null; const c = P.cats[0], slugs = c[0] === "#" ? [] : c.split("|").map(x => x.split("~")[0]), l = CK.lines.find(x => x.map?.some(m => slugs.includes(m))); if (!slugs.length) return null;
     const off = l?.skip?.find(w => c.includes("~" + w.toLowerCase())); if (off) return {t: `No, ${unit(c)} don't count. ${b(l.name)} (${fmtLine(l, l.target)} needed) takes the others.`, d: counted(P.cats, [], "").d};
     if (l) return {t: `Yes. ${lineSays(l, P).t}`, d: lineSays(l, P).d}; const word = P.said[0]?.w.split(" ").at(-1), kin = CK.lines.find(x => word && norm(x.name).split(" ").includes(word)), said = kin ? `The one that counts is ${b(kin.name)}: you need ${fmtLine(kin, kin.target)}.` : CK.lines.map(x => lineAbout(x.note, new RegExp(slugs.map(k => (CAT.get(k)?.name || k).split(" ")[0]).join("|"), "i"))).find(t => /count/.test(t || "")), r = counted(P.cats, [], "");
-    return {t: `No, ${unit(c)} aren't on the game's own 100% list.${said ? ` ${said}` : ""}${slugs.some(HOST.counts) ? " They only count in Hard 100%, which is everything on the map." : ""}`, d: r.d};
+    return {t: `No, ${unit(c)} aren't on the game's own 100% list.${said ? ` ${said}` : ""}${slugs.some(isCounted) ? " They only count in Hard 100%, which is everything on the map." : ""}`, d: r.d};
   },
   codes(P) { // safe, door and garage codes written in the notes
     if (!/\b(key ?)?(code|codes|combo|combination|passcode|keypad|keycode)\b/.test(P.s) || /\b(cheats?|qr|promo|discount|friend)\b/.test(P.s) || P.cats.includes("waink")) return null;
@@ -855,7 +861,7 @@ const WAYS = {
     if (!(full || left || mine || got || need || sweep) || !CK.lines.length) return null;
     const own = +(left && s.match(/\b(?:found|got|have|collected|done|did|opened|robbed) (\d+)\b/)?.[1] || 0), of = own && P.cats.length === 1 && !P.areas.length && itemsOf(P.cats[0]).length, aim = of && CK.lines.find(l => l.map?.length === 1 && l.map[0] === P.cats[0] && l.unit !== "$" && !NOTSAME.has(l.id)); if (own && of >= own) return {t: `With ${b(num(own))} found, ${b(num(of - own))} of the ${num(of)} ${unit(P.cats[0])} on the map are left.${aim && aim.target < of ? aim.target > own ? ` For 100% you need ${num(aim.target)}, so ${num(aim.target - own)} more.` : ` For 100% you only need ${num(aim.target)}.` : ""} Tick them on the map and I'll show which.`};
     if (/\b(reward|get for|give|gives|unlock|unlocks|happens)\b/.test(s)) { const r = MS?.sets.find(x => /100%/.test(x.reward || "")); if (r) return {t: `Reaching 100% earns the ${r.reward.replace(/ at 100%/, "")}. I don't know of any other reward for it.`}; }
-    if (left && /\b(near|nearby|around|closest|nearest)\b/.test(s) && (!P.areas.length || /\b(closest|nearest) to\b/.test(s)) && !P.cats.length) { const pool = unfound(D.locations.filter(l => HOST.counts(l.cat))), at = P.areas[0] ? middle(P.areas[0]) : P.places[0] ? spot(P.places[0].name) : mem.me, go = c => closest(pool, "thing you haven't ticked off", c); if (at) return go(at); mem.ask = go; return {t: `Around where? ${PLACE}`}; }
+    if (left && /\b(near|nearby|around|closest|nearest)\b/.test(s) && (!P.areas.length || /\b(closest|nearest) to\b/.test(s)) && !P.cats.length) { const pool = unfound(D.locations.filter(l => isCounted(l.cat))), at = P.areas[0] ? middle(P.areas[0]) : P.places[0] ? spot(P.places[0].name) : mem.me, go = c => closest(pool, "thing you haven't ticked off", c); if (at) return go(at); mem.ask = go; return {t: `Around where? ${PLACE}`}; }
     if (/\bplatinum\b/.test(s) && CK.lists.length) { const t = CK.lists.find(x => x.id === "trophies"), tr = MS?.missables.find(m => /^Trophies/.test(m.name)); if (t) return {t: `The platinum wants every trophy: ${b(num(t.groups.reduce((n, g) => n + g.items.length, 0)))} in all, listed in the 100% tab. I have their names, not what each one asks for.${tr ? ` ${b(tr.name)}. ${tr.note || ""}` : ""}`}; }
     if (full && /\b(hardest|longest|slowest|biggest|worst|most (work|time)|grind|grindy|tedious)\b/.test(s)) { const ls = CK.lines.filter(l => l.unit !== "$" && HOST.lineValue(l) < l.target).sort((x, y) => y.target - x.target).slice(0, 5); return {t: `I can't say which is hardest, but these need the most: ${and(ls.map(l => `${b(l.name)} (${fmtLine(l, l.target)})`))}.`}; }
     const ch = +(s.match(/\bchapter (\d)\b/)?.[1] || 0), g = ch && !P.cats.length && CK.lists.find(x => x.id === "story")?.groups.find(x => x.name === "Chapter " + ch); if (g) { const ms = (MS?.missables || []).filter(m => m.chapter === ch), on = (ls, f) => ls.filter(x => HOST.FOUND.has(f(x))).length; return {t: `Going by what you've ticked off, ${b(g.name)} is at ${b(`${on(g.items, i => i.ref)} of ${g.items.length}`)} story missions and ${b(`${on(ms, m => "m:" + m.id)} of ${ms.length}`)} missables. I can't see your game, so tick missions in the 100% tab as you go.`}; }
@@ -865,7 +871,7 @@ const WAYS = {
     if (line && !P.areas.length) return lineSays(line, P);
     if (need && P.cats.length === 1 && !P.areas.length && P.cats[0][0] !== "#") return WAYS.counts({...P, s: "do they count for 100"});
     if (P.areas.length || P.cats.length) { if (sweep && P.rest.some(w => !/^(clean|cleanup|clear|finish|complete|sweep|mop|100|percent|help|do|session|run)$/.test(w))) return null;
-      const all = uniq(within(P.cats.length ? P.cats.flatMap(itemsOf) : D.locations.filter(l => HOST.counts(l.cat)), P.areas)), rest = unfound(all), by = {}; rest.forEach(l => by[l.cat] = (by[l.cat] || 0) + 1); Object.assign(mem, {cats: P.cats, areas: P.areas, list: rest, at: 0});
+      const all = uniq(within(P.cats.length ? P.cats.flatMap(itemsOf) : D.locations.filter(l => isCounted(l.cat)), P.areas)), rest = unfound(all), by = {}; rest.forEach(l => by[l.cat] = (by[l.cat] || 0) + 1); Object.assign(mem, {cats: P.cats, areas: P.areas, list: rest, at: 0});
       if (!all.length && P.cats.length) return counted(P.cats, P.areas, "");
       if (got) return {t: `You've found ${b(num(all.length - rest.length))} of the ${num(all.length)} ${P.cats.length === 1 ? unit(P.cats[0], all.length) : "things"}${inArea(P.areas)}.${rest.length ? " The rest are pinned." : ""}`, d: {title: "left" + (P.areas.length ? " in " + and(P.areas) : ""), refs: rest.map(l => l.ref), highlight: borders(P.areas)}};
       if (!rest.length) return {t: all.length ? `Nothing left${inArea(P.areas)}: you've found all ${num(all.length)}.` : `There's nothing to collect${inArea(P.areas)}.`};

@@ -72,6 +72,8 @@ struct MapItem: Identifiable, Hashable {
     var area = "", real = ""
     /// It may not be there in the game, so it's no use for finding your way.
     var unsure = false
+    /// The district it's in: the one it names, or the borders it stands within.
+    var section: Int?
     /// "Shore Dr, Vice Beach", but not a town's own name again
     var whereabouts: String { [district, area == district ? "" : area].filter { !$0.isEmpty && $0 != name }.joined(separator: ", ") }
 
@@ -95,8 +97,9 @@ struct Missables: Codable, Sendable {
         var confidence: String?
         /// The ref used to tick it off, alongside the places.
         var tick: String { "m:" + id }
-        /// The first chapter it can turn up in: "From Chapter 3, or after the story" is 3.
-        var from: Int? { chapter ?? available.flatMap { $0.firstMatch(of: /Chapters? (\d)/).flatMap { Int($0.1) } } }
+        /// For what belongs to no chapter: the first one it can turn up in, when that isn't the first of all.
+        var from: Int?
+        func shown(in c: Int) -> Bool { c == 0 || (chapter ?? c) == c && (from ?? 1) <= c }
     }
     struct NoReturn: Codable, Identifiable, Sendable, Hashable {
         let mission: String
@@ -112,7 +115,7 @@ struct Missables: Codable, Sendable {
         var total: Int?, note: String?, reward: String?
         var refs: [String]?, sources: [String]?
     }
-    struct Tip: Codable, Identifiable, Sendable { let id: String, text: String; var sources: [String]? }
+    struct Tip: Codable, Identifiable, Sendable { let id: String, text: String; var from: Int?, sources: [String]? }
 
     var credit: String?
     var missables: [Entry] = []
@@ -129,8 +132,8 @@ struct Missables: Codable, Sendable {
     /// Some of the entries under one heading.
     struct Group: Identifiable, Sendable { let id: String, title: String, footer: String?, rows: [Entry] }
     /// What there is to do for one character (or "All") in one chapter (or 0 for all of them), under the point of no return that loses it.
-    /// What belongs to no chapter is always there, unless it only turns up later and `later` is off.
-    func groups(chapter: Int = 0, who: String = "All", later: Bool = true) -> [Group] {
+    /// What belongs to no chapter is always there, unless it only turns up later. The same rule as on the web (inChapter in web/answers.js).
+    func groups(chapter: Int = 0, who: String = "All") -> [Group] {
         let who = who.lowercased()
         func keep(_ e: Entry) -> Bool { let c = (e.character ?? "either").lowercased(); return who == "all" || c == who || c == "either" }
         var used = Set<String>(), out: [Group] = []
@@ -140,22 +143,17 @@ struct Missables: Codable, Sendable {
             if !r.isEmpty { out.append(Group(id: id, title: title, footer: footer, rows: r)) }
         }
         for c in Set(chapters + noReturn.compactMap(\.chapter)).sorted() where chapter == 0 || c == chapter {
-            for n in noReturn where n.chapter == c { add("n-" + n.mission, "Chapter \(c) · Before you start \(n.mission)", footer: n.note, locked(by: n).filter { chapter == 0 || $0.chapter == nil || $0.chapter == c }) }
+            for n in noReturn where n.chapter == c { add("n-" + n.mission, "Chapter \(c) · Before you start \(n.mission)", footer: n.note, locked(by: n).filter { $0.shown(in: chapter) }) }
             add("c-\(c)", "Chapter \(c) · Anytime in the chapter", missables.filter { $0.chapter == c })
         }
-        add("any", "Any time", missables.filter { chapter == 0 || $0.chapter == nil && (later || ($0.from ?? 0) <= chapter) })
+        add("any", "Any time", missables.filter { $0.shown(in: chapter) })
         return out
     }
     /// The tips that give nothing away about what comes after a chapter (0: all of them).
-    func tips(chapter: Int) -> [Tip] {
-        if chapter == 0 { return tips }
-        return tips.filter { t in
-            !t.text.contains(/(?i)credits|final|after the story/) && !t.text.matches(of: /(after )?Chapter (\d)/).contains { m in (Int(m.2) ?? 0) + (m.1 == nil ? 0 : 1) > chapter }
-        }
-    }
+    func tips(chapter: Int) -> [Tip] { tips.filter { chapter == 0 || ($0.from ?? 1) <= chapter } }
 }
 
-/// The 100% checklist, grouped as in the Open GTA 6 Map data's categories.
+/// The 100% checklist. Which kind of place is in which group is in the data (AtlasData.group).
 enum Checklist {
     static let groups = ["collectibles", "activities", "crime", "places", "other"]
     static let counted: Set<String> = ["collectibles", "activities", "crime"]
@@ -172,16 +170,5 @@ enum Checklist {
         for w in words { if let s = called[w], !out.contains(s) { out.append(s) } }
         return out.contains("kenton") ? out.filter { $0 != "treasure" } : out      // "Kenton's treasures"
     }
-    private static let kinds: [String: [String]] = [
-        "collectibles": ["flamingo", "card", "scoop", "waink", "magazine", "underwater", "kenton", "playlist", "loot", "doubloon", "watch", "clothing", "package", "meteorite", "treasure", "bottle", "bookswap", "mural", "streetart", "vehicle", "carpart", "noflusher"],
-        "activities": ["meditation", "hoop", "bret", "stunt", "race", "drone", "range", "arcade", "bridge", "knife", "basejump", "fishing", "hunting", "event", "portal", "carmeet"],
-        "crime": ["gang", "bank", "smash", "store", "fence", "kittylab", "safe", "towatm", "payday", "weapon"],
-        "places": ["safehouse", "shop", "food", "hotel", "transport", "civic", "leisure", "nature", "building", "landmark", "roadworks"],
-    ]
-    private static let byKind = Dictionary(uniqueKeysWithValues: kinds.flatMap { g, ks in ks.map { ($0, g) } })
-    static func group(_ slug: String) -> String {
-        byKind[String(slug.split(separator: ":").first ?? "")] ?? "other"
-    }
-    static func counts(_ slug: String) -> Bool { counted.contains(group(slug)) }
     static func title(_ g: String) -> String { g.capitalized }
 }

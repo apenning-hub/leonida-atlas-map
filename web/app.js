@@ -1,8 +1,8 @@
 // Leonida Atlas: an unofficial fan map with chat, search and filters. Vector map drawn on the GPU with MapLibre GL.
 // Engines: quick (rules, offline), claude and openai (your own key, called from the browser), device (WebLLM, opt-in download).
 // what the data and the quick answers' rules (web/answers.js) share, filled in once they have arrived: the map doesn't wait for them
-let CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, inDistrict, keyOf, matchCategory, matchDistrict, missionName, norm, quick;
-const SHARED = m => ({CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, inDistrict, keyOf, matchCategory, matchDistrict, missionName, norm, quick} = m);
+let CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick;
+const SHARED = m => ({CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick} = m);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } }};
@@ -293,14 +293,14 @@ const T = {
   show_on_map(a) { return draw(a); },
   progress({category, district}) {
     const rows = new Map();
-    for (const l of LOC.values()) { const c = l.cat || "landmarks"; if (!COMPLETION.has(groupOf(c)) || (category && c !== category) || (district && !inDistrict(l, district))) continue;
+    for (const l of LOC.values()) { const c = l.cat || "landmarks"; if (!isCounted(c) || (category && c !== category) || (district && !inDistrict(l, district))) continue;
       const r = rows.get(c) || rows.set(c, {slug: c, name: CAT.get(c)?.name, found: 0, total: 0}).get(c); r.total++; if (FOUND.has(l.ref)) r.found++; }
     const list = [...rows.values()]; const t = list.reduce((a, r) => a + r.total, 0), f = list.reduce((a, r) => a + r.found, 0);
     return {found: f, total: t, percent: t ? +(100 * f / t).toFixed(1) : 0, categories: list.sort((a, b) => (b.total - b.found) - (a.total - a.found))};
   },
   official_100() { const o = official(); return {percent_estimate: +o.percent.toFixed(1), complete: o.done, of: o.lines.length, lines: o.lines.map(l => ({id: l.id, group: l.group, name: l.name, have: l.value, need: l.target, total: l.total, note: l.note, map_categories: l.map}))}; },
   set_progress({line, value}) { const l = CK.lines.find(x => x.id === line); if (!l) return {error: "unknown line; use an id from official_100"}; setCount(line, value); return {line, have: lineValue(l), need: l.target, percent_estimate: +official().percent.toFixed(1)}; },
-  hard_100() { let g = 0, t = 0; for (const l of LOC.values()) if (COMPLETION.has(groupOf(l.cat || "landmarks"))) { t++; if (FOUND.has(l.ref)) g++; } const h = hardTotals(g, t); return {done: h.got, total: h.tot, percent: +pct(h.got, h.tot).toFixed(1), lists: CK.lists.map(L => ({name: L.name, done: L.groups.flatMap(x => x.items).filter(i => FOUND.has(i.ref)).length, total: L.groups.flatMap(x => x.items).length}))}; },
+  hard_100() { let g = 0, t = 0; for (const l of LOC.values()) if (isCounted(l.cat || "landmarks")) { t++; if (FOUND.has(l.ref)) g++; } const h = hardTotals(g, t); return {done: h.got, total: h.tot, percent: +pct(h.got, h.tot).toFixed(1), lists: CK.lists.map(L => ({name: L.name, done: L.groups.flatMap(x => x.items).filter(i => FOUND.has(i.ref)).length, total: L.groups.flatMap(x => x.items).length}))}; },
   missables({chapter, character, query} = {}) {
     if (!MS) return {error: "the missables list is not available in this build"};
     const nq = norm(query), skip = new Set("the before can miss what start starting mission i a of in do to any all missable missables point points no return".split(" ")), toks = nq.split(" ").filter(t => t.length > 1 && !skip.has(t));
@@ -350,7 +350,7 @@ function popupFor(items) {
   const l = items[0];
   if (items.length === 1) {
     const where = [l.district, l.area !== l.district ? l.area : ""].filter(Boolean).join(", ");
-    return `<div class="pop"><h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${COMPLETION.has(groupOf(l.cat || "landmarks")) ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
+    return `<div class="pop"><h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${isCounted(l.cat || "landmarks") ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
   }
   return `<div class="pop"><h3>${items.length} ${esc(catName(l))}</h3><p class="where">${esc(l.district)} · approximate spots</p><ol>${items.map(i => `<li>${esc(i.name)}</li>`).join("")}</ol></div>`;
 }
@@ -375,11 +375,16 @@ function padding() { // keep answers clear of the panel/sheet and the map button
 }
 // to one point, in the middle of what the panel leaves free. An offset, as padding would stick to the map; and flyTo drops both when motion is reduced
 function flyTo(center, ms) { const p = padding(), o = {center, zoom: Math.max(map.getZoom(), 14.2), duration: ms, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2]}; matchMedia("(prefers-reduced-motion: reduce)").matches ? map.easeTo(o) : map.flyTo(o); }
-let resultTitle = "", resultCount = 0;
+let resultTitle = "", resultCount = 0, resultItems = [], keepFound = true;
+function filterResult() { // Hide Found takes found places out of an answer too, but not the one place asked for, nor the stops of a drive
+  const hide = F.hideFound && !keepFound, on = ["!", ["in", ["get", "refs"], ["literal", [...FOUND]]]];
+  resultCount = hide ? resultItems.filter(l => !FOUND.has(l.ref)).length : resultItems.length;
+  for (const [id, own] of [["r-blips", null], ["r-dot", ["has", "num"]], ["r-num", ["has", "num"]]]) if (map.getLayer(id)) map.setFilter(id, hide ? own ? ["all", own, on] : on : own);
+}
 function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null, stops = false, at = []}) {
   let items = refs.map(r => LOC.get(r)).filter(Boolean);
   for (const cat of categories) items.push(...[...LOC.values()].filter(l => l.cat === cat && (!within.length || within.some(w => inDistrict(l, w)))));
-  if (checklist) items.push(...[...LOC.values()].filter(l => COMPLETION.has(groupOf(l.cat || "landmarks")) && (!within.length || within.some(w => inDistrict(l, w)))));
+  if (checklist) items.push(...[...LOC.values()].filter(l => isCounted(l.cat || "landmarks") && (!within.length || within.some(w => inDistrict(l, w)))));
   items = [...new Map(items.map(l => [l.ref, l])).values()].filter(l => l.x != null && !(unfound && FOUND.has(l.ref)));
   const feats = toFeatures(items); if (stops) feats.forEach(f => f.properties.num = String(refs.indexOf(f.properties.refs.split(",")[0]) + 1));
   const polys = path ? [] : highlight.map(h => SEC.get(norm(h))).filter(Boolean); // borders would only hide the route
@@ -390,7 +395,7 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   const ends = !path ? [] : at.map((p, i) => ({p, i})).filter(({p, i}) => i ? !pinned(p) : !at.slice(1).some(q => Math.hypot(q.x - p.x, q.y - p.y) < 60)) // back where it started: the number is enough
     .map(({p, i}) => ({type: "Feature", geometry: {type: "Point", coordinates: ll(p.x, p.y)}, properties: i ? num(i) : {start: 1}}));
   map.getSource("ends")?.setData(FC(ends)); map.getSource("result")?.setData(FC(feats));
-  resultTitle = title || ""; resultCount = items.length; renderBar();
+  resultTitle = title || ""; resultItems = items; keepFound = !!path || stops || items.length === 1 || items.every(l => FOUND.has(l.ref)); filterResult(); renderBar();
   const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
   popup?.remove();
   if (pts.length === 1) flyTo(pts[0], 1100);
@@ -401,18 +406,7 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
 function clearResult() { draw({}); map.getSource("sel")?.setData(FC()); }
 
 /* ---------- filters ---------- */
-// Groups as in Open GTA 6 Map's categories.json. Collectibles, activities and crime make up the 100% checklist.
-const KIND_GROUP = {flamingo: "collectibles", card: "collectibles", scoop: "collectibles", waink: "collectibles", magazine: "collectibles", underwater: "collectibles", kenton: "collectibles",
-  playlist: "collectibles", loot: "collectibles", doubloon: "collectibles", watch: "collectibles", clothing: "collectibles", package: "collectibles", meteorite: "collectibles", treasure: "collectibles",
-  bottle: "collectibles", bookswap: "collectibles", mural: "collectibles", streetart: "collectibles", vehicle: "collectibles",
-  meditation: "activities", hoop: "activities", bret: "activities", stunt: "activities", race: "activities", drone: "activities", range: "activities", arcade: "activities", bridge: "activities",
-  knife: "activities", basejump: "activities", fishing: "activities", hunting: "activities", event: "activities",
-  gang: "crime", bank: "crime", smash: "crime", store: "crime", fence: "crime", kittylab: "crime", safe: "crime", towatm: "crime", payday: "crime", weapon: "crime",
-  roadworks: "places", safehouse: "places", shop: "places", food: "places", hotel: "places", transport: "places", civic: "places", leisure: "places", nature: "places", building: "places", landmarks: "places",
-  easteregg: "other", other: "other"};
-const GROUP_ORDER = ["collectibles", "activities", "crime", "places", "other"];
-const COMPLETION = new Set(["collectibles", "activities", "crime"]);
-const groupOf = slug => KIND_GROUP[slug.split(":")[0]] || "other";
+const GROUP_ORDER = ["Collectibles", "Activities", "Crime", "Places", "Other"]; // the data's groups; the first three make up Hard 100% (isCounted in web/answers.js)
 
 /* ---------- 100% progress: found items, kept in this browser only ---------- */
 const FOUND = new Set(savedList("found"));
@@ -449,13 +443,13 @@ function foundChanged() {
 const F = {cats: new Set(savedList("filters")), district: store.get("filterDistrict") || "", hideFound: store.get("hideFound") === "1"};
 function applyFilters() {
   const expr = ["all", ["in", ["get", "cat"], ["literal", [...F.cats]]]];
-  if (F.district) expr.push(["in", norm(F.district), ["get", "dk"]]);
+  if (F.district) expr.push(["in", `|${norm(F.district)}|`, ["get", "dk"]]);
   if (F.hideFound && FOUND.size) expr.push(["!", ["in", ["get", "refs"], ["literal", [...FOUND]]]]);
   store.set("hideFound", F.hideFound ? "1" : null);
   if (map.getLayer("f-blips")) map.setFilter("f-blips", expr);
   store.set("filters", JSON.stringify([...F.cats])); store.set("filterDistrict", F.district || null);
   $("#fcount").textContent = F.cats.size ? F.cats.size : ""; $("#fclear").parentElement.hidden = !F.cats.size && !F.district;
-  renderFilterCounts(); renderBar(); // the bar shows what the count finds
+  renderFilterCounts(); filterResult(); renderBar(); // the bar shows what the count finds
 }
 let countCache = null;
 const CHEV = `<svg aria-hidden="true" class="chev" viewBox="0 0 8 13" width="8" height="13"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -466,10 +460,10 @@ function renderFilterCounts() {
   const n = new Map(), f = new Map(); let tot = 0, got = 0;
   for (const l of LOC.values()) { const c = l.cat || "landmarks"; if (F.district && !inDistrict(l, F.district)) continue;
     n.set(c, (n.get(c) || 0) + 1); const done = FOUND.has(l.ref); if (done) f.set(c, (f.get(c) || 0) + 1);
-    if (COMPLETION.has(groupOf(c))) { tot++; if (done) got++; } }
-  countCache = n;
+    if (isCounted(c)) { tot++; if (done) got++; } }
+  countCache = F.hideFound ? new Map([...n].map(([c, k]) => [c, k - (f.get(c) || 0)])) : n;
   renderHundred(got, tot);
-  document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = COMPLETION.has(groupOf(s));
+  document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = isCounted(s);
     r.querySelector(".acc").textContent = track ? `${d.toLocaleString()}/${k.toLocaleString()}` : k.toLocaleString();
     r.classList.toggle("zero", !k); r.classList.toggle("nohere", !!F.district && !k && !F.cats.has(s)); r.classList.toggle("done", track && k > 0 && d === k);
     const mb = r.querySelector(".minibar i"); if (mb) mb.style.setProperty("--p", `${pct(d, k)}%`);
@@ -537,15 +531,14 @@ function renderCheckList(id) {
       `<li class="it${FOUND.has(i.ref) ? " got" : ""}" data-ref="${i.ref}"><input type="checkbox" class="check fd" aria-label="${esc(i.name)} done"${FOUND.has(i.ref) ? " checked" : ""}><button type="button" class="go"><b>${esc(i.name)}</b></button></li>`).join("")}</ul></section>`).join("");
   $("#flist").scrollTop = 0; showView("list");
 }
-const GROUP_NAMES = {collectibles: "Collectibles", activities: "Activities", crime: "Crime", places: "Places", other: "Other"};
 function buildFilterPanel() {
   const cats = [...D.categories, {slug: "landmarks", name: "Landmarks and named places"}];
   const by = new Map(); for (const c of cats) { const g = groupOf(c.slug); (by.get(g) || by.set(g, []).get(g)).push(c); }
   const order = GROUP_ORDER.filter(g => by.has(g));
   const rows = (g, body) => by.get(g).sort((a, b) => a.name.localeCompare(b.name)).map(body).join("");
-  $("#fgroups").innerHTML = order.map(g => `<section class="fgroup"><p class="sechead"><span>${GROUP_NAMES[g] || esc(g)}</span><button class="gall" type="button">Show All</button></p><ul class="list inset">${rows(g, c =>
+  $("#fgroups").innerHTML = order.map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span><button class="gall" type="button">Show All</button></p><ul class="list inset">${rows(g, c =>
     `<li class="frow tap" data-slug="${esc(c.slug)}"><button class="vis" type="button" aria-pressed="false" aria-label="Show ${esc(c.name)} on the map">${EYE}</button><img class="ic" src="${iconURL(c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(c.name)}</b></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(c.name)}">${CHEV}</button></li>`)}</ul></section>`).join("");
-  $("#pgroups").innerHTML = order.filter(g => COMPLETION.has(g)).map(g => `<section class="fgroup"><p class="sechead"><span>${GROUP_NAMES[g]}</span></p><ul class="list inset">${rows(g, c =>
+  $("#pgroups").innerHTML = order.filter(g => isCounted(by.get(g)[0].slug)).map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span></p><ul class="list inset">${rows(g, c =>
     `<li class="frow tap" data-slug="${esc(c.slug)}"><img class="ic" src="${iconURL(c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(c.name)}</b><span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(c.name)}">${CHEV}</button></li>`)}</ul></section>`).join("");
   const opts = [...new Set([...D.sections.map(s => s.name), ...D.sections.map(s => s.municipality).filter(Boolean)])].sort();
   for (const sel of document.querySelectorAll("[data-area]")) sel.innerHTML = `<option value="">Everywhere</option>` + opts.map(o => `<option${o === F.district ? " selected" : ""}>${esc(o)}</option>`).join("");
@@ -571,7 +564,7 @@ function buildFilterPanel() {
 /* every item of one category: the index */
 let listSlug = null;
 function renderList(slug) {
-  listSlug = slug; const c = CAT.get(slug) || {name: "Landmarks and named places"}, track = COMPLETION.has(groupOf(slug));
+  listSlug = slug; const c = CAT.get(slug) || {name: "Landmarks and named places"}, track = isCounted(slug);
   const items = [...LOC.values()].filter(l => (l.cat || "landmarks") === slug && (!F.district || inDistrict(l, F.district)))
     .sort((a, b) => (a.district || "~").localeCompare(b.district || "~") || a.name.localeCompare(b.name, undefined, {numeric: true}));
   const done = items.filter(l => FOUND.has(l.ref)).length;
@@ -617,7 +610,7 @@ const locks = (n, list) => { const k = list.filter(m => n.locks.includes(m.id)).
 function renderMiss() {
   if (!MS) { $("#mlist").innerHTML = `<p class="empty">The missables list isn’t available in this build.</p>`; return; }
   const all = [...new Set(MS.missables.map(m => m.chapter).filter(c => c != null))].sort((a, b) => a - b), chs = all.filter(c => !mchap || c === mchap);
-  const rows = MS.missables.filter(m => (!mchar || m.character === "either" || m.character === mchar) && (!mchap || m.chapter == null || m.chapter === mchap));
+  const rows = MS.missables.filter(m => (!mchar || m.character === "either" || m.character === mchar) && inChapter(m, mchap));
   $("#mchap").style.gridTemplateColumns = `repeat(${all.length + 1}, 1fr)`; $("#mchap").innerHTML = [0, ...all].map(c => `<button type="button" role="tab" data-chap="${c}" aria-selected="${c === mchap}"${c ? ` aria-label="Chapter ${c}"` : ""}>${c ? "Ch. " + c : "All"}</button>`).join("");
   const done = rows.filter(m => FOUND.has("m:" + m.id)).length;
   let h = `<p class="secfoot" style="margin-top:10px">${done} of ${rows.length} handled. ${mchap ? "Other chapters may give away the story." : "May give away the story."}</p>`;
@@ -628,7 +621,7 @@ function renderMiss() {
   }
   if (!rows.length) h += `<p class="empty">Nothing for ${esc(mchar)} yet.</p>`;
   if (MS.sets?.length) h += `<section class="fgroup"><p class="sechead"><span>Collections</span></p><ul class="list inset items">${MS.sets.map(x => `<li class="it mset" data-sid="${esc(x.id)}"><div class="mbody"><button type="button" class="go"><b>${esc(x.name)}${x.total ? ` · ${x.total}` : ""}</b>${x.note ? `<small>${esc(x.note)}</small>` : ""}${x.reward ? `<small>Reward: ${esc(x.reward)}</small>` : ""}</button>${x.sources?.length ? `<div class="src">${msrc(x.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
-  if (MS.tips?.length) h += `<section class="fgroup"><p class="sechead"><span>Tips</span></p><ul class="list inset items">${MS.tips.map(t => `<li><div class="mbody"><span class="mtip">${esc(t.text)}</span>${t.sources?.length ? `<div class="src">${msrc(t.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
+  const tips = MS.tips?.filter(t => inChapter(t, mchap)) || []; if (tips.length) h += `<section class="fgroup"><p class="sechead"><span>Tips</span></p><ul class="list inset items">${tips.map(t => `<li><div class="mbody"><span class="mtip">${esc(t.text)}</span>${t.sources?.length ? `<div class="src">${msrc(t.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
   h += `<p class="secfoot">${esc(MS.credit || "")}</p>`;
   const sc = $("#missview .scroll").scrollTop; $("#mlist").innerHTML = h; $("#missview .scroll").scrollTop = sc;
   document.querySelectorAll("#mchar button").forEach(b => b.setAttribute("aria-selected", b.dataset.char === mchar));
@@ -1177,7 +1170,7 @@ mapReady.then(() => {
 const rows = c => Array.isArray(c) ? c : Object.values(c)[0].map((_, i) => { const r = {}; for (const k in c) if (c[k][i] != null) r[k] = c[k][i]; return r; });
 try {
   const [rules, d, vec, rw, ms, ck] = await Promise.all([mapReady.then(() => import("./answers.js")), mapReady.then(() => data("locations", progress)), ...EXTRAS]);
-  rules.load({places: {...d, locations: rows(d.locations), landmarks: rows(d.landmarks)}, works: rw, missables: ms, checklist: ck}, {FOUND, official, lineValue, counts: slug => COMPLETION.has(groupOf(slug)), roads: roadsSoon});
+  rules.load({places: {...d, locations: rows(d.locations), landmarks: rows(d.landmarks)}, works: rw, missables: ms, checklist: ck}, {FOUND, official, lineValue, roads: roadsSoon});
   SHARED(rules);
 
   const pt = (c, props) => ({type: "Feature", geometry: {type: "Point", coordinates: c}, properties: props});

@@ -7,6 +7,7 @@ struct MapLayer: Equatable {
     var items: [MapItem]
     var highlight: [String]      // section names to outline
     var numbered = false         // the stops of a route, in order
+    var keepsFound = false       // Hide Found leaves these alone: the one place you asked for, or the stops of a drive
     var fitID = UUID()
     static let empty = MapLayer(title: "", items: [], highlight: [])
 }
@@ -145,6 +146,7 @@ final class AtlasModel {
         trip = nil
         var l = layer
         l.fitID = UUID()
+        l.keepsFound = l.keepsFound || l.numbered || l.items.count == 1 || l.items.allSatisfy { found.contains($0.ref) }
         self.layer = l
         if let s = selected, !l.items.contains(where: { $0.ref == s.ref }) { selected = nil }
     }
@@ -215,7 +217,7 @@ final class AtlasModel {
 
     /// What there is to find: the pins showing, or everything that counts, minus what's found.
     private func targets(_ from: [MapItem]) -> [MapItem] {
-        let pool = from.isEmpty ? (data?.itemsByCat ?? [:]).filter { Checklist.counts($0.key) }.values.flatMap { $0 } : from
+        let pool = from.isEmpty ? (data?.itemsByCat ?? [:]).filter { data?.counts($0.key) == true }.values.flatMap { $0 } : from
         return pool.filter { !found.contains($0.ref) }
     }
     func nearest(to p: CGPoint, _ n: Int) -> [MapItem] {
@@ -283,7 +285,7 @@ final class AtlasModel {
     // MARK: trips
 
     func go(_ t: Trip) {
-        if trip != t { show(MapLayer(title: t.calls.isEmpty ? t.to.name : "\(t.from.name) to \(t.to.name)", items: t.calls.isEmpty ? t.to.item.map { [$0] } ?? layer.items : t.calls.compactMap(\.spot.item), highlight: [])) }
+        if trip != t { show(MapLayer(title: t.calls.isEmpty ? t.to.name : "\(t.from.name) to \(t.to.name)", items: t.calls.isEmpty ? t.to.item.map { [$0] } ?? layer.items : t.calls.compactMap(\.spot.item), highlight: [], keepsFound: true)) }
         selected = nil
         withAnimation(.snappy) { trip = t; if phone, mode != .ask { panelOpen = false } }
         mapCommand = MapCommand(kind: .frame(t.path))
@@ -377,15 +379,18 @@ final class AtlasModel {
     private func rebuild() {
         guard let data else { return }
         var seen = Set<String>(), out: [MapItem] = []
-        func add(_ i: MapItem) {
-            if hideFound, found.contains(i.ref) { return }
+        func add(_ i: MapItem, _ keep: Bool) {
+            if hideFound, !keep, found.contains(i.ref) { return }
             if seen.insert(i.ref).inserted { out.append(i) }
         }
-        layer.items.forEach(add)
-        for c in cats { items(in: c, data).forEach(add) }
+        layer.items.forEach { add($0, layer.keepsFound) }
+        for c in cats { items(in: c, data).forEach { add($0, false) } }
         shown = out
         shownID = UUID()
     }
+
+    /// How many of the pins that were asked for are on the map.
+    var layerCount: Int { hideFound && !layer.keepsFound ? layer.items.filter { !found.contains($0.ref) }.count : layer.items.count }
 
     private func items(in slug: String, _ data: AtlasData) -> [MapItem] {
         let all = data.itemsByCat[slug] ?? []
@@ -404,17 +409,10 @@ final class AtlasModel {
 
     private func recount() {
         guard let data else { return }
-        var out: [String: (found: Int, total: Int)] = [:]
-        for slug in data.itemsByCat.keys {
-            let its = items(in: slug, data)
-            out[slug] = (its.reduce(0) { $0 + (found.contains($1.ref) ? 1 : 0) }, its.count)
-        }
-        counts = out
+        counts = data.tally(refsInArea(data), found: found)
     }
 
-    var overall: (found: Int, total: Int) {
-        counts.reduce(into: (0, 0)) { a, c in if Checklist.counts(c.key) { a.0 += c.value.found; a.1 += c.value.total } }
-    }
+    var overall: (found: Int, total: Int) { data?.overall(counts) ?? (0, 0) }
 
     func toggle(_ slug: String) { if cats.contains(slug) { cats.remove(slug) } else { cats.insert(slug) } }
 
@@ -426,7 +424,7 @@ final class AtlasModel {
         recount()
         if hideFound { rebuild() }
         if on, refs.count == 1 {
-            let whole = counts.first { c in c.value.total > 1 && c.value.found == c.value.total && (was[c.key]?.found ?? 0) < c.value.total && Checklist.counts(c.key) }
+            let whole = counts.first { c in c.value.total > 1 && c.value.found == c.value.total && (was[c.key]?.found ?? 0) < c.value.total && data?.counts(c.key) == true }
             if let w = whole, let c = data?.categoryBySlug[w.key] { pass("all found", c.name) }
         }
     }
@@ -438,43 +436,12 @@ final class AtlasModel {
         UserDefaults.standard.set(typed, forKey: "lineCounts")
     }
 
-    private func pins(_ l: Hundred.Line) -> [MapItem] {
-        (l.auto ?? []).flatMap { data?.itemsByCat[$0] ?? [] }.filter { i in !(l.skip ?? []).contains { i.name.contains($0) } }
-    }
-    private func ticked(_ l: Hundred.Line) -> Int {
-        func all(_ id: String) -> [Hundred.Group] { hundred.lists.first { $0.id == id }?.groups ?? [] }
-        switch l.id {
-        case "challenges": return all("challenges").flatMap(\.items).filter { found.contains($0.ref) }.count
-        case "story": return all("story").filter { $0.items.allSatisfy { found.contains($0.ref) } }.count
-        default: return l.auto == nil ? 0 : pins(l).reduce(0) { $0 + (found.contains($1.ref) ? 1 : 0) }
-        }
-    }
-    func value(_ l: Hundred.Line) -> Int { max(typed[l.id] ?? 0, ticked(l)) }
-
-    /// The game's own list, as an estimate: the mean of each line's progress (capped at its target), counting every line equally.
-    /// The game weights its lines differently, so this is close but not exact.
-    var official: (percent: Double, done: Int) {
-        guard !hundred.lines.isEmpty else { return (0, 0) }
-        var sum = 0.0, done = 0
-        for l in hundred.lines {
-            let v = value(l)
-            sum += min(1, Double(v) / Double(max(l.target, 1)))
-            if v >= l.target { done += 1 }
-        }
-        return (sum / Double(hundred.lines.count) * 100, done)
-    }
-
-    /// Everything: every place on the map, mission, challenge and trophy, and every counter at its maximum.
-    var hardTotals: (found: Int, total: Int) {
-        var (got, tot) = (overall.found, overall.total)
-        for i in hundred.lists.flatMap({ $0.groups.flatMap(\.items) }) { tot += 1; if found.contains(i.ref) { got += 1 } }
-        for l in hundred.lines {
-            if l.auto != nil, area.isEmpty { got += max(0, min(value(l), pins(l).count) - ticked(l)) }       // typed beyond what's ticked
-            else if l.id == "challenges" { got += max(0, min(value(l), l.full) - ticked(l)) }
-            if let h = l.hard { tot += h; got += Int(Double(h) * min(1, Double(value(l)) / Double(l.full))) }
-        }
-        return (got, tot)
-    }
+    private var progress: Hundred.Progress? { data.map { .init(data: $0, found: found, typed: typed) } }
+    func value(_ l: Hundred.Line) -> Int { progress.map { hundred.value(l, $0) } ?? 0 }
+    /// How far through the game's own list.
+    var official: (percent: Double, done: Int) { progress.map(hundred.official) ?? (0, 0) }
+    /// How far through everything.
+    var hardTotals: (found: Int, total: Int) { progress.map { hundred.hardTotals($0, places: overall, everywhere: area.isEmpty) } ?? (0, 0) }
 
     func showOnMap(_ l: Hundred.Line) {
         let its = (l.map ?? []).flatMap { data?.itemsByCat[$0] ?? [] }.filter { !found.contains($0.ref) }
@@ -489,7 +456,7 @@ final class AtlasModel {
     func showWhatsLeft() {
         guard let data else { return }
         if hard {
-            let left = data.itemsByCat.keys.filter(Checklist.counts).flatMap { items(in: $0, data) }.filter { !found.contains($0.ref) }
+            let left = data.itemsByCat.keys.filter(data.counts).flatMap { items(in: $0, data) }.filter { !found.contains($0.ref) }
             show(MapLayer(title: "What’s Left" + (area.isEmpty ? "" : " in \(area)"), items: left, highlight: data.sectionNames(matching: area)))
         } else {
             let cats = Set(hundred.lines.filter { value($0) < $0.target }.flatMap { $0.map ?? [] })

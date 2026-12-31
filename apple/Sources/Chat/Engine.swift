@@ -46,8 +46,7 @@ final class AtlasEngine: @unchecked Sendable {
     }
 
     func describeDistrict(name: String) -> String {
-        let n = TextUtil.normalise(name).trimmingCharacters(in: .whitespaces)
-        let secs = data.sections.filter { TextUtil.normalise($0.name).contains(n) || TextUtil.normalise($0.municipality ?? "") == n }
+        let known = data.sectionNames(matching: name), secs = data.sections.filter { known.contains($0.name) }
         let inD = data.items.filter { $0.kind == .location && data.matchesDistrict($0, name) }
         if secs.isEmpty && inD.isEmpty { return "unknown district. known: " + data.districtNames.joined(separator: ", ") }
         var out = ""

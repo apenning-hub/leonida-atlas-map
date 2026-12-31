@@ -14,9 +14,9 @@ final class RoadworksTests: XCTestCase {
         let sites = data.itemsByCat["roadworks"] ?? []
         XCTAssertEqual(sites.count, 6)
         XCTAssertTrue(sites.allSatisfy { $0.cat == "roadworks" && $0.ref.hasPrefix("g:roadworks-") && !$0.approximate })
-        XCTAssertEqual(Checklist.group("roadworks"), "places")
-        XCTAssertFalse(Checklist.counts("roadworks"))
-        let counted = data.items.filter { Checklist.counts($0.cat) }
+        XCTAssertEqual(data.group("roadworks"), "places")
+        XCTAssertFalse(data.counts("roadworks"))
+        let counted = data.items.filter { data.counts($0.cat) }
         XCTAssertTrue(counted.isEmpty)
 
         // the app still loads without roadworks.json

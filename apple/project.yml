@@ -117,6 +117,7 @@ targets:
       - path: Sources/Data/TextUtil.swift
       - path: Sources/Data/AtlasData.swift
       - path: Sources/Data/Models.swift
+      - path: Sources/Data/Hundred.swift
       - path: Sources/Data/PlaceIndex.swift
       - path: Sources/Data/Roads.swift
       - path: Sources/Data/Tour.swift

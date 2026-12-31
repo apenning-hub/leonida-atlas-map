@@ -60,7 +60,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         c.evaluateScript("""
         var NOW = {values: {}}, OUT = null; const spot3 = p => p.r == null ? [p.x, p.y] : [p.x, p.y, p.r];
         { const [places, works, missables, checklist] = FILES.map(f => JSON.parse(f)); FILES = null;
-          load({places, works, missables, checklist}, {lineValue: l => NOW.values[l.id] || 0, counts: slug => NOW.counts.includes(slug),
+          load({places, works, missables, checklist}, {lineValue: l => NOW.values[l.id] || 0,
             official: () => ({percent: NOW.percent, done: NOW.done, lines: CK.lines.map(l => ({...l, value: NOW.values[l.id] || 0}))}),
             roads: () => !NOW.roads ? null : {get signs() { return roadSigns(); }, trip: (a, c) => driveTo(spot3(a), spot3(c)), times: (p, all) => driveTimes(p.x, p.y, all.map(q => q.x), all.map(q => q.y))}}); }
         function ask(q, now) {
@@ -81,7 +81,7 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         LowMemory.lend(); defer { LowMemory.keep() }
         #endif
         self.now = now
-        var n: [String: Any] = ["found": Array(now.found), "percent": now.percent, "done": now.done, "values": now.values, "roads": now.roads != nil, "counts": Self.counted(js)]
+        var n: [String: Any] = ["found": Array(now.found), "percent": now.percent, "done": now.done, "values": now.values, "roads": now.roads != nil]
         if let m = now.me { n["me"] = ["x": m.x, "y": m.y] }
         n["selected"] = now.selected
         js.exception = nil
@@ -114,13 +114,6 @@ final class QuickAnswers: @unchecked Sendable {        // one question at a time
         return js.evaluateScript("book().get(keyOf(SAID))?.cat").flatMap { $0.isString ? $0.toString() : nil }
     }
 
-    /// The kinds of place that count towards 100%.
-    private static func counted(_ js: JSContext) -> [String] {
-        if let c = js.objectForKeyedSubscript("COUNTED"), c.isArray { return c.toArray() as? [String] ?? [] }
-        let all = (js.evaluateScript("[...CAT.keys()]")?.toArray() as? [String] ?? []).filter(Checklist.counts)
-        js.setObject(all, forKeyedSubscript: "COUNTED" as NSString)
-        return all
-    }
 }
 
 /// An answer the way it's shown: bold where the rules say so and, as on the web (linkUp in web/app.js), a place's name that shows its pin

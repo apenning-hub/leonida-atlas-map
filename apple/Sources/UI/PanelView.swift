@@ -102,7 +102,7 @@ struct FiltersView: View {
     @State private var find = ""
 
     private func cats(_ g: String) -> [Category] {
-        (atlas.data?.categories ?? []).filter { atlas.data?.itemsByCat[$0.slug] != nil && Checklist.group($0.slug) == g && (find.isEmpty || $0.name.localizedCaseInsensitiveContains(find)) && atlas.listed($0.slug, finding: !find.isEmpty) }
+        (atlas.data?.categories ?? []).filter { atlas.data?.itemsByCat[$0.slug] != nil && atlas.data?.group($0.slug) == g && (find.isEmpty || $0.name.localizedCaseInsensitiveContains(find)) && atlas.listed($0.slug, finding: !find.isEmpty) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
@@ -204,7 +204,7 @@ struct ChecklistView: View {
                     }
                     ForEach(["collectibles", "activities", "crime"], id: \.self) { g in
                         Section(Checklist.title(g)) {
-                            ForEach((atlas.data?.categories ?? []).filter { Checklist.group($0.slug) == g && (atlas.counts[$0.slug]?.total ?? 0) > 0 }.sorted { $0.name < $1.name }) { c in
+                            ForEach((atlas.data?.categories ?? []).filter { atlas.data?.group($0.slug) == g && (atlas.counts[$0.slug]?.total ?? 0) > 0 }.sorted { $0.name < $1.name }) { c in
                                 let n = atlas.counts[c.slug] ?? (0, 0)
                                 row(c.name, note: nil, slug: c.slug, found: n.found, total: n.total) { atlas.openCategory = c }
                             }
@@ -334,7 +334,7 @@ struct CategoryList: View {
         let items = atlas.items(in: category.slug)
         let groups = Dictionary(grouping: items) { category.slug == "kenton" ? $0.name.split(separator: "(").last.map { $0.replacingOccurrences(of: ")", with: "") } ?? "" : $0.district.isEmpty ? "Elsewhere" : $0.district }
             .map { ($0.key, $0.value.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }.sorted { $0.0 < $1.0 }
-        let ticks = Checklist.counts(category.slug)
+        let ticks = atlas.data?.counts(category.slug) ?? false
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 BlipView(style: Blip.style(for: category.slug), size: 34)

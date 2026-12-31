@@ -17,7 +17,7 @@ struct MissablesView: View {
                     Picker("Chapter", selection: $chapter) { Text("All").tag(0).accessibilityLabel("All chapters"); ForEach(m.chapters, id: \.self) { Text("Ch. \($0)").tag($0).accessibilityLabel("Chapter \($0)") } }
                 }
                 .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.bottom, 8)
-                let groups = m.groups(chapter: chapter, who: who, later: false), rows = groups.flatMap(\.rows)
+                let groups = m.groups(chapter: chapter, who: who), rows = groups.flatMap(\.rows)
                 List {
                     Section {
                         let left = rows.filter { !atlas.found.contains($0.tick) }.count
@@ -36,6 +36,18 @@ struct MissablesView: View {
                     let tips = m.tips(chapter: chapter)
                     if !tips.isEmpty {
                         Section("Good to Know") { ForEach(tips) { t in Label { Text(t.text).font(.callout) } icon: { Image(systemName: "lightbulb").foregroundStyle(.yellow) } } }
+                    }
+                    if !m.sets.isEmpty {
+                        Section("Collections") {
+                            ForEach(m.sets) { x in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(x.name + (x.total.map { " · \($0)" } ?? "")).font(.body.weight(.medium))
+                                    if let n = x.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                                    if let r = x.reward { Text("Reward: \(r)").font(.callout).foregroundStyle(.secondary) }
+                                }
+                                .padding(.vertical, 2).accessibilityElement(children: .combine)
+                            }
+                        }
                     }
                     if let c = m.credit { Section { Text(c).font(.caption).foregroundStyle(.secondary) } }
                 }
