@@ -16,7 +16,7 @@ struct TripCard: View {
                 Spacer()
                 if live { Button { withAnimation(.snappy) { atlas.trip = nil } } label: { Image(systemName: "xmark").fontWeight(.bold).finger() }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Close trip") }
             }
-            Text("to \(trip.to.name)").font(.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(trip.goal).font(.callout.weight(.semibold)).lineLimit(trip.calls.isEmpty ? 2 : 3).fixedSize(horizontal: false, vertical: true)
             GeometryReader { g in
                 let all = max(1, trip.kinds.reduce(0, +))
                 ZStack(alignment: .leading) {
@@ -66,7 +66,7 @@ struct RaceCard: View {
                         .frame(maxHeight: .infinity)
                     }
                     .frame(height: 10)
-                Text("to \(race.trip.to.name)").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(race.trip.goal).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 HStack {
                     Button { atlas.endRace(there: true) } label: { Label("I’m There", systemImage: "flag.checkered").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).disabled(gone < 1).keyboardShortcut(.return, modifiers: .command)
                     Button("Cancel") { atlas.endRace(there: false) }.buttonStyle(.bordered)

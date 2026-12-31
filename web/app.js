@@ -88,7 +88,9 @@ function styleLayers() {
     {id: "section-line", type: "line", source: "borders", minzoom: 10.5, layout: {...vis(outlines), "line-cap": "round"}, paint: {...dots, "line-width": LINEAR([10.5, 1.3], [15, 2.6]), "line-opacity": LINEAR([10.5, 0], [11.5, .5])}},
     {id: "hl-fill", type: "fill", source: "hl", paint: {"fill-color": "#007AFF", "fill-opacity": 0.1}},
     {id: "hl-line", type: "line", source: "hl", paint: {"line-color": "#007AFF", "line-width": 2.5}},
-    {id: "route", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": "#007AFF", "line-width": LINEAR([8, 3], [14, 7]), "line-opacity": 0.85}},
+    // a route is solid with a light edge, so it stands out from the water and where it runs back along itself it is still one line
+    {id: "route-edge", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": "#fff", "line-width": LINEAR([8, 7], [14, 12])}},
+    {id: "route", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": "#0062E0", "line-width": LINEAR([8, 4], [14, 7.5])}},
     // names: the lower a layer is in this list, the earlier it is placed, so where two would collide the bigger place keeps its name
     names("landmark-minor", 4, 15, 10.5, T.label), names("landmark-label", 3, 14.2, 11, T.label),
     {id: "shield", type: "symbol", source: "shields", minzoom: 8.4, maxzoom: 14,
@@ -105,6 +107,9 @@ function styleLayers() {
     {id: "region-label", type: "symbol", source: "regions-pts", maxzoom: 12.2,
       layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([7.9, 10.5], [8.1, 11.2], [11, 17]), "text-letter-spacing": 0.14, "text-max-width": ["step", ["zoom"], 5, 8.8, 10], "text-padding": 3, "text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], ANCHORS("right", "center"), ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"},
       paint: {"text-color": T.region, "text-halo-color": T.halo, "text-halo-width": 2, "text-opacity": LINEAR([11.9, 1], [12.2, 0])}},
+    // where a route starts (a ring), stops (numbered as in the answer) and ends
+    {id: "route-end", type: "circle", source: "ends", paint: {"circle-radius": ["case", ["has", "num"], 9.5, 6], "circle-color": ["case", ["has", "start"], "#fff", "#0062E0"], "circle-stroke-color": ["case", ["has", "start"], "#0062E0", "#fff"], "circle-stroke-width": ["case", ["has", "start"], 3.5, 2]}},
+    {id: "route-num", type: "symbol", source: "ends", filter: ["has", "num"], layout: {"text-field": ["get", "num"], "text-font": ["Noto Sans Bold"], "text-size": 11.5, "text-allow-overlap": true, "text-ignore-placement": true}, paint: {"text-color": "#fff"}},
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
     {id: "r-blips", type: "symbol", source: "result",
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false]}},
@@ -362,28 +367,32 @@ const panelOpen = () => !$(".app").classList.contains("nopanel");
 function padding() { // keep answers clear of the panel/sheet and the map buttons
   const P = $("#panel").getBoundingClientRect(), W = innerWidth, H = innerHeight;
   if (side.matches) return {top: 60, left: beside() ? P.right + 24 : 30, right: 64, bottom: 90};
-  if (narrow.matches) { const vis = Math.max(0, H - P.top); return {top: 70, left: 30, right: 64, bottom: Math.min(H * .6, vis + 24)}; }
+  if (narrow.matches) { const vis = Math.max(0, $("#panel").offsetHeight - sheetY(detent)); /* where it will stand: it may still be sliding there */ return {top: 70, left: 30, right: 64, bottom: Math.min(H * .6, vis + 24)}; }
   return {top: 70, left: panelOpen() ? Math.min(W * .6, $("#panel").offsetWidth + 40) : 40, right: 70, bottom: 110};
 }
 // to one point, in the middle of what the panel leaves free. An offset, as padding would stick to the map; and flyTo drops both when motion is reduced
 function flyTo(center, ms) { const p = padding(), o = {center, zoom: Math.max(map.getZoom(), 14.2), duration: ms, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2]}; matchMedia("(prefers-reduced-motion: reduce)").matches ? map.easeTo(o) : map.flyTo(o); }
 let resultTitle = "", resultCount = 0;
-function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null, stops = false}) {
+function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null, stops = false, at = []}) {
   let items = refs.map(r => LOC.get(r)).filter(Boolean);
   for (const cat of categories) items.push(...[...LOC.values()].filter(l => l.cat === cat && (!within.length || within.some(w => inDistrict(l, w)))));
   if (checklist) items.push(...[...LOC.values()].filter(l => COMPLETION.has(groupOf(l.cat || "landmarks")) && (!within.length || within.some(w => inDistrict(l, w)))));
   items = [...new Map(items.map(l => [l.ref, l])).values()].filter(l => l.x != null && !(unfound && FOUND.has(l.ref)));
   const feats = toFeatures(items); if (stops) feats.forEach(f => f.properties.num = String(refs.indexOf(f.properties.refs.split(",")[0]) + 1));
-  map.getSource("result")?.setData(FC(feats));
-  const polys = highlight.map(h => SEC.get(norm(h))).filter(Boolean);
+  const polys = path ? [] : highlight.map(h => SEC.get(norm(h))).filter(Boolean); // borders would only hide the route
   map.getSource("hl")?.setData(FC(polys.map(s => ({type: "Feature", geometry: {type: "Polygon", coordinates: [[...s.points, s.points[0]].map(p => ll(p[0], p[1]))]}, properties: {}}))));
   map.getSource("route")?.setData(FC(path ? [{type: "Feature", geometry: {type: "LineString", coordinates: path.map(p => ll(p[0], p[1]))}, properties: {}}] : []));
+  const pinned = p => p.ref && refs.includes(p.ref), num = i => at.length > 2 ? {num: String(i)} : {};
+  if (path) for (const f of feats) { const i = at.findIndex((p, i) => i && pinned(p) && f.properties.refs.split(",").includes(p.ref)); if (i > 0) Object.assign(f.properties, num(i)); }
+  const ends = !path ? [] : at.map((p, i) => ({p, i})).filter(({p, i}) => i ? !pinned(p) : !at.slice(1).some(q => Math.hypot(q.x - p.x, q.y - p.y) < 60)) // back where it started: the number is enough
+    .map(({p, i}) => ({type: "Feature", geometry: {type: "Point", coordinates: ll(p.x, p.y)}, properties: i ? num(i) : {start: 1}}));
+  map.getSource("ends")?.setData(FC(ends)); map.getSource("result")?.setData(FC(feats));
   resultTitle = title || ""; resultCount = items.length; renderBar();
   const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
   popup?.remove();
   if (pts.length === 1) flyTo(pts[0], 1100);
   else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100}); }
-  if (feats.length === 1) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); map.isMoving() ? map.once("moveend", show) : show(); } // with reduced motion the map is already there
+  if (feats.length === 1 && !path) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); map.isMoving() ? map.once("moveend", show) : show(); } // with reduced motion the map is already there
   return {drawn: items.length, markers: feats.length, missing_refs: refs.filter(r => !LOC.has(r))};
 }
 function clearResult() { draw({}); map.getSource("sel")?.setData(FC()); }
@@ -442,7 +451,7 @@ function applyFilters() {
   if (map.getLayer("f-blips")) map.setFilter("f-blips", expr);
   store.set("filters", JSON.stringify([...F.cats])); store.set("filterDistrict", F.district || null);
   $("#fcount").textContent = F.cats.size ? F.cats.size : "";
-  renderBar(); renderFilterCounts();
+  renderFilterCounts(); renderBar(); // the bar shows what the count finds
 }
 let countCache = null;
 const CHEV = `<svg aria-hidden="true" class="chev" viewBox="0 0 8 13" width="8" height="13"><path d="M1.5 1.5 6.5 6.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -723,14 +732,14 @@ document.addEventListener("keydown", e => {
 /* ---------- bottom sheet (narrow screens): drag between peek, half and full, like Apple Maps ---------- */
 let detent = "half";
 function sheetY(d) {
-  const P = $("#panel"), H = P.offsetHeight, head = $(".phead").offsetHeight + 18 + 84;
+  const P = $("#panel"), H = P.offsetHeight, head = $(".phead").offsetHeight + 18 + (side.matches ? 0 : 84);
   return d === "full" ? 0 : d === "peek" ? Math.max(0, H - head) : side.matches ? 0 : Math.max(0, H - Math.round(innerHeight * .52));
 }
 function sheet(d) {
   if (d) detent = d; if (side.matches && detent === "full") detent = "half"; // beside the map it is open or tucked away
   const P = $("#panel"); if (!narrow.matches) { P.style.removeProperty("--sheet-y"); return; }
   P.style.setProperty("--sheet-y", sheetY(detent) + "px"); P.dataset.detent = detent;
-  P.style.setProperty("--sheet-pad", sheetY(detent) + 86 + "px"); // keep the bottom of each view above the tab bar at every detent
+  P.style.setProperty("--sheet-pad", sheetY(detent) + (side.matches ? 0 : 86) + "px"); // keep the bottom of each view above the tab bar at every detent
 }
 (() => {
   const P = $("#panel"); let y0 = 0, t0 = 0, base = 0, dragging = false, moved = false;
@@ -777,11 +786,14 @@ const roads = () => roadsP ||= (async () => {
     return {time, back};
   }
   return {
+    signs: f.shields, // where the numbered roads have their signs
     trip(a, b) { const [s, off] = nearest(a), [t, gap] = nearest(b), {time, back} = spread(s, t); if (time[t] === Infinity) return null;
       const nodes = [t]; while (nodes[0] !== s) nodes.unshift(back[nodes[0]]);
       let m = off + gap; for (let i = 1; i < nodes.length; i++) m += Math.hypot(X[nodes[i]] - X[nodes[i - 1]], Y[nodes[i]] - Y[nodes[i - 1]]);
       const via = []; for (const v of nodes) for (const q of f.shields) if (!via.includes(q.ref) && Math.hypot(X[v] - q.x, Y[v] - q.y) < 130) via.push(q.ref);
-      return {m, s: time[t] + (off + gap) / 6, off, gap, via, path: [[a.x, a.y], ...nodes.map(v => [X[v], Y[v]]), [b.x, b.y]]}; },
+      // an area (r: how far its middle reaches) is no address: the line starts at its edge and ends once it is in. The sums are to the middle
+      const within = (p, v) => Math.hypot(X[v] - p.x, Y[v] - p.y) < (p.r || 0), on = nodes.slice(); while (on.length > 2 && within(b, on.at(-2))) on.pop(); while (on.length > 2 && within(a, on[1])) on.shift();
+      return {m, s: time[t] + (off + gap) / 6, off, gap, via, path: [...a.r == null ? [[a.x, a.y]] : [], ...on.map(v => [X[v], Y[v]]), ...b.r != null && gap < 400 ? [] : [[b.x, b.y]]]}; },
     times(p, all) { const [s, off] = nearest(p), {time} = spread(s); return all.map(q => { const [v, gap] = nearest(q); return time[v] + (off + gap) / 6; }); }
   };
 })().catch(() => (roadsP = null));
@@ -957,11 +969,11 @@ async function ask() {
     const why = ["nokey", "nosetup", "nodevice"].includes(e?.code) ? e.message : e?.status === 401 || e?.status === 403 ? `${who} rejected the API key.` : e?.status === 429 ? `${who} is busy or out of quota right now.` : e instanceof TypeError ? `Couldn't reach ${who}. Check your connection and settings.` : String(e?.message || e).slice(0, 160);
     add("bot").innerHTML = `<p class="err">${esc(why)} Here's a quick answer instead.</p>`;
   }
-  let refs = null; if (!text) { via = "quick"; const r = await quick(q); text = r.t; refs = r.d?.refs || []; if (r.d) draw(r.d); }
+  let refs = null; if (!text) { via = "quick"; const r = await quick(q); text = r.t; refs = r.d?.refs || []; if (r.d || detent === "peek") sheet("half"); if (r.d) draw(r.d); } // the panel first, so the map is framed in what it leaves free
   bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : ""); if (refs) linkUp(bot, refs);
   busy = false; $("#send").disabled = false;
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
-  if (resultCount) sheet("half");
+  if (resultCount || detent === "peek") sheet("half");
 }
 function autosize() { const t = $("#q"); t.style.height = "38px"; t.style.height = Math.min(120, t.scrollHeight + 1) + "px"; t.style.overflowY = t.scrollHeight > 119 ? "auto" : "hidden"; }
 $("#q").addEventListener("input", autosize);
@@ -1162,7 +1174,7 @@ try {
   src("section-pts", FC(D.sections.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name}))));
   const uses = new Map(); for (const l of D.landmarks) uses.set(l.name, (uses.get(l.name) || 0) + 1);
   src("landmarks", FC(D.landmarks.map(l => pt(ll(l.x, l.y), {name: l.name, rank: nameRank(l, uses.get(l.name))}))));
-  src("hl", FC()); src("route", FC()); src("sel", FC()); src("result", FC());
+  src("hl", FC()); src("route", FC()); src("ends", FC()); src("sel", FC()); src("result", FC());
   const all = [...LOC.values()].map(l => (l.cat ? l : Object.assign(l, {cat: undefined})));
   src("places", FC(toFeatures(all)));
   setShield();

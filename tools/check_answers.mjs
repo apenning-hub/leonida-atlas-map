@@ -1,5 +1,5 @@
-// Quick answers check: asks every question in tools/questions.json in the real web app (headless Chrome, one session) and compares
-// the answer and its pins with what data/ says. No dependencies; takes well under a minute.
+// Quick answers check: asks every question in tools/questions.json in the real web app (headless Chrome) and compares
+// the answer and its pins with what data/ says. No dependencies; takes about ten seconds.
 //   node tools/check_answers.mjs            failures only (exit code 1 if any)
 //   node tools/check_answers.mjs -v         every answer;  -g typo  one group (-g '!typo'  all but that one);  -o out.json  save the answers
 //   node tools/check_answers.mjs -a in.json check saved answers instead (the Mac app writes them: see apple/README.md)
@@ -62,34 +62,46 @@ function faults(q, r) {
   return out;
 }
 
-/* ---------- the web app ---------- */
-async function web() {
+/* ---------- the web app: a page for each part, side by side ---------- */
+async function web(parts) {
   const PORT = +(process.env.PORT || 8791), CDP = process.env.CDP_PORT || 9351, TYPE = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json"};
   const srv = createServer((q, s) => { const f = join(ROOT, normalize(decodeURIComponent(new URL(q.url, "http://x").pathname)).replace(/\/$/, "/index.html"));
     if (!f.startsWith(ROOT) || !existsSync(f) || !statSync(f).isFile()) { s.writeHead(404); return s.end(); }
     s.writeHead(200, {"content-type": TYPE[extname(f)] || "application/octet-stream"}); s.end(q.method === "HEAD" ? undefined : readFileSync(f)); });
   await new Promise((r, no) => srv.on("error", no).listen(PORT, "127.0.0.1", r));
   const sleep = ms => new Promise(r => setTimeout(r, ms)), dir = `${process.env.TMPDIR || "/tmp"}/atlas-answers-${CDP}-${Date.now()}`;
-  const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${dir}`, "--window-size=1200,800", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "about:blank"], {stdio: "ignore"});
-  try {
-    let ws; for (let i = 0; i < 80 && !ws; i++) { await sleep(150); try { const p = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find(x => x.type === "page"); if (p) ws = new WebSocket(p.webSocketDebuggerUrl); } catch {} }
-    await new Promise(r => ws.onopen = r);
-    let id = 0; const wait = new Map(), errors = [];
+  const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${dir}`, "--window-size=1200,800", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], {stdio: "ignore"});
+  const errors = [], socks = [], end = () => { socks.forEach(w => w.close()); chrome.kill(); srv.close(); setTimeout(() => rmSync(dir, {recursive: true, force: true}), 300); };
+  async function page(url, saved = {}) {
+    const ws = new WebSocket(url); socks.push(ws); await new Promise(r => ws.onopen = r);
+    let id = 0; const wait = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { wait.get(m.id)?.(m.result); wait.delete(m.id); }
       if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); };
     const cmd = (method, params = {}) => new Promise(r => { wait.set(++id, r); ws.send(JSON.stringify({id, method, params})); });
     const ev = async x => { const r = await cmd("Runtime.evaluate", {expression: x, awaitPromise: true, returnByValue: true}); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
-    await cmd("Runtime.enable"); await cmd("Page.enable");
-    await cmd("Page.addScriptToEvaluateOnNewDocument", {source: `localStorage.setItem("welcomed","1");localStorage.setItem("found",${JSON.stringify(JSON.stringify(FOUND))});localStorage.setItem("counts",${JSON.stringify(JSON.stringify(COUNTS))});`});
+    await cmd("Runtime.enable"); await cmd("Page.enable"); await cmd("Emulation.setFocusEmulationEnabled", {enabled: true});
+    await cmd("Page.addScriptToEvaluateOnNewDocument", {source: `localStorage.setItem("welcomed","1");localStorage.setItem("found",${JSON.stringify(JSON.stringify(FOUND))});localStorage.setItem("counts",${JSON.stringify(JSON.stringify(COUNTS))});${Object.entries(saved).map(([k, v]) => `localStorage.setItem("${k}",${JSON.stringify(v)});`).join("")}`});
     await cmd("Page.navigate", {url: `http://127.0.0.1:${PORT}/web/`});
-    for (let i = 0; i < 200 && !(await ev(`!!window.atlas?.draw`)); i++) await sleep(150);
+    for (let i = 0; !(await ev(`!!window.atlas?.draw`)); i++) { if (i > 150) throw new Error("the app didn't start"); await sleep(100); }
     // note what each answer draws: "result" holds the pins
     await ev(`{const s = atlas.map.getSource("result"), set = s.setData.bind(s); window.drew = null; s.setData = d => { window.drew = d.features.flatMap(f => f.properties.refs ? f.properties.refs.split(",") : []); return set(d); }; atlas.map.fitBounds = atlas.map.flyTo = () => atlas.map;}`);
-    return {errors, ask: q => ev(`(async () => { window.drew = null; const t = document.getElementById("q"), t0 = performance.now(); t.value = ${JSON.stringify(q)}; document.getElementById("form").requestSubmit();
-      while (document.getElementById("send").disabled) await new Promise(r => setTimeout(r, 5));
-      return {a: [...document.querySelectorAll(".msg.bot")].pop()?.innerText || "", refs: window.drew || [], ms: Math.round(performance.now() - t0)}; })()`),
-      end() { ws.close(); chrome.kill(); srv.close(); setTimeout(() => rmSync(dir, {recursive: true, force: true}), 300); }};
-  } catch (e) { chrome.kill(); srv.close(); throw e; }
+    return Object.assign(q => ev(`(async () => { window.drew = null; const t = document.getElementById("q"), t0 = performance.now(); t.value = ${JSON.stringify(q)}; document.getElementById("form").requestSubmit();
+      const tick = new MessageChannel(); while (document.getElementById("send").disabled) await new Promise(r => { tick.port1.onmessage = r; tick.port2.postMessage(0); });
+      return {a: [...document.querySelectorAll(".msg.bot")].pop()?.innerText || "", refs: window.drew || [], ms: Math.round(performance.now() - t0)}; })()`), {ev});
+  }
+  async function chip(url) { // the filters kept from last time: the chip on the map counts them on load, and again when the area changes
+    const cats = L.categories.slice(0, 15).map(c => c.slug), n = d => pick(cats.join("|") + (d && "@" + d)).length.toLocaleString("en"), bad = [], {ev} = await page(url, {filters: JSON.stringify(cats)});
+    for (const [d, want] of [["", n("")], ["Hamlet", `${n("Hamlet")} · Hamlet`]]) { if (d) await ev(`{const s = document.querySelector("[data-area]"); s.value = "${d}"; s.onchange({target: s});}`); const got = await ev(`document.querySelector("#pills .pill")?.innerText.replace(/\\s+/g, " ").trim()`); if (got !== `15 categories ${want}`) bad.push(`the filters chip says “${got}”, should be “15 categories ${want}”`); }
+    return bad;
+  }
+  try {
+    const api = p => fetch(`http://127.0.0.1:${CDP}/json${p}`).then(r => r.json()); let up; for (let i = 0; i < 80 && !up; i++) { await sleep(150); up = await api("/version").catch(() => null); }
+    const top = new WebSocket(up.webSocketDebuggerUrl), got = new Map(); let n = 0; socks.push(top); await new Promise(r => top.onopen = r); top.onmessage = e => { const m = JSON.parse(e.data); got.get(m.id)?.(m.result); };
+    const send = (method, params = {}) => new Promise(r => { got.set(++n, r); top.send(JSON.stringify({id: n, method, params})); });
+    const ids = await Promise.all([...parts, "chip"].map(async () => (await send("Target.createTarget", {url: "about:blank", ...await send("Target.createBrowserContext")})).targetId)); // a window each: a tab behind another draws nothing
+    const bad = chip(`ws://127.0.0.1:${CDP}/devtools/page/${ids.at(-1)}`), out = await Promise.all(parts.map(async (qs, i) => { const ask = await page(`ws://127.0.0.1:${CDP}/devtools/page/${ids[i]}`), rs = []; for (const q of qs) rs.push(await ask(q.q)); return rs; }));
+    return {errors, bad: await bad, answers: new Map(parts.flatMap((qs, i) => qs.map((q, j) => [q, out[i][j]])))};
+  } finally { end(); }
 }
 
 // every kind of place by its plain name, singular and plural
@@ -99,16 +111,19 @@ if (wanted("names")) for (const c of [...L.categories, {slug: "roadworks", name:
   const asked = new Set(QS.map(q => q.q)); QS.push(...[{g: "names", q: n, pins: k}, {g: "names", q: "show all " + n, pins: k}, {g: "names", q: "how many " + n, pins: k, say: pick(k).length === 1 ? "\\bone\\b" : `{${k}}`}, {g: "names", q: `nearest ${n} to Vice Beach`, in: k.split("|"), max: 3, not: "to Vice Beach: Vice Beach( in| \\(|\\.)"}].filter(q => !asked.has(q.q)));
 }
 
-const t0 = Date.now(), saved = arg("-a") ? JSON.parse(readFileSync(arg("-a"))) : null, app = saved ? null : await web(), by = {}, log = [];
+const t0 = Date.now(), saved = arg("-a") ? JSON.parse(readFileSync(arg("-a"))) : null, by = {}, log = [];
 if (saved) QS.splice(0, QS.length, ...QS.filter(q => q.g !== "names" || saved.some(x => x.q === q.q))); // the Mac app is asked the written questions only
+// the written questions are one conversation, so they stay together and in order; the plain names can be asked in any order
+const names = QS.filter(q => q.g === "names"), third = Math.ceil(names.length / 3), parts = [QS.filter(q => q.g !== "names"), ...[0, 1, 2].map(i => names.slice(i * third, (i + 1) * third))].filter(p => p.length), app = saved ? null : await web(parts);
 let good = 0;
 for (const q of QS) {
-  const r = saved ? saved.splice(saved.findIndex(r => r.q === q.q), 1)[0] || {a: "", refs: []} : await app.ask(q.q), f = faults(q, r), g = by[q.g] ||= [0, 0];
+  const r = saved ? saved.splice(saved.findIndex(r => r.q === q.q), 1)[0] || {a: "", refs: []} : app.answers.get(q), f = faults(q, r), g = by[q.g] ||= [0, 0];
   g[1]++; if (!f.length) { g[0]++; good++; }
   log.push({...r, q: q.q, faults: f});
   if (f.length || process.argv.includes("-v")) console.log(`${f.length ? "✗" : "✓"} [${q.g}] ${q.q}\n    ${plain(r.a).replace(/\n+/g, " / ").slice(0, 420)}  {${r.refs.length} pins}${f.length ? "\n    → " + f.join("; ") : ""}`);
 }
-if (app) { for (const e of app.errors) console.log("EXCEPTION", e); app.end(); }
+for (const e of app?.bad || []) console.log("✗ [page]", e);
+if (app) for (const e of app.errors) console.log("EXCEPTION", e);
 if (arg("-o")) writeFileSync(arg("-o"), JSON.stringify(log, null, 1));
 console.log(`\n${good} of ${QS.length} right (${Object.entries(by).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}) in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-process.exitCode = good === QS.length && !app?.errors.length ? 0 : 1;
+process.exitCode = good === QS.length && !app?.errors.length && !app?.bad.length ? 0 : 1;

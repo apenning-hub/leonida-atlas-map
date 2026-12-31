@@ -9,7 +9,7 @@
   --glass:rgba(246,246,248,.86);--glassline:rgba(255,255,255,.55);--glassedge:rgba(0,0,0,.08);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
   --round:ui-rounded,"SF Pro Rounded",var(--font);
-  --panel-w:clamp(400px,36vw,480px);--bar-h:60px;--tab-w:76px}
+  --panel-w:clamp(400px,36vw,480px);--side-w:min(340px,46vw);--bar-h:60px;--tab-w:76px}
 @media (prefers-color-scheme:dark){:root{--blue:#3D9BFF;--bluefill:#0A74E6;--blueink:#6CB3FF;--green:#30D158;--red:#FF453A;--orange:#FF9F0A;
   --greenink:#30D158;--redink:#FF6961;--orangeink:#FF9F0A;--pinkink:#FF7A9C;
   --label:#fff;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);
@@ -44,7 +44,7 @@ button{font:inherit;color:inherit}
   .searchrow .iconbtn{display:grid!important}
 }
 @media (min-width:560px) and (max-width:899px) and (max-height:499px){ /* a phone on its side */
-  .panel{left:calc(10px + env(safe-area-inset-left,0px));right:auto;width:min(340px,46%);height:calc(100% - 10px)}
+  .panel{left:calc(10px + env(safe-area-inset-left,0px));right:auto;width:var(--side-w);height:calc(100% - 10px)}
 }
 .grabber{display:flex;justify-content:center;padding:6px 0 0;cursor:grab;touch-action:none}
 .grabber span{width:36px;height:5px;border-radius:3px;background:var(--label3)}
@@ -164,7 +164,7 @@ button{font:inherit;color:inherit}
 .layerbar,.layerbar>div{gap:6px}.layerbar>div{display:flex;flex-direction:column;align-items:inherit;max-width:100%}
 .layerbar{position:absolute;z-index:5;top:calc(10px + env(safe-area-inset-top,0px));left:calc(var(--panel-w) + 22px + env(safe-area-inset-left,0px));right:66px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
 @media (max-width:899px){.layerbar{left:10px;right:64px;align-items:flex-start}}
-@media (min-width:560px) and (max-width:899px) and (max-height:499px){.panel:not([data-detent="peek"])~.layerbar{left:calc(min(340px,46%) + 22px + env(safe-area-inset-left,0px))}}
+@media (min-width:560px) and (max-width:899px) and (max-height:499px){.panel:not([data-detent="peek"])~.layerbar{left:calc(var(--side-w) + 22px + env(safe-area-inset-left,0px))}}
 .pill{pointer-events:auto;display:flex;align-items:center;gap:8px;height:36px;padding:0 6px 0 14px;border-radius:18px;font:600 15px var(--font);max-width:100%}
 .pill b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill span{color:var(--label2);font-weight:400;white-space:nowrap}
@@ -235,6 +235,8 @@ button{font:inherit;color:inherit}
   .tabbar{left:0;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .typing .tabbar{transform:translateY(120px);opacity:0}
 }
+@media (min-width:560px) and (max-width:899px) and (max-height:499px){:root{--tab-w:min(76px,calc((100vw - var(--side-w) - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px) - 108px)/4))}
+  .tabbar{left:calc(var(--side-w) + 16px + env(safe-area-inset-left,0px));right:env(safe-area-inset-right,0px)}} /* beside the panel, so the answer has its whole height */
 @media (max-width:400px){:root{--tab-w:68px}}
 @media (max-width:374px){:root{--tab-w:calc((100vw - 96px)/4)}}
 @media (min-width:900px){

@@ -260,7 +260,7 @@ final class AtlasModel {
     // MARK: trips
 
     func go(_ t: Trip) {
-        if trip != t { show(MapLayer(title: t.to.name, items: t.to.item.map { [$0] } ?? layer.items, highlight: [])) }
+        if trip != t { show(MapLayer(title: t.calls.isEmpty ? t.to.name : "\(t.from.name) to \(t.to.name)", items: t.calls.isEmpty ? t.to.item.map { [$0] } ?? layer.items : t.calls.compactMap(\.spot.item), highlight: [])) }
         selected = nil
         withAnimation(.snappy) { trip = t; if phone, mode != .ask { panelOpen = false } }
         mapCommand = MapCommand(kind: .frame(t.path))
@@ -275,18 +275,11 @@ final class AtlasModel {
     @discardableResult
     func show(_ a: QuickAnswers.Answer) -> Trip? {
         guard let data else { return nil }
-        func spot(_ e: QuickAnswers.End) -> Spot { e.ref.flatMap { data.itemByRef[$0] }.map { Spot($0) } ?? Spot(e.name, e.p) }
+        func spot(_ e: QuickAnswers.End) -> Spot { var s = e.ref.flatMap { data.itemByRef[$0] }.map { Spot($0) } ?? Spot(e.name, e.p); s.reach = e.reach; return s }
         if let m = a.me { me = m.p; mapCommand = MapCommand(kind: .point(m.p)) }
-        if let d = a.drive, let t = roads?.trip(from: spot(d.from), to: spot(d.to), pace: pace) { go(t); return t }
+        if let d = a.drive, let t = roads?.trip(through: a.calls.count > 2 ? a.calls.map(spot) : [spot(d.from), spot(d.to)], pace: pace) { go(t); return t }
         if a.draws { show(MapLayer(title: a.title.prefix(1).uppercased() + a.title.dropFirst(), items: a.refs.compactMap { data.itemByRef[$0] }, highlight: a.highlight, numbered: a.stops))
-            if a.legs.count > 1, let roads {
-                mapCommand = MapCommand(kind: .frame(a.legs))
-                let ends = a.legs, id = layer.fitID, pace = pace
-                Task {
-                    let path = await Task.detached(priority: .userInitiated) { stride(from: 0, to: ends.count - 1, by: 2).flatMap { roads.trip(from: Spot("", ends[$0]), to: Spot("", ends[$0 + 1]), pace: pace)?.path ?? [] } }.value
-                    if layer.fitID == id { way = (id, path) }
-                }
-            }
+            if a.line.count > 1 { way = (layer.fitID, a.line); mapCommand = MapCommand(kind: .frame(a.line)) }
             // measured from your pin, so both ends of it are in view
             if a.way == "near", let me, !layer.items.isEmpty { mapCommand = MapCommand(kind: .frame([me] + layer.items.map { CGPoint(x: $0.x, y: $0.y) })) }
         }

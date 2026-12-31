@@ -87,7 +87,7 @@ final class GameMapView: PlatformView {
         outline.zPosition = 100
         names.host.zPosition = 5
         pinHost.zPosition = 10
-        names.top.zPosition = 11
+        names.top.zPosition = 11; callHost.zPosition = 12; callHost.actions = Self.still
         halo.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 56, height: 56), transform: nil)
         halo.bounds = CGRect(x: 0, y: 0, width: 56, height: 56)
         halo.fillColor = nil; halo.strokeColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1); halo.lineWidth = 3; halo.zPosition = -1; halo.isHidden = true
@@ -120,7 +120,7 @@ final class GameMapView: PlatformView {
         pinHost.addSublayer(meLayer)
         for l in [world, outline, pinHost, halo] { l.actions = Self.still }
         world.addSublayer(outline)
-        host.addSublayer(world); host.addSublayer(names.host); host.addSublayer(pinHost); host.addSublayer(names.top)
+        host.addSublayer(world); host.addSublayer(names.host); host.addSublayer(pinHost); host.addSublayer(names.top); host.addSublayer(callHost)
         store.onLoad = { [weak self] _ in self?.redraw() }
         applyTheme()
         // the map style is a setting (Settings writes it to UserDefaults)
@@ -406,11 +406,20 @@ final class GameMapView: PlatformView {
         tourLine.path = p; tourCase.path = p
     }
     private var tripID: UUID?, tripAt: [CGPoint] = [], tripBox = CGRect.null
+    private var calls: [(layer: CALayer, at: CGPoint, off: CGSize)] = []
+    private let callHost = CALayer()        // over the names, or a district's own name would hide its number
     func setTrip(_ t: Trip?) {
         if t?.id == tripID { return }
         tripID = t?.id
         tripAt = t?.path.map { GameWorld.point(x: $0.x, y: $0.y) } ?? []
         car.removeAllAnimations(); carHost.isHidden = tripAt.count < 2
+        for l in calls { l.layer.removeFromSuperlayer() }
+        calls = (t?.calls ?? []).enumerated().map { i, c in          // numbered as in the answer: on the road, or at the corner of a place's own pin
+            let l = CALayer(); l.actions = Self.still; l.contents = image(StopNumber(n: i + 1)); l.minificationFilter = .trilinear
+            l.bounds = CGRect(x: 0, y: 0, width: 22, height: 22); callHost.addSublayer(l)
+            if !still { Self.spring(l, from: 0.01, delay: 0.3 + 0.12 * Double(i)) }
+            return (l, GameWorld.point(x: c.at.x, y: c.at.y), c.spot.item == nil ? .zero : CGSize(width: 11, height: -11))
+        }
         if let o = tripAt.first, tripAt.count > 1 {
             if !still {
                 for l in [casing, road] { let a = CABasicAnimation(keyPath: "strokeEnd"); a.fromValue = 0; a.toValue = 1; a.duration = 1.1; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); l.add(a, forKey: "draw") }
@@ -431,6 +440,7 @@ final class GameMapView: PlatformView {
             if i == tripAt.count - 1 || abs(q.x - last.x) + abs(q.y - last.y) > 3 { p.addLine(to: q); last = q }
         }
         road.path = p; casing.path = p
+        for c in calls { let q = camera.screen(c.at, in: s); c.layer.position = CGPoint(x: q.x + c.off.width, y: q.y + c.off.height) }
         let at = camera.screen(o, in: s)
         carHost.setAffineTransform(CGAffineTransform(a: 1 / camera.units, b: 0, c: 0, d: 1 / camera.units, tx: at.x, ty: at.y))
         car.setAffineTransform(CGAffineTransform(scaleX: camera.units, y: camera.units))
@@ -1144,6 +1154,18 @@ private struct CarDot: View {
             Circle().fill(.white).frame(width: 26, height: 26)
             Circle().fill(Tone.pink).frame(width: 20, height: 20)
             Image(systemName: "car.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+        }
+    }
+}
+
+/// A stop on a drive.
+private struct StopNumber: View {
+    let n: Int
+    var body: some View {
+        ZStack {
+            Circle().fill(.white).frame(width: 22, height: 22)
+            Circle().fill(Tone.pink).frame(width: 18, height: 18)
+            Text("\(n)").font(.system(size: n < 10 ? 12 : 10, weight: .heavy)).foregroundStyle(.black)
         }
     }
 }

@@ -14,6 +14,23 @@ final class RoadsTests: XCTestCase {
         let p = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)]
         XCTAssertNotNil(Roads(points: p, edges: [0, 1, 4]).trip(from: Spot("b", p[1]), to: Spot("a", p[0])))
     }
+    /// A drive with stops goes to each in turn; the line starts and ends at the edge of a district, not at its middle.
+    func testADriveWithStops() throws {
+        let p = (0...10).map { CGPoint(x: $0 * 100, y: 0) }, r = Roads(points: p, edges: (0..<10).flatMap { [$0, $0 + 1, $0 % 2] })
+        var from = Spot("a", p[0]), to = Spot("c", p[10]); from.reach = 150; to.reach = 250
+        let plain = try XCTUnwrap(r.trip(from: from, to: to))
+        XCTAssertEqual(plain.path.first, p[1]); XCTAssertEqual(plain.path.last, p[8]); XCTAssertEqual(plain.metres, 1000, accuracy: 1, "still measured to the middle")
+        XCTAssertEqual(plain.goal, "to c"); XCTAssertTrue(plain.calls.isEmpty)
+        let t = try XCTUnwrap(r.trip(through: [from, Spot("b", p[4]), to]))
+        XCTAssertEqual(t.calls.map(\.spot.name), ["b", "c"]); XCTAssertEqual(t.calls.map(\.metres), [400, 600]); XCTAssertEqual(t.calls.map(\.at), [p[4], p[8]])
+        XCTAssertEqual(t.metres, 1000, accuracy: 1); XCTAssertEqual(t.seconds, plain.seconds, accuracy: 0.1); XCTAssertEqual(t.kinds.reduce(0, +), 1000, accuracy: 1)
+        XCTAssertEqual(t.goal, "to c via b"); XCTAssertTrue(t.path.contains(p[4]))
+        let loop = try XCTUnwrap(r.trip(through: [Spot("a", p[0]), Spot("b", p[4]), Spot("a", p[0])]))
+        XCTAssertEqual(loop.goal, "to b and back"); XCTAssertEqual(loop.metres, 800, accuracy: 1); XCTAssertEqual(loop.direct, 800, accuracy: 1)
+        let near = try XCTUnwrap(r.trip(through: [from, Spot("b", p[1]), Spot("d", p[9]), to]))
+        XCTAssertEqual(near.path.first, p[0], "from the middle when the first stop is in the same area"); XCTAssertEqual(near.calls.map(\.at), [p[1], p[9], p[10]], "the last number is not under the one before")
+        XCTAssertNil(r.trip(through: [from]))
+    }
     func testTheNetworkReachesAcrossTheMap() throws {
         let r = try XCTUnwrap(Roads.load(Bundle(for: Self.self).url(forResource: "roads", withExtension: "json")))
         let t = try XCTUnwrap(r.trip(from: Spot("south", CGPoint(x: 1570, y: -349)), to: Spot("north", CGPoint(x: -2821, y: 8005))))

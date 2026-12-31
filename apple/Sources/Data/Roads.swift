@@ -6,6 +6,8 @@ struct Spot: Equatable {
     let name: String
     let p: CGPoint          // game coordinates
     var item: MapItem?
+    /// How far its middle reaches, for a district: the line of a drive starts and stops at its edge, as it's no address.
+    var reach: Double?
     init(_ i: MapItem) { name = i.name; p = CGPoint(x: i.x, y: i.y); item = i }
     init(_ name: String, _ p: CGPoint) { self.name = name; self.p = p }
 }
@@ -23,8 +25,16 @@ struct Trip: Equatable, Identifiable {
     let kinds: [Double]
     let via: [String]
     var by = Travel.car
+    /// The places it calls at, in order, the last one too. Empty when it goes straight there.
+    var calls: [Call] = []
+    struct Call { let spot: Spot, at: CGPoint, metres: Double, seconds: Double }        // `at`: where on the road; the rest is from the one before
 
-    var direct: Double { hypot(to.p.x - from.p.x, to.p.y - from.p.y) }
+    var direct: Double { let all = [from.p] + (calls.isEmpty ? [to.p] : calls.map(\.spot.p)); return zip(all, all.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) } }
+    /// "to Port Gellhorn", "to Port Gellhorn via Hamlet", "to Hamlet and back"
+    var goal: String {
+        let on = calls.dropLast().map(\.spot.name).formatted(.list(type: .and))
+        return on.isEmpty ? "to \(to.name)" : from.p == to.p ? "to \(on) and back" : "to \(to.name) via \(on)"
+    }
     var flying: Double { direct / 55 + 20 }
     var running: Double { direct * 1.25 / 5 }
     var heading: String { Bearing(x: from.p.x, y: from.p.y, to: to.p).direction }
@@ -38,11 +48,13 @@ struct Trip: Equatable, Identifiable {
 
 /// The road network, joined up for finding the quickest way (data/roads.json, from tools/build_roads.py).
 final class Roads: @unchecked Sendable {
-    private struct File: Codable { struct Shield: Codable { let ref: String, x: Double, y: Double }; let points: [Int], edges: [Int], shields: [Shield] }
+    /// A numbered road's sign.
+    struct Shield: Codable { let ref: String, x: Double, y: Double }
+    private struct File: Codable { let points: [Int], edges: [Int], shields: [Shield] }
     private let pts: [CGPoint]
     private let first: [Int32], next: [Int32], kind: [UInt8], len: [Float], cost: [Float]      // neighbours of n are first[n]..<first[n+1]
     private let main: [Bool]                                                    // on the network that reaches everywhere
-    private let shields: [File.Shield]
+    let shields: [Shield]
     private var cells: [Int: [Int32]] = [:]
     private static let cell = 250.0
     /// Metres a second on a highway, main road, street and track. Guesses, at the pace people really drive in these games.
@@ -93,7 +105,7 @@ final class Roads: @unchecked Sendable {
     /// A network from plain lists, laid out as in roads.json.
     convenience init(points: [CGPoint], edges: [Int]) { self.init(points, edges: edges, shields: [], speeds: Self.driving, sea: nil) }
     private convenience init(_ f: File) { self.init((0..<f.points.count / 2).map { CGPoint(x: f.points[2 * $0], y: f.points[2 * $0 + 1]) }, edges: f.edges, shields: f.shields, speeds: Self.driving, sea: nil) }
-    private init(_ p: [CGPoint], edges: [Int], shields: [File.Shield], speeds: [Float], sea: Sea?) {
+    private init(_ p: [CGPoint], edges: [Int], shields: [Shield], speeds: [Float], sea: Sea?) {
         let n = p.count, e = edges.count / 3
         self.speeds = speeds; self.sea = sea
         var start = [Int32](repeating: 0, count: n + 1)
@@ -173,7 +185,12 @@ final class Roads: @unchecked Sendable {
         nodes.reverse()
         var kinds = [0.0, 0, 0, 0]
         for (u, v) in zip(nodes, nodes.dropFirst()) { for i in Int(first[u])..<Int(first[u + 1]) where Int(next[i]) == v { kinds[Int(kind[i])] += Double(len[i]); break } }
-        var path = [a.p] + nodes.map { pts[$0] } + [b.p]
+        // to an area the line ends once it's in, and from one it starts at the edge. The sums are to the middle
+        func within(_ s: Spot, _ n: Int) -> Bool { hypot(pts[n].x - s.p.x, pts[n].y - s.p.y) < s.reach ?? 0 }
+        var on = nodes[...]
+        while on.count > 2, within(b, on[on.endIndex - 2]) { on.removeLast() }
+        while on.count > 2, within(a, on[on.startIndex + 1]) { on.removeFirst() }
+        var path = (a.reach == nil ? [a.p] : []) + on.map { pts[$0] } + (b.reach != nil && gap < 400 ? [] : [b.p])
         if let sea {                // straighten out the squares
             var out = [path[0]], i = 0
             while i < path.count - 1 { var j = min(path.count - 1, i + 120); while j > i + 1, !sea.clear(path[i], path[j]) { j -= 1 }; out.append(path[j]); i = j }
@@ -183,6 +200,23 @@ final class Roads: @unchecked Sendable {
         for n in nodes { for q in shields where hypot(pts[n].x - q.x, pts[n].y - q.y) < 130 && !via.contains(q.ref) { via.append(q.ref) } }
         let driven = kinds.reduce(0, +), slow = off + gap
         return Trip(from: a, to: b, path: path, metres: driven + slow, seconds: (Double(time[t]) + slow / 6) * pace, before: off, after: gap, kinds: kinds, via: via, by: by)
+    }
+
+    /// One drive that calls at each of these in turn.
+    func trip(through all: [Spot], pace: Double = 1) -> Trip? {
+        guard all.count > 1, let to = all.last else { return nil }
+        var legs: [Trip] = [], calls: [Trip.Call] = [], from = all[0]
+        func holds(_ s: Spot, _ p: CGPoint) -> Bool { hypot(s.p.x - p.x, s.p.y - p.y) < s.reach ?? 0 }
+        if holds(from, all[1].p) { from.reach = 0 }
+        for (i, s) in all.enumerated().dropFirst() {
+            var next = s; if i < all.count - 1 || holds(s, from.p) { next.reach = 0 }     // right to the middle of an area it stops in, or of the one its next or last stop is in
+            guard let t = trip(from: from, to: next, pace: pace) else { return nil }
+            legs.append(t); calls.append(.init(spot: s, at: s.item == nil ? t.path.last ?? s.p : s.p, metres: t.metres, seconds: t.seconds)); from = next
+        }
+        var via: [String] = []
+        for v in legs.flatMap(\.via) where !via.contains(v) { via.append(v) }
+        return Trip(from: all[0], to: to, path: legs.flatMap(\.path), metres: legs.reduce(0) { $0 + $1.metres }, seconds: legs.reduce(0) { $0 + $1.seconds }, before: legs[0].before, after: legs[legs.count - 1].after,
+                    kinds: (0..<4).map { k in legs.reduce(0) { $0 + $1.kinds[k] } }, via: via, calls: legs.count > 1 ? calls : [])
     }
 
     /// Seconds to drive to each of these from `p`.

@@ -21,6 +21,20 @@ final class QuickAnswersTests: XCTestCase {
         XCTAssertTrue(a.text.contains(String(format: "%.1f km", t.metres / 1000)), a.text)
         XCTAssertTrue(q.answer("how far is port gellhorn from hamlet", .init()).text.contains("straight line"))
     }
+    /// "A to B to C" is one drive with a stop, and what the answer says is what the map draws.
+    func testADriveWithStopsKeepsEveryPlace() throws {
+        let q = try XCTUnwrap(Self.quick), r = try XCTUnwrap(Self.roads)
+        let a = q.answer("route from vice beach to hamlet to port gellhorn", .init(roads: r))
+        XCTAssertEqual(a.calls.map(\.name), ["Vice Beach", "Hamlet", "Port Gellhorn"]); XCTAssertTrue(a.calls.allSatisfy { ($0.reach ?? 0) > 0 })
+        let t = try XCTUnwrap(r.trip(through: a.calls.map { var s = Spot($0.name, $0.p); s.reach = $0.reach; return s }))
+        XCTAssertTrue(a.text.contains(String(format: "%.1f km", t.metres / 1000)), a.text)
+        for c in t.calls { XCTAssertTrue(a.text.contains(String(format: "**%@**: %.1f km", c.spot.name, c.metres / 1000)), a.text) }
+        XCTAssertTrue(q.answer("how far is port gellhorn from hamlet", .init(roads: r)).calls.isEmpty)
+        XCTAssertTrue(a.sure, "a language model has nothing to add"); XCTAssertFalse(q.answer("can i join the army", .init(roads: r)).sure)
+        // these need the road itself and its signs, not just how long it is
+        XCTAssertTrue(q.answer("what's halfway between vice beach and port gellhorn", .init(roads: r)).text.contains("by road"))
+        XCTAssertTrue(q.answer("where does i-404 go", .init(roads: r)).text.contains("signs"))
+    }
     func testKnowsWhereYouAreAndWhatYouHaveFound() throws {
         let q = try XCTUnwrap(Self.quick)
         XCTAssertTrue(q.answer("nearest hospital", .init(roads: Self.roads)).asks)
@@ -30,13 +44,14 @@ final class QuickAnswersTests: XCTestCase {
         let all = q.answer("where are the flamingos", .init()), left = q.answer("how many flamingos do i have left", .init(found: Set(all.refs.prefix(10)), values: ["flamingos": 10]))
         XCTAssertEqual(left.refs.count, all.refs.count - 10); XCTAssertTrue(left.text.contains("10 of the 100"), left.text)
     }
-    /// The stops of a route come in order, with the ends of every stretch between them, so the map can number them and draw the road.
+    /// The stops of a route come in order, with the road between them, so the map can number them and draw the way.
     func testARouteHasItsStopsAndTheWayBetweenThem() throws {
         let q = try XCTUnwrap(Self.quick), r = try XCTUnwrap(Self.roads), data = try AtlasData.load(openURL: XCTUnwrap(Self.bundle.url(forResource: "locations", withExtension: "json")), roadworksURL: nil)
         let me = CGPoint(x: 1570, y: -349), a = q.answer("plan a route for the 1010 murals", .init(me: me, roads: r))
-        XCTAssertTrue(a.stops); XCTAssertEqual(a.refs.count, 5); XCTAssertEqual(a.legs.count, 10, "from your pin to the first, and on")
-        XCTAssertEqual(a.legs.first, me)
-        XCTAssertEqual(stride(from: 1, to: 10, by: 2).map { a.legs[$0] }, a.refs.compactMap { data.itemByRef[$0] }.map { CGPoint(x: $0.x, y: $0.y) })
+        XCTAssertTrue(a.stops); XCTAssertEqual(a.refs.count, 5); XCTAssertEqual(a.line.first, me)
+        let at = a.refs.compactMap { data.itemByRef[$0] }.compactMap { s in a.line.firstIndex { hypot($0.x - s.x, $0.y - s.y) < 1 } }
+        XCTAssertEqual(at.count, 5, "the line goes to every stop"); XCTAssertEqual(at, at.sorted(), "in that order"); XCTAssertEqual(at.last, a.line.count - 1)
+        XCTAssertGreaterThan(a.line.count, 50, "along the roads, not straight across")
         XCTAssertFalse(q.answer("where are the 1010 murals", .init(roads: r)).stops)
     }
     /// Asks everything in tools/questions.json. `TEST_RUNNER_ANSWERS=/tmp/answers.json xcodebuild test …` saves the answers for `node tools/check_answers.mjs -a /tmp/answers.json`.
