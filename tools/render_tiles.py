@@ -26,14 +26,14 @@ SIZE = 1024
 PALETTE = {
     "day": dict(sea=0x8CC2DC, deep=0x7DB6D3, depth=(0x9FCDE2, 0xB3D8E9, 0xC7E3EF), land=0xF1EDE4, urban=0xE7E3DA, paved=0xFDFCFA, apron=0xF8F7F4,
                 park=0xCDE5BC, sand=0xF3E5BF, building=0xD3CFC6, buildingLine=0xBFB9AD, enterable=0xCFB992, enterableLine=0xA9936C, coast=0x86B7CE,
-                rail=0xB3BCCB, railCase=0x8B95A6, railLine=0x7D8798, far=0xFFFFFF, crossing=0x5E6470,
+                rail=0xB3BCCB, railCase=0x8B95A6, railLine=0x7D8798, far=0xFFFFFF, crossing=0x5E6470, glow=(0xD3EAF4, .85),
                 road={"motorway": (0xF7C766, 0xD49A2E), "motorway_link": (0xF7C766, 0xD49A2E), "trunk": (0xF7C766, 0xD49A2E), "primary": (0xFFF0C4, 0xC9B587),
                       "secondary": (0xFFFFFF, 0xBDB4A0), "tertiary": (0xFFFFFF, 0xC3BBA9), "residential": (0xFFFFFF, 0xC6BFB0),
                       "service": (0xFFFFFF, 0xCDC6B8), "track": (0xA88A5E, None), "path": (0x9C7B52, None), "footway": (0xFAF7EF, 0xD3CBBA),
                       "raceway": (0xEDEAE3, 0xA9A397), "runway": (0xFFFFFF, 0xAEB8B2), "taxiway": (0xF8F7F4, None), "pier": (0xF1EDE4, 0x86B7CE)}),
     "night": dict(sea=0x0A1C27, deep=0x07151E, depth=(0x0F2735, 0x153244, 0x1B3D51), land=0x282C31, urban=0x2D3137, paved=0x565B63, apron=0x4A5057,
                   park=0x223A2D, sand=0x3D3829, building=0x3D434C, buildingLine=0x4B525C, enterable=0x665A46, enterableLine=0x85765A, coast=0x1B3B4C,
-                  rail=0x6B7689, railCase=0x3C434F, railLine=0x7C879A, far=0x7E858F, crossing=0x9AA2AE,
+                  rail=0x6B7689, railCase=0x3C434F, railLine=0x7C879A, far=0x7E858F, crossing=0x9AA2AE, glow=(0x2C6280, .72),
                   road={"motorway": (0xBE9240, 0x4A3A18), "motorway_link": (0xBE9240, 0x4A3A18), "trunk": (0xBE9240, 0x4A3A18), "primary": (0x7F7860, 0x1A1C1F),
                         "secondary": (0x686E77, 0x1A1C1F), "tertiary": (0x60666E, 0x1A1C1F), "residential": (0x585D65, 0x1A1C1F),
                         "service": (0x4E535B, 0x1F2124), "track": (0x7A6950, None), "path": (0x7A6950, None), "footway": (0x555A61, 0x1F2124),
@@ -71,6 +71,7 @@ def load():
         b = np.array([[r.left(), r.top(), r.right(), r.bottom()] for r in (p.computeTightBounds() for p in paths)]) if paths else np.zeros((0, 4))
         return paths, b
     G["land"] = boxed([poly(r) for r in v["land"]])
+    G["light"] = m.get("light")                          # the light on the water: centre and strength by distance
     G["surface"] = {k: boxed([poly(r) for r in ps]) for k, ps in m["surface"].items()}
     inside = set(m.get("enterable", []))                 # buildings you can walk into (map.json "enterable": indices of surface.building), drawn darker
     G["surface"]["apron"], G["surface"]["paved"] = (boxed([poly(r) for r in rs]) for rs in airfield(m))
@@ -386,6 +387,10 @@ def render(job):
     for i, k in enumerate(("depth1", "depth2", "depth3")):    # shallows, lighter step by step towards land
         for p in surfp(k): c.drawPath(p, fill(P["depth"][i]))
     for p in surfp("water"): c.drawPath(p, fill(P["depth"][2]))
+    if G["light"]:                                       # the game lights its water from the middle of the island: bright lakes, canals and bays, dark channels far out
+        l, (gc, ga) = G["light"], P["glow"]; at = skia.Point(l["u"], l["v"]); R = l["stops"][-1][0]
+        glow = skia.GradientShader.MakeRadial(center=at, radius=R, colors=[color(gc, round(255 * ga * a)) for _, a in l["stops"]], positions=[r / R for r, _ in l["stops"]])
+        c.drawCircle(at, R, skia.Paint(Shader=glow, Dither=True))
     land = pick(G["land"], box, 2)
     for p in land: c.drawPath(p, fill(P["land"]))
     for k in ("urban", "park", "sand"):
