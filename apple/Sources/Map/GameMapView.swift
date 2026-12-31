@@ -167,7 +167,7 @@ final class GameMapView: PlatformView {
         sectionCount = s.count
         store.setDistricts(s)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let plan = LabelPlan((MapOverlay.shared?.names ?? []) + MapLabel.districts(s) + MapLabel.landmarks(landmarks))
+            let plan = LabelPlan(MapLabel.all((MapOverlay.shared?.names ?? []), s, landmarks))
             await self?.setNames(plan)
         }
     }

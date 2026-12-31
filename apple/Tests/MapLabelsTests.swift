@@ -6,7 +6,7 @@ final class MapLabelsTests: XCTestCase {
     private static let data = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("data")
     private static let open = try! JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
     private static let overlay = MapOverlay.load(vector: data.appendingPathComponent("vector.json"), roads: data.appendingPathComponent("roads.json"))!
-    private static let plan = LabelPlan(overlay.names + MapLabel.districts(open.sections) + MapLabel.landmarks(open.landmarks))
+    private static let plan = LabelPlan(MapLabel.all(overlay.names, open.sections, open.landmarks))
 
     func testEveryRegionIsNamedWhenTheMapOpens() {
         for (device, size) in [("iPhone", CGSize(width: 393, height: 852)), ("iPad", CGSize(width: 820, height: 1180)), ("Mac", CGSize(width: 1280, height: 800))] {
@@ -38,7 +38,7 @@ final class MapLabelsTests: XCTestCase {
 
     /// Every place at once, in numbered groups the way the map shows them: names move clear, and no road number is half hidden.
     func testNamesKeepClearOfPins() {
-        let plan = LabelPlan(Self.overlay.names + MapLabel.districts(Self.open.sections) + MapLabel.landmarks(Self.open.landmarks))
+        let plan = LabelPlan(MapLabel.all(Self.overlay.names, Self.open.sections, Self.open.landmarks))
         for units: CGFloat in [76, 64, 48, 42, 36, 32, 26, 20, 16, 12, 9, 6] {
             let step = LabelPlan.step(units), now = 64 / pow(2, (CGFloat(step) + 0.5) / LabelPlan.steps - 8), side = 52 * pow(2, (log2(units) * 2).rounded() / 2)
             let groups = Dictionary(grouping: Self.open.locations.map { GameWorld.point(x: $0.x, y: $0.y) }) { [Int($0.x / side), Int($0.y / side)] }.values
@@ -72,7 +72,7 @@ final class MapLabelsTests: XCTestCase {
 
     /// Your own pin stands on its spot, so its head is what a name has to keep clear of.
     func testNamesKeepClearOfYou() {
-        let plan = LabelPlan(Self.overlay.names + MapLabel.districts(Self.open.sections) + MapLabel.landmarks(Self.open.landmarks))
+        let plan = LabelPlan(MapLabel.all(Self.overlay.names, Self.open.sections, Self.open.landmarks))
         for units: CGFloat in [76, 32, 12] {
             let step = LabelPlan.step(units), far = 64 / pow(2, CGFloat(step) / LabelPlan.steps - 8)
             for r in plan.placed(step).filter({ $0.label.kind == .region }) {
@@ -105,5 +105,17 @@ final class MapLabelsTests: XCTestCase {
     func testEveryCategoryHasAnIcon() {
         let plain = Blip.style(for: "nothing like this")
         for c in Self.open.categories { XCTAssertNotEqual(Blip.style(for: c.slug), plain, "\(c.slug) shows as a plain grey dot") }
+    }
+
+    /// No name is on the map twice at the same zoom, and only water has the colour of water.
+    func testNamesOnce() {
+        let all = MapLabel.all(Self.overlay.names, Self.open.sections, Self.open.landmarks)
+        for zoom in stride(from: CGFloat(8), through: 17, by: 0.25) {
+            let on = all.filter { [.region, .district, .sea, .sight, .water, .hill].contains($0.kind) && $0.zooms.contains(zoom) }.map { $0.text.lowercased() }
+            let areas = Set(all.filter { ($0.kind == .region || $0.kind == .district) && $0.zooms.contains(zoom) }.map { $0.text.lowercased() })
+            XCTAssertTrue(areas.allSatisfy { a in on.filter { $0 == a }.count == 1 }, "twice at \(zoom)")
+        }
+        XCTAssertEqual(all.first { $0.text == "Domed Hills" }?.kind, .hill)
+        XCTAssertEqual(all.first { $0.text == "Pike River" }?.kind, .water)
     }
 }

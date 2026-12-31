@@ -56,7 +56,7 @@ const seaColor = () => mapStyle === "game" ? dimHex(GAME.sea, baseDim()) : THEME
 
 const LINEAR = (...stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flat()];
 // Landmark names by how far out they show: 0 the seas, 1 the big sights, 2 lakes, rivers and hills, 3 everything else with a name of its own, 4 names used over and over ("Parking Lot") or in doubt.
-const SEA = /\b(ocean|gulf|straits?)\b/i, SIGHT = /\b(airport|stadium|arena|mall|speedway|raceway|raceway park|courthouse|city hall|state prison|golf club|country club|observatory|lighthouse|hospital|medical center|casino|opera house|concert hall|theme park|marina|refinery|power plant|train station|state park)$/i;
+const SEA = /\b(ocean|gulf|straits?)\b/i, WET = /\b(ocean|gulf|straits?|bay|river|creek|lake|canal|inlet|cove|waterfall)\b/i, SIGHT = /\b(airport|stadium|arena|mall|speedway|raceway|raceway park|courthouse|city hall|state prison|golf club|country club|observatory|lighthouse|hospital|medical center|casino|opera house|concert hall|theme park|marina|refinery|power plant|train station|state park)$/i;
 function nameRank(l, uses) {
   if (uses > 2 || /[?"(]|^(lake|river|canal|cove|park|peninsula|sandbars|waterfall)$/i.test(l.name)) return 4;
   return l.tags?.includes("natural") ? SEA.test(l.name) ? 0 : 2 : SIGHT.test(l.name) && uses === 1 ? 1 : 3;
@@ -98,13 +98,13 @@ function styleLayers() {
     {id: "shield", type: "symbol", source: "shields", minzoom: 8.4, maxzoom: 14,
       layout: {"text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 10, "icon-image": "shield", "icon-text-fit": "both", "icon-text-fit-padding": [1, 3, 1, 3], "text-padding": 8, "icon-padding": 4},
       paint: {"text-color": T.shieldText}},
-    names("water-label", 2, 11.4, LINEAR([11, 10.5], [14, 13]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.06}), names("sight-label", 1, 12.2, LINEAR([12, 10.5], [14, 12.5]), T.label, {"text-font": ["Noto Sans Bold"]}),
+    names("water-label", 2, 11.4, LINEAR([11, 10.5], [14, 13]), ["case", ["get", "wet"], T.water, T.label], {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.06}), names("sight-label", 1, 12.2, LINEAR([12, 10.5], [14, 12.5]), T.label, {"text-font": ["Noto Sans Bold"]}),
     names("sea-label", 0, 8.8, LINEAR([8, 10.5], [12, 15]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.14}),
     {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false], "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin. Closer in, landmarks' names step aside for the pins
     // over the filters' pins, which can cover a whole region or district; what was searched for stays on top
     {id: "section-label", type: "symbol", source: "section-pts", minzoom: 11.2, maxzoom: 15.5,
-      layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
+      layout: {"text-field": ["step", ["zoom"], ["case", ["has", "again"], "", ["downcase", ["get", "name"]]], 12.2, ["downcase", ["get", "name"]]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
       paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
     {id: "region-label", type: "symbol", source: "regions-pts", maxzoom: 12.2,
       layout: {"text-field": ["downcase", ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([7.9, 10.5], [8.1, 11.2], [11, 17]), "text-letter-spacing": 0.14, "text-max-width": ["step", ["zoom"], 5, 8.8, 10], "text-padding": 3, "text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], ANCHORS("right", "center"), ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"},
@@ -1179,9 +1179,11 @@ try {
   src("shields", FC(vec ? (vec.routes || []).map(r => pt(uv(r.u, r.v), {ref: r.ref})) : []));
   src("regions-pts", FC(vec ? vec.regions.toSorted((a, b) => (b.name === AT_SEA) - (a.name === AT_SEA)).map(r => pt(uv(r.u, r.v), {name: r.name, ...(r.name === AT_SEA && {sea: 1})})) : []));
   src("borders", FC(borders(D.sections).map(b => ({type: "Feature", geometry: {type: "LineString", coordinates: b.points.map(p => ll(p[0], p[1]))}, properties: {big: b.big}}))));
-  src("section-pts", FC(D.sections.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name}))));
+  // no name is on the map twice at once: a district called like its region waits until the region's name is gone, and a landmark called like its district leaves it the name. The open sea is named by its landmarks
+  const land = D.sections.filter(s => s.county), regions = new Set(vec?.regions.map(r => norm(r.name))), districts = new Set(land.map(s => norm(s.name)));
+  src("section-pts", FC(land.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name, ...(regions.has(norm(s.name)) && {again: 1})}))));
   const uses = new Map(); for (const l of D.landmarks) uses.set(l.name, (uses.get(l.name) || 0) + 1);
-  src("landmarks", FC(D.landmarks.map(l => pt(ll(l.x, l.y), {name: l.name, rank: nameRank(l, uses.get(l.name))}))));
+  src("landmarks", FC(D.landmarks.filter(l => !districts.has(norm(l.name))).map(l => pt(ll(l.x, l.y), {name: l.name, rank: nameRank(l, uses.get(l.name)), wet: WET.test(l.name)}))));
   src("hl", FC()); src("route", FC()); src("ends", FC()); src("sel", FC()); src("result", FC());
   const all = [...LOC.values()].map(l => (l.cat ? l : Object.assign(l, {cat: undefined})));
   src("places", FC(toFeatures(all)));

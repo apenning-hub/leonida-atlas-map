@@ -152,7 +152,7 @@ final class TilesTests: XCTestCase {
         let l = try JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
         let overlay = try XCTUnwrap(MapOverlay.load(vector: data.appendingPathComponent("vector.json"), roads: data.appendingPathComponent("roads.json")))
         overlay.setDistricts(l.sections)
-        let plan = LabelPlan(overlay.names + MapLabel.districts(l.sections) + MapLabel.landmarks(l.landmarks))
+        let plan = LabelPlan(MapLabel.all(overlay.names, l.sections, l.landmarks))
         let shots: [(String, CGPoint, CGFloat)] = [("island", GameWorld.point(x: 0, y: 0), 26), ("bay", GameWorld.point(x: 500, y: 1000), 5), ("street", GameWorld.point(x: 1500, y: 1000), 1)]
         for theme in [MapTheme.light, .dark] { for (name, c, units) in shots {      // TEST_RUNNER_ATLAS_STYLE=atlas writes our drawn map instead
             let w = 2560, h = 1600, scale = CGFloat(2) / units          // a 1280 x 800 pt window on a 2x screen

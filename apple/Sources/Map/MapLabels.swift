@@ -5,17 +5,18 @@ import QuartzCore
 
 /// A name or a road number on the map. The kinds are in the order they get their place in: where two would collide, the bigger place keeps its name.
 struct MapLabel: Hashable, Sendable {
-    enum Kind: Int, Sendable { case region, district, sea, sight, water, shield, place, minor }
+    enum Kind: Int, Sendable { case region, district, sea, sight, water, hill, shield, place, minor }      // hill: a canyon, a park or a key too, any land with a name
     let text: String, at: CGPoint, kind: Kind
+    var again = false      // a district called like its region: it waits until the region's name is gone
 
     /// The zooms it is shown at, the same as on the web map: 8 is all of Leonida, 15 a few streets.
     var zooms: Range<CGFloat> {
         switch kind {
         case .region: 0..<12.1
-        case .district: 11.2..<15.5
+        case .district: (again ? 12.1 : 11.2)..<15.5
         case .sea: 8.8..<99
         case .sight: 12.2..<99
-        case .water: 11.4..<99
+        case .water, .hill: 11.4..<99
         case .shield: 8.4..<14
         case .place: 14.2..<99
         case .minor: 15..<99
@@ -26,7 +27,7 @@ struct MapLabel: Hashable, Sendable {
         func grow(_ a: (CGFloat, CGFloat), _ b: (CGFloat, CGFloat)) -> CGFloat { (a.1 + (b.1 - a.1) * min(1, max(0, (zoom - a.0) / (b.0 - a.0)))).rounded() }
         switch kind {
         case .region: return grow((8, 11), (11, 17))
-        case .district, .water: return grow((11, 11), (14, 13))
+        case .district, .water, .hill: return grow((11, 11), (14, 13))
         case .sea: return grow((8, 11), (12, 15))
         case .sight: return grow((12, 11), (14, 13))
         case .shield: return 10
@@ -37,20 +38,26 @@ struct MapLabel: Hashable, Sendable {
     var atSea: Bool { kind == .region && text.caseInsensitiveCompare("Watson Bay") == .orderedSame }
     var bold: Bool { kind != .place && kind != .minor }
     /// Extra space between letters, as a share of the text size.
-    var spacing: CGFloat { switch kind { case .region, .sea: 0.12; case .district, .water: 0.05; default: 0 } }
+    var spacing: CGFloat { switch kind { case .region, .sea: 0.12; case .district, .water, .hill: 0.05; default: 0 } }
     /// Longer names than this (in text sizes) go onto two or more lines.
     func widest(_ zoom: CGFloat) -> CGFloat { switch kind { case .region: zoom < 8.8 ? 6 : 11; case .shield: 99; default: 9 } }
 
     private static let sea = #"\b(ocean|gulf|straits?)\b"#
+    private static let wet = #"\b(ocean|gulf|straits?|bay|river|creek|lake|canal|inlet|cove|waterfall)\b"#
     private static let sight = #"\b(airport|stadium|arena|mall|speedway|raceway|raceway park|courthouse|city hall|state prison|golf club|country club|observatory|lighthouse|hospital|medical center|casino|opera house|concert hall|theme park|marina|refinery|power plant|train station|state park)$"#
     private static let vague = #"[?"(]|^(lake|river|canal|cove|park|peninsula|sandbars|waterfall)$"#
+    /// Every name on the map, none of them there twice at once: a district called like its region comes after it, and a landmark called like its district leaves it the name.
+    static func all(_ areas: [MapLabel], _ sections: [DistrictSection], _ marks: [RawLandmark]) -> [MapLabel] {
+        let regions = Set(areas.filter { $0.kind == .region }.map { $0.text.lowercased() }), d = districts(sections), named = Set(d.map { $0.text.lowercased() })
+        return areas + d.map { var l = $0; l.again = regions.contains(l.text.lowercased()); return l } + landmarks(marks).filter { !named.contains($0.text.lowercased()) }
+    }
     /// The landmarks' names, sorted by how far out they show. `minor`: names used over and over ("Parking Lot") or in doubt.
     static func landmarks(_ l: [RawLandmark]) -> [MapLabel] {
         func fits(_ s: String, _ p: String) -> Bool { s.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
         let uses = Dictionary(l.map { ($0.name, 1) }, uniquingKeysWith: +)
         return l.map { m in
             let n = uses[m.name] ?? 1, natural = m.tags?.contains("natural") == true
-            let kind: Kind = n > 2 || fits(m.name, vague) ? .minor : natural ? (fits(m.name, sea) ? .sea : .water) : n == 1 && fits(m.name, sight) ? .sight : .place
+            let kind: Kind = n > 2 || fits(m.name, vague) ? .minor : natural ? (fits(m.name, sea) ? .sea : fits(m.name, wet) ? .water : .hill) : n == 1 && fits(m.name, sight) ? .sight : .place
             return MapLabel(text: m.name, at: GameWorld.point(x: m.x, y: m.y), kind: kind)
         }
     }
