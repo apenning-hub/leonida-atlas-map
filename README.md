@@ -122,7 +122,7 @@ Code: [MIT](LICENSE). Data: see [DATA_LICENSES.md](DATA_LICENSES.md).
 | `leonida.osm` | The same roads plus rail, every place and landmark as a tagged node, and area boundaries as `boundary=administrative` / `place=region` relations (`name`, OSM tags, `leonida:category`, `leonida:group`), in OpenStreetMap XML, for JOSM, osmium or routing engines (level crossings are nodes shared by the road and the rail) | OSM tags as above |
 | `land.geojson` | Coastline polygons | `area_m2` |
 | `water.geojson` | Water shades (no feature = open sea; 0 = deep channels, darker than the open sea; 1 to 3 = shallows; draw 0, 1, 2, 3, then land) | `depth`, `depth_name` |
-| `landcover.geojson` | Urban ground, paved ground (plazas, car parks), airport apron, runways, parks and green space, sand | `class` |
+| `landcover.geojson` | Urban ground, street surface (`paved`: streets, yards, plazas and car parks in one, without highways), airport apron, runways, parks and green space, sand | `class` |
 | `piers.geojson` | Piers, jetties and marina fingers (`man_made=pier`): areas and centre lines | `width` (lines) |
 | `aeroways.geojson` | Runway and taxiway centre lines | `aeroway`, `width` |
 | `buildings.geojson` | Building footprints | `area_m2`, `enterable` (true = the in-game map draws the roof in its darker blue, the tone of buildings you can walk into) |

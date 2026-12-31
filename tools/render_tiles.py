@@ -105,6 +105,8 @@ def load():
     G["tapers"] = {k: boxed([poly([r]) for c, r in ends["tapers"] if c == k]) for k in FLAT}
     G["through"] = boxed([line(a) for a in through_links(m)])
     G["median"] = {k: boxed(v) for k, v in medians(m, line).items()}
+    G["whole"] = bool(m.get("street_surface"))           # surface.paved is the whole street surface and surface.main the yellow of the main roads on it
+    G["sides"] = {tuple(sp["line"]): sp["sides"] for sp in m.get("spans", []) if "sides" in sp}      # a street on a bridge: its right and its left edge; [] = the street surface is the bridge
     attrs = m.get("rail_attrs") or [{} for _ in m["rails"]]
     G["rails"], G["bridge_layers"], G["rail_spans"] = {}, {}, {}
     rail_entries = []   # (kind, bridge, path, sampled points) of every rail, for matching rail spans
@@ -152,7 +154,7 @@ def load():
                 p = skia.Path(); p.moveTo(*xy[0])
                 for x, y in xy[1:]: p.lineTo(x, y)
                 G["ends"][id(p)] = [(*xy[0], *xy[1]), (*xy[-1], *xy[-2])]
-                out.append((k, p, idx[best[1]][1]))
+                deck = G["sides"].get(tuple(sl)); out.append((k, p, idx[best[1]][1], deck and (line(deck[0]), line(deck[1]), line(deck[0] + [x for i in range(len(deck[1]) - 2, -1, -2) for x in deck[1][i:i + 2]]))))
             G["span_paths"][layer] = out
     # rail bridge spans: ground rails keep their line under the roads and redraw the span at its layer;
     # bridge-tagged rails move from the end to their span's layer, so a higher road bridge covers them
@@ -457,8 +459,22 @@ def render(job):
         for x, y, x1, y1 in G["ends"].get(id(p), []):
             d = max(math.hypot(x - x1, y - y1), 1e-9); hx, hy = (x - x1) / d, (y - y1) / d
             c.drawLine(x - hx * px / 2, y - hy * px / 2, x + hx * by, y + hy * by, paint)
+    def draw_surface(ks):
+        """streets and yards in one, with the edges the game gives them (map.json "street_surface"): the colour of each street stays inside the surface"""
+        for p in pv: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
+        c.saveLayer(None, None)
+        for p in pv: c.drawPath(p, fill(P["paved"]))
+        def inside(q): q.setBlendMode(skia.BlendMode.kSrcATop); return q
+        for k in ks:
+            if k == "primary":
+                for p in surfp("main"): c.drawPath(p, inside(fill(P["road"][k][0])))
+            else:
+                for p in roads[k]: c.drawPath(p, inside(stroke(P["road"][k][0], wk(k, p) + 2 * M)))
+        c.restore()
     def draw_roads(ks, ground=False):
         """all casings, then all fills with the biggest roads last: a side street opens into the main road without a line across it"""
+        whole = [k for k in ks if k != "raceway"] if ground and G["whole"] and not low else []; ks = [k for k in ks if k not in whole]      # zoomed out, streets are lines as before
+        if whole: draw_surface(whole)
         for part in (1, 0):
             for k in ks:
                 cap = skia.Paint.kButt_Cap if k in FLAT else skia.Paint.kRound_Cap; col = P["road"][k][part] if part or low <= (k in FLAT) else P["far"]      # streets are hairlines when zoomed out, so they are brighter there
@@ -469,9 +485,11 @@ def render(job):
                     w = max(ROADS[k][1] * px, w * M)
                     if box[0] - w <= u <= box[2] + w and box[1] - w <= v <= box[3] + w: c.drawCircle(u, v, (edge(w, k) if part else w) / 2, fill(col))
                 for p in pick(G["tapers"][k], box, 1) if k in FLAT and not low else []: c.drawPath(p, stroke(col, 2 * px) if part else fill(col))
+            for p in surfp("highway") if not ground and z >= 4 else []:      # the straight end of a highway that goes on as a street
+                c.drawPath(p, stroke(P["road"]["motorway"][1], 2 * px) if part else fill(P["road"]["motorway"][0]))
             if part and ground:                          # paved ground (plazas, car parks, junction aprons) is road surface: same casing, fill under the road fills
-                for p in pv: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
-                for p in pv: c.drawPath(p, fill(P["paved"]))
+                for p in pv if not whole else []: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
+                for p in pv if not whole else []: c.drawPath(p, fill(P["paved"]))
                 for p in surfp("runway"): c.drawPath(p, stroke(P["road"]["runway"][1], px if z < 4 else 2 * px)); c.drawPath(p, fill(P["road"]["runway"][0]))      # runways as painted, over the paving around them
     draw_roads([k for k in paved if k not in HIGH], ground=True)
     rails("ground")
@@ -490,9 +508,12 @@ def render(job):
     # bridges: each way's stretch on a span drawn again, casing then fill, lowest layer first, so the upper way passes over
     if z >= 3:
         for layer in sorted(set(G["span_paths"]) | set(G["bridge_layers"]) | set(G["rail_spans"])):
-            bx = [x for x in G["span_paths"].get(layer, []) if x[0] in order and x[1].computeTightBounds().intersects(skia.Rect(*box))]
-            for k, sp, base in bx: c.drawPath(sp, stroke(P["road"][k][1], edge(wk(k, base)), cap=skia.Paint.kButt_Cap))
-            for k, sp, base in bx:                       # the fill runs a little over the end, or a fine line shows across the road there
+            bx = [x for x in G["span_paths"].get(layer, []) if x[0] in order and (low or x[3] != []) and x[1].computeTightBounds().intersects(skia.Rect(*box))]
+            for k, sp, base, deck in bx:
+                if deck and not low: [c.drawPath(e, stroke(P["road"][k][1], 2 * px if z >= 5 else px, cap=skia.Paint.kButt_Cap)) for e in deck[:2]]
+                else: c.drawPath(sp, stroke(P["road"][k][1], edge(wk(k, base)), cap=skia.Paint.kButt_Cap))
+            for k, sp, base, deck in bx:                 # the fill runs a little over the end, or a fine line shows across the road there
+                if deck and not low: c.drawPath(deck[2], fill(P["road"][k][0])); continue
                 q = stroke(P["road"][k][0], wk(k, base), cap=skia.Paint.kButt_Cap); c.drawPath(sp, q); tips(sp, px, q)
             draw_medians(layer)
             if layer in G["bridge_layers"]: draw_rails(G["bridge_layers"][layer], casing=True, wide=VIADUCT)

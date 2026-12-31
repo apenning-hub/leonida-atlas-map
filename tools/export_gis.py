@@ -62,7 +62,7 @@ write("water", [poly_feature(p, {"class": "water", "depth": DEPTH[k][0], "depth_
       "Water shades. No feature = open sea. depth 0 = deep channels (darker than the open sea); 1 to 3 = shallows, lighter towards land. "
       "Bands 1 to 3 nest and include the land they surround, so draw 0, 1, 2, 3, then land.")
 write("landcover", [poly_feature(p, {"class": k}) for k in ("urban", "paved", "apron", "runway", "park", "sand") for p in m["surface"].get(k, [])],
-      "Land cover: urban ground, paved ground (plazas, car parks), airport apron, runways, parks and green space, sand and beaches")
+      "Land cover: urban ground, street surface (paved: streets, yards, plazas and car parks in one, without highways), airport apron, runways, parks and green space, sand and beaches")
 PIERW = dict(zip(range(len(m["roads"].get("pier", []))), m.get("widths", {}).get("pier", [])))
 write("piers", [poly_feature(p, {"man_made": "pier"}) for p in m["surface"].get("pier", [])]
       + [{"type": "Feature", "properties": {"man_made": "pier", "width": PIERW.get(j), "length_m": round(LineString(np.asarray(a).reshape(-1, 2)).length * 32, 1)},
