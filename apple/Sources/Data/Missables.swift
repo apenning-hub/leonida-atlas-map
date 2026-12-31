@@ -20,6 +20,8 @@ struct Missables: Codable, Sendable {
         var locks: [String]?
         var note: String?
         var id: String { mission }
+        /// Without the note in brackets: "Sunset (Y Hotel front desk)" is Sunset.
+        var short: String { mission.components(separatedBy: " (")[0] }
     }
     struct Pack: Codable, Identifiable, Sendable {
         let id: String, name: String

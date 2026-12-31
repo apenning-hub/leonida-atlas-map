@@ -162,8 +162,7 @@ final class AtlasData: @unchecked Sendable {
         if TextUtil.normalise(item.district).contains(d) { return true }
         for (i, s) in sections.enumerated() {
             let n = TextUtil.normalise(s.name)
-            let mu = TextUtil.normalise(s.municipality ?? "")
-            if n.contains(d) || mu == d {
+            if n.contains(d) || [s.municipality, s.county].contains(where: { TextUtil.normalise($0 ?? "") == d }) {
                 if Self.inside(item.x, item.y, sectionRings[i]) { return true }
             }
         }
@@ -173,7 +172,7 @@ final class AtlasData: @unchecked Sendable {
     /// Every ref inside an area (same rule as matchesDistrict, with the matching polygons worked out once).
     func refs(inArea area: String) -> Set<String> {
         let d = TextUtil.normalise(area).trimmingCharacters(in: .whitespaces)
-        let rings = sections.indices.filter { TextUtil.normalise(sections[$0].name).contains(d) || TextUtil.normalise(sections[$0].municipality ?? "") == d }.map { sectionRings[$0] }
+        let rings = sections.indices.filter { TextUtil.normalise(sections[$0].name).contains(d) || [sections[$0].municipality, sections[$0].county].contains { TextUtil.normalise($0 ?? "") == d } }.map { sectionRings[$0] }
         let names = Set(Set(items.map(\.district)).filter { TextUtil.normalise($0).contains(d) })
         return Set(items.filter { i in names.contains(i.district) || rings.contains { Self.inside(i.x, i.y, $0) } }.map(\.ref))
     }

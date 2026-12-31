@@ -74,6 +74,8 @@ final class AtlasModel {
     @ObservationIgnored private var plan: Task<Void, Never>?
     /// The drive on show, and the one being raced.
     var trip: Trip?
+    @ObservationIgnored private var quick: QuickAnswers?
+    @ObservationIgnored private(set) var quickReady = false
     var race: Race?
     /// How you drive next to the guess: races tune it.
     private(set) var pace = UserDefaults.standard.object(forKey: "pace") as? Double ?? 1 { didSet { UserDefaults.standard.set(pace, forKey: "pace") } }
@@ -95,6 +97,7 @@ final class AtlasModel {
         do {
             let (d, h, m) = try await Task.detached(priority: .userInitiated) { (try AtlasData.load(), Hundred.load(), Missables.load()) }.value
             Task.detached(priority: .utility) { let r = Roads.load(); await MainActor.run { self.roads = r } }
+            Task.detached(priority: .userInitiated) { let q = QuickAnswers.load(); await MainActor.run { self.quick = q; self.quickReady = true } }
             finder = Finder(d)
             data = d
             if let h { hundred = h }
@@ -112,13 +115,12 @@ final class AtlasModel {
             case "me": me = CGPoint(x: 0, y: 0)
             default: break
             }
-            // `-script "a|b|c"` runs the on-device rules on each and prints the answers
+            // `-script "a|b|c"` asks each in the chat, in order, and prints the answers
             if let q = args.string(forKey: "script") { Task {
-                while roads == nil { try? await Task.sleep(for: .milliseconds(50)) }
                 for x in q.split(separator: "|").map(String.init) {
-                    let t = Date.now
-                    let r = Intents(atlas: self, data: d, chat: chat).reply(to: x)
-                    print("> \(x)\n   \(r?.text ?? "(not handled)")  [\(Int(Date.now.timeIntervalSince(t) * 1000)) ms]"); fflush(stdout)
+                    let was = layer.fitID
+                    chat.send(x); while chat.busy { try? await Task.sleep(for: .milliseconds(5)) }
+                    print("> \(x)\n   \(chat.messages.last?.text ?? "")  {\(layer.fitID == was ? 0 : layer.items.count) pins}"); fflush(stdout)
                 }
             } }
             if let q = args.string(forKey: "ask") { chat.send(q) }
@@ -252,6 +254,22 @@ final class AtlasModel {
         selected = nil
         withAnimation(.snappy) { trip = t }
         mapCommand = MapCommand(kind: .frame(t.path))
+    }
+    /// The rules' answer to a question, from what the app knows right now.
+    func quickAnswer(_ q: String) -> QuickAnswers.Answer {
+        let o = official
+        return quick?.answer(q, .init(me: me, selected: selected?.ref, found: found, percent: o.percent, done: o.done, values: Dictionary(uniqueKeysWithValues: hundred.lines.map { ($0.id, value($0)) }), roads: roads, pace: pace))
+            ?? .init(text: "Quick answers didn’t load. Quit the app and open it again.")
+    }
+    /// Puts a quick answer on the map: its pins, its drive, or where you said you are.
+    @discardableResult
+    func show(_ a: QuickAnswers.Answer) -> Trip? {
+        guard let data else { return nil }
+        func spot(_ e: QuickAnswers.End) -> Spot { e.ref.flatMap { data.itemByRef[$0] }.map { Spot($0) } ?? Spot(e.name, e.p) }
+        if let m = a.me { me = m.p; mapCommand = MapCommand(kind: .point(m.p)) }
+        if let d = a.drive, let t = roads?.trip(from: spot(d.from), to: spot(d.to), pace: pace) { go(t); return t }
+        if a.draws { show(MapLayer(title: a.title.prefix(1).uppercased() + a.title.dropFirst(), items: a.refs.compactMap { data.itemByRef[$0] }, highlight: a.highlight)) }
+        return nil
     }
     /// Directions to a place from your pin.
     func drive(to i: MapItem) -> Trip? { me.flatMap { roads?.trip(from: Spot("your pin", $0), to: Spot(i), pace: pace) } }

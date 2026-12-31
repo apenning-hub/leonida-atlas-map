@@ -23,3 +23,11 @@ The map is a set of 1024-px picture blocks in `../tiles`, bundled as a folder re
 ## Chat engines (Settings)
 
 Quick answers (offline, default), Apple Intelligence, Anthropic (direct), any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, LM Studio), and on-device MLX. API keys live in the Keychain, never in UserDefaults. Local endpoints use `NSAllowsLocalNetworking`. MLX models download only after you pick one and confirm the size dialog; MLX is unavailable in the iOS Simulator. `mlx-swift-lm` is pinned to exactly 2.31.3.
+
+Quick answers has one set of rules for the web and Apple apps: `../web/answers.js`, bundled here and run in JavaScriptCore (`Sources/Chat/QuickAnswers.swift`, which adds the drive times and what you've ticked off). Change the rules there, then check both apps against `../tools/questions.json` and the data:
+
+```
+node ../tools/check_answers.mjs                                  # the web app, in headless Chrome (about 25 s)
+TEST_RUNNER_ANSWERS=/tmp/answers.json xcodebuild test …          # the tests save the Mac app's answers
+node ../tools/check_answers.mjs -a /tmp/answers.json
+```

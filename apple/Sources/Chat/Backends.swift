@@ -9,7 +9,7 @@ import FoundationModels
 @MainActor
 final class QuickBackend: ChatBackend {
     func answer(_ q: String, _ ctx: ChatContext, stream: @escaping @MainActor (String) -> Void) async throws -> String {
-        await QuickAnswers.answer(q, engine: ctx.tools).text
+        ctx.atlas.quickAnswer(q).text
     }
     func reset() {}
 }

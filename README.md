@@ -37,7 +37,7 @@ Tap the **gear** icon. You can change this any time.
 
 | Option | Cost | Private? | Good for |
 |---|---|---|---|
-| **Quick answers** (default) | Free | Yes, offline | "Where is…", "show all…", counts. Instant. |
+| **Quick answers** (default) | Free | Yes, offline | "Where is…", "nearest…", "how many…", drive times, "what can I miss before…", what's left. Instant. |
 | **Apple Intelligence** (native app only) | Free | Yes, on device | Natural questions on iPhone 15 Pro or later, iPad or Mac with M1 or later, with Apple Intelligence turned on. |
 | **Download a model** | Free | Yes, on device | Natural questions with no internet. Downloads 0.5–2 GB once. Best on a recent Mac, iPad Pro or iPhone Pro. Start with the smallest model. |
 | **Your own API key** | You pay the provider per question (usually cents) | Your question goes to that provider | The best answers. Claude, OpenAI or OpenRouter. |

@@ -1,9 +1,8 @@
 // Leonida Atlas: an unofficial fan map with chat, search and filters. Vector map drawn on the GPU with MapLibre GL.
 // Engines: quick (rules, offline), claude and openai (your own key, called from the browser), device (WebLLM, opt-in download).
+import {CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, inDistrict, keyOf, load, matchCategory, matchDistrict, missionName, norm, quick} from "./answers.js";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const NORMS = new Map(); // searching compares the same 11,000 names and notes on every key press
-const norm = s => { s = String(s || ""); let n = NORMS.get(s); if (n === undefined) NORMS.set(s, n = s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim()); return n; };
 const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } }};
 const saved = (k, d) => { try { return JSON.parse(store.get(k)) ?? d; } catch { return d; } }, savedList = k => { const a = saved(k, []); return Array.isArray(a) ? a : []; };
 const BASE = new URL(".", location.href).href;
@@ -65,6 +64,7 @@ function styleLayers() {
     {id: "section-line", type: "line", source: "sections", minzoom: 10.5, layout: vis(outlines), paint: {"line-color": T.section, "line-width": 1.1, "line-dasharray": [3, 3], "line-opacity": LINEAR([10.5, 0], [11.5, 0.7])}},
     {id: "hl-fill", type: "fill", source: "hl", paint: {"fill-color": "#007AFF", "fill-opacity": 0.1}},
     {id: "hl-line", type: "line", source: "hl", paint: {"line-color": "#007AFF", "line-width": 2.5}},
+    {id: "route", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": "#007AFF", "line-width": LINEAR([8, 3], [14, 7]), "line-opacity": 0.85}},
     {id: "landmark-label", type: "symbol", source: "landmarks", minzoom: 14.2,
       layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 9, "text-padding": 4},
       paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.4, "text-opacity": 0.85}},
@@ -199,8 +199,6 @@ async function addIcons(slugs) {
 }
 
 /* ---------- data ---------- */
-let D = null, MS = null; const MSBY = new Map();
-const LOC = new Map(), CAT = new Map(), SEC = new Map(), DISTRICTS = new Set();
 /* ---------- tools (shared by every engine) ---------- */
 function score(q, name, rest) {
   const nq = norm(q), toks = nq.split(" ").filter(Boolean); if (!toks.length) return 0;
@@ -210,12 +208,11 @@ function score(q, name, rest) {
   for (const t of toks) { if (nn.split(" ").includes(t)) s += 6; else if (nn.includes(t)) s += 3; else if (all.includes(t)) s += 2; else s -= 3; }
   return s;
 }
-const catName = l => CAT.get(l.cat)?.name || (l.tags?.length ? l.tags.join(", ") : "landmark");
+const tagsOf = l => (l.tags || []).filter(t => !/^(l\d|@|landmark)/.test(t)); // not "l4" or "@brian"
+const catName = l => CAT.get(l.cat)?.name || tagsOf(l).join(", ") || "landmark";
 const brief = l => l.ref.startsWith("g:")
   ? {ref: l.ref, name: l.name, category: CAT.get(l.cat)?.name, district: l.district, precision: l.precision, community: l.community || undefined, note: l.desc?.slice(0, 140) || undefined}
   : {ref: l.ref, name: l.name, kind: "landmark", district: l.district, area: l.area, tags: l.tags?.slice(0, 3), real_world: l.real || undefined};
-const dkey = l => [l.district, l.municipality, l.area].map(norm).join("|");
-const inDistrict = (l, d) => dkey(l).includes(norm(d));
 const OPS = {"<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b, "=": (a, b) => norm(a) === norm(b), "!=": (a, b) => norm(a) !== norm(b), contains: (a, b) => norm(a).includes(norm(b))};
 const T = {
   find_places({query, category, district, limit = 20}) {
@@ -233,7 +230,7 @@ const T = {
   },
   describe_district({name}) {
     const n = norm(name), s = SEC.get(n);
-    const here = D.locations.filter(l => norm(l.district).includes(n)); const by = {};
+    const here = D.locations.filter(l => inDistrict(l, name)); const by = {};
     here.forEach(l => { const k = CAT.get(l.cat)?.name || l.cat; by[k] = (by[k] || 0) + 1; });
     const lms = D.landmarks.filter(l => (norm(l.district) === n || norm(l.area) === n) && norm(l.name));
     return {district: s?.name || name, municipality: s?.municipality, county: s?.county, places: here.length, counts: by, landmarks: lms.slice(0, 30).map(l => l.name), landmark_total: lms.length};
@@ -252,7 +249,7 @@ const T = {
   missables({chapter, character, query} = {}) {
     if (!MS) return {error: "the missables list is not available in this build"};
     const nq = norm(query), skip = new Set("the before can miss what start starting mission i a of in do to any all missable missables point points no return".split(" ")), toks = nq.split(" ").filter(t => t.length > 1 && !skip.has(t));
-    const nr = MS.noReturn.filter(n => nq && nq.includes(norm(n.mission))), locked = new Set(nr.flatMap(n => n.locks));
+    const nr = MS.noReturn.filter(n => nq && nq.includes(norm(missionName(n)))), locked = new Set(nr.flatMap(n => n.locks));
     let rows = MS.missables.filter(m => (!chapter || m.chapter == chapter) && (!character || m.character === "either" || norm(m.character) === norm(character)));
     if (locked.size) rows = rows.filter(m => locked.has(m.id));
     else if (toks.length) rows = rows.map(m => { const h = norm([m.name, m.kind, m.available, m.deadline, m.note, m.district].join(" ")); return [toks.filter(t => h.includes(t)).length, m]; }).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
@@ -321,7 +318,7 @@ function padding() { // keep answers clear of the panel/sheet and the map button
   return {top: 70, left: panelOpen() ? Math.min(W * .6, $("#panel").offsetWidth + 40) : 40, right: 70, bottom: 110};
 }
 let resultTitle = "", resultCount = 0;
-function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false}) {
+function draw({title, refs = [], categories = [], within = [], highlight = [], checklist = false, unfound = false, path = null}) {
   let items = refs.map(r => LOC.get(r)).filter(Boolean);
   for (const cat of categories) items.push(...[...LOC.values()].filter(l => l.cat === cat && (!within.length || within.some(w => inDistrict(l, w)))));
   if (checklist) items.push(...[...LOC.values()].filter(l => COMPLETION.has(groupOf(l.cat || "landmarks")) && (!within.length || within.some(w => inDistrict(l, w)))));
@@ -330,8 +327,9 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   map.getSource("result")?.setData(FC(feats));
   const polys = highlight.map(h => SEC.get(norm(h))).filter(Boolean);
   map.getSource("hl")?.setData(FC(polys.map(s => ({type: "Feature", geometry: {type: "Polygon", coordinates: [ring(s.points.map(p => [(p[0] + 16384) / 32, (16384 - p[1]) / 32]))]}, properties: {}}))));
+  map.getSource("route")?.setData(FC(path ? [{type: "Feature", geometry: {type: "LineString", coordinates: path.map(p => ll(p[0], p[1]))}, properties: {}}] : []));
   resultTitle = title || ""; resultCount = items.length; renderBar();
-  const pts = feats.map(f => f.geometry.coordinates); polys.forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
+  const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
   popup?.remove();
   if (pts.length === 1) map.flyTo({center: pts[0], zoom: Math.max(map.getZoom(), 14.2), duration: 1100, padding: padding()});
   else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100}); }
@@ -417,7 +415,7 @@ function renderFilterCounts() {
   document.querySelectorAll("#fgroups .fgroup").forEach(g => { const rows = [...g.querySelectorAll(".frow")]; g.querySelector(".gall").textContent = rows.every(r => F.cats.has(r.dataset.slug)) ? "Hide All" : "Show All"; });
 }
 /* ---------- 100%: the game's own 35 lines (official), or everything there is (hard) ---------- */
-let CK = {lines: [], lists: []}, hard = store.get("hard") === "1";
+let hard = store.get("hard") === "1";
 const ticked = l => {
   if (l.id === "challenges") return CK.lists.find(x => x.id === "challenges").groups.flatMap(g => g.items).filter(i => FOUND.has(i.ref)).length;
   if (l.id === "story") return CK.lists.find(x => x.id === "story").groups.filter(g => g.items.every(i => FOUND.has(i.ref))).length;
@@ -436,7 +434,6 @@ function hardTotals(got, tot) { // every place on the map, every mission, challe
   for (const l of CK.lines) if (l.hard) { const m = l.total || l.target; tot += l.hard; got += Math.floor(l.hard * Math.min(1, lineValue(l) / m)); }
   return {got, tot};
 }
-const fmtLine = (l, v) => l.unit === "$" ? "$" + v.toLocaleString() : v.toLocaleString();
 function renderHundred(got, tot) {
   const O = official(), H = hardTotals(got, tot), p = hard ? pct(H.got, H.tot) : O.percent;
   $("#progressview").classList.toggle("hard", hard);
@@ -591,7 +588,7 @@ function renderBar() {
   const pill = (title, sub, onClear) => { const p = document.createElement("div"); p.className = "pill";
     const b = document.createElement("b"), s = document.createElement("span"), x = document.createElement("button");
     b.textContent = title; s.textContent = sub; x.type = "button"; x.innerHTML = XICON; x.setAttribute("aria-label", "Clear " + title); x.onclick = onClear; p.append(b, s, x); bar.appendChild(p); };
-  if (resultTitle) pill(resultTitle, `${resultCount.toLocaleString()}`, clearResult);
+  if (resultTitle) pill(resultTitle, resultCount ? resultCount.toLocaleString() : "", clearResult);
   if (F.cats.size) {
     const names = [...F.cats].map(s => CAT.get(s)?.name || (s === "landmarks" ? "Landmarks" : s));
     const n = [...F.cats].reduce((a, s) => a + (countCache?.get(s) || 0), 0);
@@ -612,8 +609,8 @@ function progress(n = loadedBytes) { loadedBytes = n; const mb = n ? `${(n / 104
 let hits = [], hi = 0, prevTab = "ask";
 function searchAll(q) {
   const nq = norm(q); if (!nq) return [];
-  const out = [];
-  for (const c of [...D.categories, {slug: "landmarks", name: "Landmarks and named places"}]) { const s = ALIAS[nq] === c.slug ? 10 : score(q, c.name, c.slug.replace(/[:-]/g, " ")); if (s > 4) out.push({kind: "cat", s: s + 6, c}); }
+  const out = [], means = book().get(keyOf(q))?.cat; // "guns" means the gun shops, before anything with "gun" in its name
+  for (const c of [...D.categories, {slug: "landmarks", name: "Landmarks and named places"}]) { const s = Math.max(means === c.slug ? 40 : 0, score(q, c.name, c.slug.replace(/[:-]/g, " "))); if (s > 4) out.push({kind: "cat", s: s + 6, c}); }
   for (const d of new Set([...D.sections.map(s => s.name), ...D.sections.map(s => s.municipality).filter(Boolean)])) { const s = score(q, d, ""); if (s > 4) out.push({kind: "district", s: s + 5, d}); }
   const f = T.find_places({query: q, limit: 40});
   f.results.forEach((r, i) => out.push({kind: "place", s: 30 - i * .5, l: LOC.get(r.ref)}));
@@ -701,102 +698,41 @@ function sheet(d) {
   sheet(short() ? "peek" : "half");
 })();
 
-/* ---------- engine 1: quick answers (no model) ---------- */
-const ALIAS = {"road works": "roadworks", "roadworks": "roadworks", "construction on the road": "roadworks", "gun store": "shop:ammu-nation", "gun shop": "shop:ammu-nation", "guns": "shop:ammu-nation", "ammunation": "shop:ammu-nation", "cash machine": "shop:atm", "atms": "shop:atm",
-  "yellow box": "loot", "loot box": "loot", "hidden package": "package", "clothes": "shop:clothes-shop", "clothing store": "shop:clothes-shop", "petrol": "shop:gas-station", "gas": "shop:gas-station",
-  "hospital": "civic:hospital", "police": "civic:police-station", "flamingo": "flamingo", "card": "card", "safehouse": "safehouse", "safe house": "safehouse", "bus stop": "transport:bus-stop", "airport": "transport:airport"};
-const sing = w => w.replace(/(ies)$/, "y").replace(/([^s])s$/, "$1");
-function matchCategory(q) {
-  const nq = " " + norm(q).split(" ").map(sing).join(" ") + " ";
-  let best = null, bs = 0;
-  for (const [a, slug] of Object.entries(ALIAS)) if (nq.includes(" " + norm(a).split(" ").map(sing).join(" ") + " ") && CAT.has(slug) && a.length + 10 > bs) { best = slug; bs = a.length + 10; }
-  for (const c of D.categories) {
-    const words = norm(c.name).split(" ").map(sing).filter(w => w.length > 2 && !["and", "the", "to", "up"].includes(w));
-    const hit = words.filter(w => nq.includes(" " + w + " ")).length;
-    const s = hit && hit === words.length ? 20 + words.join(" ").length : hit * 4;
-    if (s > bs) { bs = s; best = c.slug; }
+/* ---------- drive times: the road network (data/roads.json), fetched the first time a question needs it; same sums as Roads.swift ---------- */
+const PACE = [38, 27, 19, 12], WRONG_WAY = 8; // metres a second on a highway, main road, street and track; a one-way road the wrong way is a last resort
+let roadsP = null;
+const roads = () => roadsP ||= (async () => {
+  const f = await loadJSON(`${ROOT}data/roads.json`), n = f.points.length / 2, X = new Float64Array(n), Y = new Float64Array(n), first = new Int32Array(n + 1), m = f.edges.length / 3, to = new Int32Array(2 * m), len = new Float32Array(2 * m), cost = new Float32Array(2 * m);
+  for (let i = 0; i < n; i++) { X[i] = f.points[2 * i]; Y[i] = f.points[2 * i + 1]; }
+  for (let k = 0; k < m; k++) { first[f.edges[3 * k] + 1]++; first[f.edges[3 * k + 1] + 1]++; }
+  for (let i = 1; i <= n; i++) first[i] += first[i - 1];
+  const fill = first.slice();
+  for (let k = 0; k < m; k++) { const a = f.edges[3 * k], b = f.edges[3 * k + 1], way = f.edges[3 * k + 2], d = Math.hypot(X[a] - X[b], Y[a] - Y[b]), t = d / PACE[way % 4]; // way is 4 more than the kind when one-way, a to b
+    for (const [s, e, c] of [[a, b, t], [b, a, way > 3 ? t * WRONG_WAY : t]]) { const i = fill[s]++; to[i] = e; len[i] = d; cost[i] = c; } }
+  const group = new Int32Array(n).fill(-1); let big = 0, size = 0; // only the network that reaches everywhere counts
+  for (let s = 0, g = 0; s < n; s++) { if (group[s] >= 0) continue; const st = [s]; let c = 0; group[s] = g;
+    while (st.length) { const v = st.pop(); c++; for (let i = first[v]; i < first[v + 1]; i++) if (group[to[i]] < 0) { group[to[i]] = g; st.push(to[i]); } }
+    if (c > size) { size = c; big = g; } g++; }
+  const nearest = p => { let b = -1, d = Infinity; for (let i = 0; i < n; i++) if (group[i] === big) { const e = (X[i] - p.x) ** 2 + (Y[i] - p.y) ** 2; if (e < d) { d = e; b = i; } } return [b, Math.sqrt(d)]; };
+  function spread(s, goal = -1) { // seconds from one point to every other, or until it reaches the goal
+    const time = new Float64Array(n).fill(Infinity), back = new Int32Array(n).fill(-1), left = v => goal < 0 ? 0 : Math.hypot(X[v] - X[goal], Y[v] - Y[goal]) / PACE[0], H = [];
+    const push = v => { let i = H.push(v) - 1; for (let p; i && H[p = (i - 1) >> 1][0] > v[0]; i = p) H[i] = H[p]; H[i] = v; };
+    const pop = () => { const out = H[0], v = H.pop(); if (H.length) { let i = 0; for (let c; (c = 2 * i + 1) < H.length; i = c) { if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (v[0] <= H[c][0]) break; H[i] = H[c]; } H[i] = v; } return out; };
+    time[s] = 0; push([left(s), s]);
+    while (H.length) { const [f0, v] = pop(); if (v === goal) break; if (f0 > time[v] + left(v) + 1e-6) continue;
+      for (let i = first[v]; i < first[v + 1]; i++) { const t = time[v] + cost[i], e = to[i]; if (t < time[e]) { time[e] = t; back[e] = v; push([t + left(e), e]); } } }
+    return {time, back};
   }
-  return bs >= 8 ? best : null;
-}
-function matchDistrict(q) { const nq = " " + norm(q) + " "; let best = null; for (const d of DISTRICTS) if (nq.includes(" " + norm(d) + " ") && (!best || d.length > best.length)) best = d; return best; }
-function quickMiss(q) {
-  const nq = norm(q), nr = MS?.noReturn.find(n => nq.includes(norm(n.mission)));
-  if (!MS || !(/missable|point of no return|points of no return|no return|can i miss|can i still|lock(ed)? out|permanently/.test(nq) || (nr && /before|miss/.test(nq)))) return null;
-  const ch = nq.match(/\bchapter (\d)\b|\bch (\d)\b/), character = /jason/.test(nq) ? "Jason" : /lucia/.test(nq) ? "Lucia" : undefined;
-  const r = T.missables({chapter: ch ? +(ch[1] || ch[2]) : undefined, character, query: nr ? nr.mission : ""});
-  const refs = r.results.flatMap(x => x.refs || []); draw({title: nr ? "before " + nr.mission.toLowerCase() : "missables", refs});
-  const list = r.results.slice(0, 8).map(x => `- **${x.name}**${x.character !== "either" ? ` (${x.character})` : ""}: ${x.deadline || x.available || ""}`).join("\n");
-  const head = nr ? `Before you start **${nr.mission}** (Chapter ${nr.chapter}) you can lose ${r.total} things${nr.note ? `. ${nr.note}` : ""}` : `${r.total} missables${ch ? ` in Chapter ${ch[1] || ch[2]}` : ""}${r.points_of_no_return.length ? `; points of no return: ${r.points_of_no_return.map(p => p.mission).join(", ")}` : ""}`;
-  return `${head}\n${list}${r.total > 8 ? `\n…and ${r.total - 8} more in the Missables tab.` : "\nTick them off in the Missables tab. Contains story spoilers."}`;
-}
-function nearestIn(cat, dist) { // closest places of a category to the middle of a district
-  const secs = D.sections.filter(x => x.name === dist || x.municipality === dist); if (!secs.length) return null;
-  const pts = secs.flatMap(x => x.points), cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-  return [...LOC.values()].filter(l => l.cat === cat && l.x != null).map(l => [Math.hypot(l.x - cx, l.y - cy), l]).sort((a, b) => a[0] - b[0]).slice(0, 3);
-}
-const km = m => m < 1000 ? Math.round(m) + " m" : (m / 1000).toFixed(1) + " km";
-function placeFor(t) { // one place for a phrase: a kind of place ("the airport" means the international one), a district (its middle) or the best name match
-  const s = norm(t).replace(/\b(the|a|an|my)\b/g, " ").replace(/\s+/g, " ").trim(); if (!s) return null;
-  const d = [...DISTRICTS].find(x => norm(x) === s);
-  if (d) { const pts = D.sections.filter(x => x.name === d || x.municipality === d).flatMap(x => x.points); if (pts.length) return {name: d, district: d, x: pts.reduce((a, p) => a + p[0], 0) / pts.length, y: pts.reduce((a, p) => a + p[1], 0) / pts.length}; }
-  const cat = matchCategory(s), f = T.find_places({query: s, category: cat && norm(CAT.get(cat).name) === s ? cat : undefined, limit: 12}).results.map(r => LOC.get(r.ref)).filter(l => l?.x != null).sort((a, b) => cat ? /international/i.test(b.name) - /international/i.test(a.name) : 0);
-  return f[0] && score(s, f[0].name, catName(f[0])) > 4 ? f[0] : null;
-}
-function quickTrip(q) { // "from A to B": the web app has no turn-by-turn route, so pin both and give the straight line
-  const m = norm(q).match(/\bfrom (.+?) to (.+)$/); if (!m) return null;
-  const a = placeFor(m[1]), b = placeFor(m[2]); if (!a || !b) return null;
-  draw({title: "from " + m[1] + " to " + m[2], refs: [a, b].map(l => l.ref).filter(Boolean), highlight: [a, b].map(l => l.ref ? null : l.district).filter(d => d && SEC.has(norm(d)))});
-  const dx = b.x - a.x, dy = b.y - a.y, way = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
-  return `**${b.name}** is ${km(Math.hypot(dx, dy))} ${way} of **${a.name}** in a straight line. The web map doesn't give driving routes.`;
-}
-function quickCount(q) { // "how many collectibles are there": whole groups, and exact totals for one kind
-  if (!/\bhow many\b/.test(norm(q))) return null;
-  const nq = " " + norm(q) + " ", dist = matchDistrict(q), g = ["Collectibles", "Activities", "Crime"].find(x => nq.includes(" " + norm(x) + " ") || nq.includes(" " + norm(x).replace(/ies$/, "y").replace(/s$/, "") + " ")), cat = g ? null : matchCategory(q);
-  if (!g && !cat) return null;
-  const cats = g ? D.categories.filter(c => c.group === g) : [CAT.get(cat)], slugs = new Set(cats.map(c => c.slug)), here = D.locations.filter(l => slugs.has(l.cat) && (!dist || inDistrict(l, dist))), by = {};
-  here.forEach(l => { const k = g ? CAT.get(l.cat).name : l.district; if (k) by[k] = (by[k] || 0) + 1; });
-  if (here.length) draw({title: (g || cats[0].name).toLowerCase() + (dist ? " in " + dist.toLowerCase() : ""), categories: [...slugs], within: dist ? [dist] : []});
-  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} (${n})`).join(", ");
-  return `${g ? `**${here.length.toLocaleString("en")}** ${g.toLowerCase()}` : `**${cats[0].name}**: ${here.length.toLocaleString("en")}`}${dist ? ` in **${dist}**` : " on the map"}.${top && (g || !dist) ? ` Most: ${top}.` : ""}`;
-}
-function quickMission(q) { // a mission or trophy name is not a place: say so instead of pinning lookalikes
-  const nq = " " + norm(q) + " "; if ([...LOC.values()].some(l => norm(l.name).length > 5 && nq.includes(" " + norm(l.name) + " "))) return null;
-  const hit = CK.lists.flatMap(L => L.groups.flatMap(g => g.items.map(i => ({...i, where: `${L.name}: ${g.name}`})))).filter(x => x.name && norm(x.name).length > 5 && nq.includes(" " + norm(x.name) + " ")).sort((a, b) => b.name.length - a.name.length)[0]; if (!hit) return null;
-  const miss = (MS?.missables || []).filter(x => norm([x.name, x.available, x.deadline].join(" ")).includes(norm(hit.name)));
-  return `**${hit.name}** is on the 100% checklist${hit.where ? ` (${hit.where})` : ""}; the map has no pin for it.${miss.length ? "\nLinked missables:\n" + miss.slice(0, 5).map(x => `- **${x.name}**: ${x.deadline || x.available || ""}`).join("\n") : ""}`;
-}
-function quick(q) {
-  const qm = quickMiss(q) || quickTrip(q) || quickCount(q) || quickMission(q); if (qm) return qm;
-  if (/nearest|closest|\bnear\b|close to/.test(norm(q))) { const c0 = matchCategory(q), d0 = matchDistrict(q), n = c0 && d0 && nearestIn(c0, d0);
-    if (n?.length) { draw({title: "nearest " + CAT.get(c0).name.toLowerCase(), refs: n.map(x => x[1].ref)}); return `Nearest **${CAT.get(c0).name}** to **${d0}**: ${n.map(([m, l]) => `**${l.name}**${l.district ? ` in ${l.district}` : ""} (${km(m)})`).join(", ")}.`; } }
-  const cat = matchCategory(q), dist = matchDistrict(q);
-  const STOP = /\b(where|is|are|the|a|an|can|i|find|show|me|all|of|whats|what|in|at|to|get|buy|located|location|locations|near|nearest|closest|any|some|there)\b/g;
-  if (cat) {
-    const c = CAT.get(cat);
-    const catWords = new Set(norm(c.name + " " + cat).split(" ").map(sing));
-    const rest = norm(q).replace(STOP, " ").split(" ").filter(w => w && !catWords.has(sing(w)) && !norm(dist || "").split(" ").includes(w));
-    if (rest.length) { const f = T.find_places({query: rest.join(" "), category: cat, district: dist || undefined, limit: 8});
-      if (f.total && f.total < c.count) { draw({title: rest.join(" "), refs: f.results.map(r => r.ref)}); const b = f.results[0];
-        const full = LOC.get(b.ref)?.desc;
-        return `**${b.name}**, ${c.name}${b.district ? ` in **${b.district}**` : ""}.${f.total > 1 ? ` ${f.total} matches pinned.` : ""}${full ? " " + full : ""}`; } }
-    const r = draw({title: c.name.toLowerCase() + (dist ? " in " + dist.toLowerCase() : ""), categories: [cat], within: dist ? [dist] : [], highlight: dist && SEC.has(norm(dist)) ? [dist] : []});
-    if (!r.drawn) return `No **${c.name}** recorded${dist ? ` in **${dist}**` : ""}.`;
-    const top = T.category_summary({slug: cat}).by_district.slice(0, 4).map(([d, n]) => `${d} (${n})`).join(", ");
-    return dist ? `**${c.name}** in **${dist}**: ${r.drawn} pinned on the map.` : `**${c.name}**: ${r.drawn} across Leonida, pinned on the map. Most are in ${top}.`;
-  }
-  const stripped = norm(q).replace(STOP, " ").replace(/\s+/g, " ").trim();
-  if (dist && (!stripped || norm(dist) === stripped)) {
-    const d = T.describe_district({name: dist}); draw({title: dist.toLowerCase(), highlight: [dist], refs: D.locations.filter(l => inDistrict(l, dist)).map(l => l.ref)});
-    const top = Object.entries(d.counts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${n} ${k}`).join(", ");
-    return `**${d.district}**${d.municipality ? ` (${d.municipality})` : ""}: ${d.places} places on the map, including ${top || "nothing catalogued yet"}.${d.landmarks.length ? ` Landmarks: ${d.landmarks.slice(0, 6).join(", ")}.` : ""}`;
-  }
-  const f = T.find_places({query: stripped || q, district: dist || undefined, limit: 12});
-  if (!f.total) return "I couldn't find that. Try a place name, a category like \"ammu-nation\" or \"yellow boxes\", or a district.";
-  const best = f.results.filter(r => r.ref && LOC.get(r.ref)); draw({title: (stripped || q).slice(0, 40), refs: best.map(r => r.ref)});
-  const b = best[0];
-  const full = LOC.get(b.ref)?.desc;
-  return `**${b.name}**${b.category ? `, ${b.category}` : ""}${b.district ? ` in **${b.district}**` : ""}.${f.total > 1 ? ` ${Math.min(f.total, 12)} matches pinned.` : ""}${full ? " " + full : ""}`;
-}
+  return {
+    trip(a, b) { const [s, off] = nearest(a), [t, gap] = nearest(b), {time, back} = spread(s, t); if (time[t] === Infinity) return null;
+      const nodes = [t]; while (nodes[0] !== s) nodes.unshift(back[nodes[0]]);
+      let m = off + gap; for (let i = 1; i < nodes.length; i++) m += Math.hypot(X[nodes[i]] - X[nodes[i - 1]], Y[nodes[i]] - Y[nodes[i - 1]]);
+      const via = []; for (const v of nodes) for (const q of f.shields) if (!via.includes(q.ref) && Math.hypot(X[v] - q.x, Y[v] - q.y) < 130) via.push(q.ref);
+      return {m, s: time[t] + (off + gap) / 6, off, gap, via, path: [[a.x, a.y], ...nodes.map(v => [X[v], Y[v]]), [b.x, b.y]]}; },
+    times(p, all) { const [s, off] = nearest(p), {time} = spread(s); return all.map(q => { const [v, gap] = nearest(q); return time[v] + (off + gap) / 6; }); }
+  };
+})().catch(() => (roadsP = null));
+const roadsSoon = () => Promise.race([roads(), new Promise(r => setTimeout(r, 6000, null))]); // a slow connection gets straight lines instead of a long wait
 
 /* ---------- engines 2-4: your own key (Claude or OpenAI-compatible), or an on-device model ---------- */
 const SYS = () => `You are the assistant inside Leonida Atlas, an unofficial fan map for Grand Theft Auto VI. The user is playing and wants quick, accurate answers; you put places on the map.
@@ -895,7 +831,7 @@ function retrieve(q) { // run the search tools on the question, pin what they fi
   const STOP = /\b(where|is|are|the|a|an|can|i|find|show|me|all|of|whats|what|in|at|to|get|buy|located|location|locations|near|nearest|closest|any|some|there|how|many|do|does)\b/g;
   const stripped = norm(q).replace(STOP, " ").replace(/\s+/g, " ").trim();
   if (MS && /miss|point of no return|before|lock/.test(norm(q))) {
-    const nr = MS.noReturn.find(n => norm(q).includes(norm(n.mission))), ch = norm(q).match(/chapter (\d)/), r = T.missables({chapter: ch ? +ch[1] : undefined, query: nr ? nr.mission : ""});
+    const nr = MS.noReturn.find(n => norm(q).includes(norm(missionName(n)))), ch = norm(q).match(/chapter (\d)/), r = T.missables({chapter: ch ? +ch[1] : undefined, query: nr ? nr.mission : ""});
     if (r.total) { r.results.slice(0, 10).forEach(x => lines.push(`- ${x.name} (${x.character}, chapter ${x.chapter}): ${x.deadline}. ${x.note || ""}`.slice(0, 260))); r.points_of_no_return.forEach(p => lines.push(`Point of no return: ${p.mission} (chapter ${p.chapter})`));
       draw({title: nr ? "before " + nr.mission.toLowerCase() : "missables", refs: r.results.flatMap(x => x.refs || [])}); return lines.join("\n").slice(0, 2600); }
   }
@@ -955,7 +891,7 @@ async function ask() {
     const why = ["nokey", "nosetup", "nodevice"].includes(e?.code) ? e.message : e?.status === 401 || e?.status === 403 ? `${who} rejected the API key.` : e?.status === 429 ? `${who} is busy or out of quota right now.` : e instanceof TypeError ? `Couldn't reach ${who}. Check your connection and settings.` : String(e?.message || e).slice(0, 160);
     add("bot").innerHTML = `<p class="err">${esc(why)} Here's a quick answer instead.</p>`;
   }
-  if (!text) { via = "quick"; text = quick(q); }
+  if (!text) { via = "quick"; const r = await quick(q); text = r.t; if (r.d) draw(r.d); }
   bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : "");
   busy = false; $("#send").disabled = false;
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
@@ -1147,16 +1083,7 @@ mapReady.then(() => {
 });
 try {
   const [d, vec, rw, ms, ck] = await Promise.all([PLACES, ...EXTRAS, mapReady]);
-  D = d; CK = ck || CK; MS = ms; MS?.missables.forEach(m => MSBY.set(m.id, m));
-  if (rw?.roadworks?.length) {
-    D.categories.push({slug: "roadworks", name: "Road works", group: "Places", count: rw.roadworks.length, source: "atlas"});
-    for (const w of rw.roadworks) D.locations.push({id: "roadworks-" + w.id, cat: "roadworks", name: w.name, district: w.district, area: w.district, municipality: "", x: w.x, y: w.y, precision: "exact", desc: `${w.note} ${w.placed}.`, src: "atlas", sources: w.sources});
-  }
-  D.locations.forEach(l => { l.ref = "g:" + l.id; LOC.set(l.ref, l); if (l.district) DISTRICTS.add(l.district); });
-  D.landmarks = D.landmarks.filter(l => norm(l.name));
-  D.landmarks.forEach(l => { l.ref = "l:" + l.id; l.precision = "exact"; LOC.set(l.ref, l); });
-  D.categories.forEach(c => CAT.set(c.slug, c));
-  D.sections.forEach(s => { SEC.set(norm(s.name), s); DISTRICTS.add(s.name); if (s.municipality) DISTRICTS.add(s.municipality); });
+  load({places: d, works: rw, missables: ms, checklist: ck}, {FOUND, official, lineValue, counts: slug => COMPLETION.has(groupOf(slug)), roads: roadsSoon});
 
   const pt = (c, props) => ({type: "Feature", geometry: {type: "Point", coordinates: c}, properties: props});
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
@@ -1167,7 +1094,7 @@ try {
   src("sections", FC(D.sections.map(s => ({type: "Feature", geometry: {type: "LineString", coordinates: [...s.points, s.points[0]].map(p => ll(p[0], p[1]))}, properties: {}}))));
   src("section-pts", FC(D.sections.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name}))));
   src("landmarks", FC(D.landmarks.map(l => pt(ll(l.x, l.y), {name: l.name}))));
-  src("hl", FC()); src("sel", FC()); src("result", FC());
+  src("hl", FC()); src("route", FC()); src("sel", FC()); src("result", FC());
   const all = [...LOC.values()].map(l => (l.cat ? l : Object.assign(l, {cat: undefined})));
   src("places", FC(toFeatures(all)));
   setShield();

@@ -57,6 +57,9 @@ targets:
       - path: ../data/roadworks.json
         group: Data
         buildPhase: resources
+      - path: ../web/answers.js          # the quick answers' rules, shared with the web app
+        group: Data
+        buildPhase: resources
     info:
       path: Sources/App/Info.plist
       properties:
@@ -98,10 +101,26 @@ targets:
       - path: Sources/Data/Roads.swift
       - path: Sources/Data/Tour.swift
       - path: Sources/Data/Finder.swift
+      - path: Sources/Chat/QuickAnswers.swift
       - path: ../data/roadworks.json
         group: Data
         buildPhase: resources
       - path: ../data/roads.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/locations.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/missables.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/checklist.json
+        group: Data
+        buildPhase: resources
+      - path: ../web/answers.js
+        group: Data
+        buildPhase: resources
+      - path: ../tools/questions.json
         group: Data
         buildPhase: resources
     settings:

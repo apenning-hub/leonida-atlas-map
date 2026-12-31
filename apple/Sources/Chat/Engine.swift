@@ -104,7 +104,7 @@ final class AtlasEngine: @unchecked Sendable {
         let list = m.search(chapter: chapter, character: character, query: query)
         var out = list.isEmpty ? "nothing matches." : "\(list.count) match:\n" + m.lines(list)
         let q = TextUtil.normalise(query ?? "")
-        let stops = m.noReturn.filter { n in (chapter == nil || n.chapter == chapter) && (q.isEmpty || q.contains(TextUtil.normalise(n.mission)) || TextUtil.normalise(n.mission).contains(q)) }
+        let stops = m.noReturn.filter { n in (chapter == nil || n.chapter == chapter) && (q.isEmpty || q.contains(TextUtil.normalise(n.short)) || TextUtil.normalise(n.mission).contains(q)) }
         if !stops.isEmpty { out += "\npoints of no return: " + stops.map { "\($0.mission) (chapter \($0.chapter.map(String.init) ?? "?")): \($0.note ?? "")" }.joined(separator: " | ") }
         if !list.isEmpty { await MainActor.run { atlas.showMissables(list) } }
         return out

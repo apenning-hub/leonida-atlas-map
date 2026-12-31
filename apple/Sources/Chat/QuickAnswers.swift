@@ -1,92 +1,96 @@
 import Foundation
+import JavaScriptCore
 
-/// Rule-based answers: no language model, so they're instant, offline, and the default.
-enum QuickAnswers {
-    /// "Where…" questions about a kind of place: looked up exactly, never left to the language model.
-    static func sure(_ message: String, _ data: AtlasData) -> Bool {
-        let t = Set(TextUtil.tokens(message))
-        return (!t.isDisjoint(with: ["where", "wheres", "show", "find", "nearest", "any"]) || t.count < 5 || data.detectDistrict(in: message) != nil) && t.isDisjoint(with: ["how", "why", "best", "which", "cheapest", "fastest"]) && !data.detectCategory(in: message).isEmpty
+/// Quick answers: rules, no language model, so they're instant, offline, and the default. The rules are web/answers.js, the same file the web app
+/// uses, so both apps understand and say the same things; the system's own JavaScript engine runs it. This side tells it what the data can't:
+/// where you are, what you've found, how far through the 100% list you are, and how long a drive takes.
+final class QuickAnswers: @unchecked Sendable {        // one question at a time, from the main actor
+    /// What the app knows when a question is asked.
+    struct Now {
+        var me: CGPoint?, selected: String?          // your pin, and the ref of the place you tapped
+        var found: Set<String> = []
+        var percent = 0.0, done = 0, values: [String: Int] = [:]      // the 100% list: how far, lines done, and your number on each line
+        var roads: Roads?, pace = 1.0
+    }
+    struct End { let name: String, ref: String?, p: CGPoint }
+    struct Answer {
+        var text = ""
+        var way: String?              // the rule that understood it; nil when none did, or for two questions in one
+        var title = "", refs: [String] = [], highlight: [String] = [], draws = false
+        var drive: (from: End, to: End)?
+        var me: End?                  // "I'm in Hamlet"
+        var asks = false              // it asked where you are
+        /// Worked out from the data, so a language model has nothing to add.
+        var sure: Bool { ["here", "missable", "progress", "totals", "most", "trip", "near", "follow", "kinds"].contains(way) }
     }
 
-    /// Returns reply text and whether the message was understood as a place/category question
-    /// (in which case the map has been updated).
-    static func answer(_ message: String, engine: AtlasEngine) async -> (text: String, matched: Bool) {
-        let data = engine.data
-        let norm = TextUtil.normalise(message)
-        let padded = " " + norm + " "
+    private let js: JSContext
+    private var now = Now()
 
-        if padded.contains(" categories ") || padded.contains(" category list ") || norm.trimmingCharacters(in: .whitespaces) == "help" {
-            let top = data.categories.filter { data.itemsByCat[$0.slug] != nil }
-                .sorted { (data.itemsByCat[$0.slug]?.count ?? 0) > (data.itemsByCat[$1.slug]?.count ?? 0) }
-                .prefix(14).map { "\($0.name.lowercased()) (\(data.itemsByCat[$0.slug]!.count))" }
-            return ("i know \(data.categories.count) kinds of place. the biggest: " + top.joined(separator: ", ") + ". ask for any of them, optionally \"in <district>\".", false)
+    static func load(_ bundle: Bundle = .main) -> QuickAnswers? {
+        func read(_ n: String, _ e: String = "json") -> String? { bundle.url(forResource: n, withExtension: e).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
+        guard let rules = read("answers", "js"), let places = read("locations") else { return nil }
+        return QuickAnswers(rules: rules, places: places, works: read("roadworks"), missables: read("missables"), checklist: read("checklist"))
+    }
+
+    init?(rules: String, places: String, works: String?, missables: String?, checklist: String?) {
+        guard let c = JSContext() else { return nil }
+        js = c
+        c.evaluateScript(rules.replacingOccurrences(of: "export ", with: ""))       // a plain script: this engine has no modules
+        c.setObject([places, works ?? "null", missables ?? "null", checklist ?? "null"], forKeyedSubscript: "FILES" as NSString)
+        let trip: @convention(block) (Double, Double, Double, Double) -> [String: Any]? = { [unowned self] ax, ay, bx, by in
+            now.roads?.trip(from: Spot("", CGPoint(x: ax, y: ay)), to: Spot("", CGPoint(x: bx, y: by)), pace: now.pace).map { ["m": $0.metres, "s": $0.seconds, "gap": $0.after, "via": $0.via] }
         }
-
-        let district = data.detectDistrict(in: message)
-        let districtNorm = district.map { TextUtil.normalise($0).trimmingCharacters(in: .whitespaces) }
-        var cats = data.detectCategory(in: message)
-        if cats.count > 3 { cats = Array(cats.prefix(3)) }
-
-        // exact place-name mention (excluding the district's own name)
-        var named: [MapItem] = []
-        if cats.isEmpty || padded.contains(" about ") {
-            let cand = data.items.filter { $0.sName.count >= 5 && $0.sName != districtNorm && padded.contains(" " + $0.sName + " ") }
-            if let longest = cand.map({ $0.sName.count }).max() {
-                named = cand.filter { $0.sName.count == longest }
-                if let district, named.count > 1 {
-                    let f = named.filter { data.matchesDistrict($0, district) }
-                    if !f.isEmpty { named = f }
-                }
-            }
+        let times: @convention(block) (Double, Double, [Double], [Double]) -> [Double] = { [unowned self] x, y, xs, ys in
+            now.roads?.times(from: CGPoint(x: x, y: y), to: zip(xs, ys).map { CGPoint(x: $0, y: $1) }, pace: now.pace) ?? []
         }
-
-        if !named.isEmpty {
-            let shown = Array(named.prefix(40))
-            _ = await engine.showOnMap(title: named[0].name.lowercased(), refs: shown.map(\.ref), categories: nil, within: nil, highlight: nil)
-            let p = named[0]
-            var t = "\(p.name): \(p.catName.lowercased())" + (p.district.isEmpty ? "" : " in \(p.district)") + "."
-            if !p.desc.isEmpty { t += " " + TextUtil.clip(p.desc, 220) }
-            if p.community { t += " (community-reported)" }
-            if named.count > 1 { t += " \(named.count) places share this name; all are pinned." }
-            return (t, true)
+        c.setObject(trip, forKeyedSubscript: "driveTo" as NSString)
+        c.setObject(times, forKeyedSubscript: "driveTimes" as NSString)
+        c.evaluateScript("""
+        var NOW = {values: {}}, OUT = null;
+        { const [places, works, missables, checklist] = FILES.map(f => JSON.parse(f)); FILES = null;
+          load({places, works, missables, checklist}, {lineValue: l => NOW.values[l.id] || 0, counts: slug => NOW.counts.includes(slug),
+            official: () => ({percent: NOW.percent, done: NOW.done, lines: CK.lines.map(l => ({...l, value: NOW.values[l.id] || 0}))}),
+            roads: () => !NOW.roads ? null : {trip: (a, c) => driveTo(a.x, a.y, c.x, c.y), times: (p, all) => driveTimes(p.x, p.y, all.map(q => q.x), all.map(q => q.y))}}); }
+        function ask(q, now) {
+          NOW = now; OUT = null; HOST.FOUND = new Set(now.found);
+          if (!now.me) mem.me = null; else if (!mem.me || crow(mem.me, now.me) > 1) mem.me = {name: "your pin", ...now.me};
+          if (now.selected) mem.place = LOC.get(now.selected) || mem.place;
+          const me = mem.me, end = p => p && {name: p.name, ref: p.ref, x: p.x, y: p.y};
+          quick(q).then(r => OUT = {t: r.t, way: r.way, draws: !!r.d, title: r.d?.title, refs: r.d?.refs, highlight: r.d?.highlight, from: end(r.d?.trip?.from), to: end(r.d?.trip?.to), me: mem.me === me ? null : end(mem.me), asks: !!mem.ask}, e => OUT = {t: "", error: String(e)});
         }
+        """)
+        guard c.exception == nil, c.evaluateScript("!!D")?.toBool() == true else { return nil }
+        _ = answer("nearest hospital to hamlet", Now())          // reads the names once, so your first question is quick
+        c.evaluateScript("Object.assign(mem, {cats: [], areas: [], list: [], place: null})")
+    }
 
-        if !cats.isEmpty {
-            let slugs = Set(cats.map(\.slug))
-            let items = data.items(inCategories: slugs, district: district)
-            let label = cats.map { $0.name }.joined(separator: " + ")
-            let title = label + (district.map { " · " + $0 } ?? "")
-            if items.isEmpty {
-                return ("no \(label) found" + (district.map { " in \($0)" } ?? "") + ". try without the district.", true)
-            }
-            _ = await engine.showOnMap(title: title, refs: nil, categories: cats.map(\.slug), within: district, highlight: nil)
-            var t = "\(items.count) \(label)" + (district.map { " in \($0)" } ?? "") + ", pinned on the map."
-            if items.count <= 5 {
-                t += " " + items.map { $0.name }.joined(separator: ", ") + "."
-            } else if district == nil {
-                let dc = data.districtCounts(for: items).prefix(3).map { "\($0.0) (\($0.1))" }.joined(separator: ", ")
-                t += " most in " + dc + "."
-            }
-            return (t, true)
+    func answer(_ question: String, _ now: Now) -> Answer {
+        self.now = now
+        var n: [String: Any] = ["found": Array(now.found), "percent": now.percent, "done": now.done, "values": now.values, "roads": now.roads != nil, "counts": Self.counted(js)]
+        if let m = now.me { n["me"] = ["x": m.x, "y": m.y] }
+        n["selected"] = now.selected
+        js.exception = nil
+        js.objectForKeyedSubscript("ask")?.call(withArguments: [question, n])
+        guard let o = js.objectForKeyedSubscript("OUT"), o.isObject else { return Answer(text: "Something went wrong with that one. Try asking another way.") }
+        func text(_ v: JSValue?, _ k: String) -> String? { v?.objectForKeyedSubscript(k).flatMap { $0.isString ? $0.toString() : nil } }
+        func list(_ k: String) -> [String] { o.objectForKeyedSubscript(k).flatMap { $0.isArray ? $0.toArray() as? [String] : nil } ?? [] }
+        func end(_ k: String) -> End? {
+            guard let e = o.objectForKeyedSubscript(k), e.isObject, let name = text(e, "name") else { return nil }
+            return End(name: name, ref: text(e, "ref"), p: CGPoint(x: e.objectForKeyedSubscript("x").toDouble(), y: e.objectForKeyedSubscript("y").toDouble()))
         }
+        var a = Answer(text: text(o, "t") ?? "", way: text(o, "way"), title: text(o, "title") ?? "", refs: list("refs"), highlight: list("highlight"), draws: o.objectForKeyedSubscript("draws").toBool())
+        if a.text.isEmpty { a.text = "Something went wrong with that one. Try asking another way." }
+        if let f = end("from"), let t = end("to") { a.drive = (f, t) }
+        a.me = end("me"); a.asks = o.objectForKeyedSubscript("asks").toBool()
+        return a
+    }
 
-        if let district {
-            let text = engine.describeDistrict(name: district)
-            let slugs = Set(data.categories.map(\.slug))
-            _ = await engine.showOnMap(title: district.lowercased(), refs: nil, categories: Array(slugs), within: district, highlight: [district])
-            return (text, true)
-        }
-
-        let q = TextUtil.contentTokens(message).joined(separator: " ")
-        let r = data.search(query: q, category: nil, district: nil, limit: 15)
-        if let top = r.results.first, !q.isEmpty {
-            let shown = r.results
-            _ = await engine.showOnMap(title: q, refs: shown.map(\.ref), categories: nil, within: nil, highlight: nil)
-            var t = "\(r.total) match\(r.total == 1 ? "" : "es") for \"\(q)\"."
-            t += " best: \(top.name) (\(top.catName.lowercased())" + (top.district.isEmpty ? "" : ", \(top.district)") + ")."
-            if r.total > 15 { t += " pinned the top 15." }
-            return (t, true)
-        }
-        return ("i couldn't match that to a place or category. try \"where are all the ammu-nations?\" or ask for \"categories\".", false)
+    /// The kinds of place that count towards 100%.
+    private static func counted(_ js: JSContext) -> [String] {
+        if let c = js.objectForKeyedSubscript("COUNTED"), c.isArray { return c.toArray() as? [String] ?? [] }
+        let all = (js.evaluateScript("[...CAT.keys()]")?.toArray() as? [String] ?? []).filter(Checklist.counts)
+        js.setObject(all, forKeyedSubscript: "COUNTED" as NSString)
+        return all
     }
 }
