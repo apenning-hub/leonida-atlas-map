@@ -48,9 +48,9 @@ THIN = ("track", "path", "footway")            # drawn without casing, under eve
 AERO = ("runway", "taxiway")                    # flat ends, no casing, under the roads
 HIGH = ("motorway_link", "trunk", "motorway")   # one colour and one weight; streets pass under them
 FLAT = ("primary",) + HIGH                      # coloured roads: the colour ends in a straight cut, not a round cap
-RAIL = {"main": (4, 1.2, 2), "tram": (3, .9, 4)}          # rail kind: metres, min px, first zoom; anything else (siding, yard, crossover) uses OTHER
-RAIL_OTHER = (3.2, .8, 4)
-VIADUCT = 1.6                                   # a railway on a bridge is drawn this much wider
+RAIL = {"main": (3, 1.2, 2), "tram": (3, .9, 4)}          # rail kind: metres, min px, first zoom; anything else (siding, yard, crossover) uses OTHER
+RAIL_OTHER = (2.6, .8, 4)
+VIADUCT = 2.3                                   # a guideway (metro, people mover) is drawn this much wider: a deck of about 7 m
 M = 1 / 32  # one game metre in map units
 
 def color(c, a=255): return skia.Color((c >> 16) & 255, (c >> 8) & 255, c & 255, a)
@@ -419,7 +419,7 @@ def render(job):
         if casing:                                       # a bridge: a gap on both sides, so it stands clear of what it crosses
             for p, w in todo: c.drawPath(p, stroke(P["urban"], w + 3.5 * px, **butt))
         for p, w in todo: c.drawPath(p, stroke(*((P["railCase"], w + 1.6 * px) if w >= 2.5 * px else (P["railLine"], w)), **butt))
-        for p, w in todo:                                # side by side tracks run together into one band
+        for p, w in todo:                                # tracks side by side lie 4.6 m apart: a thin line stays between them
             if w >= 2.5 * px: c.drawPath(p, stroke(P["rail"], w, **butt))
     def rails(where, casing=False): draw_rails({kind: grp for (w_, kind), grp in G["rails"].items() if w_ == where}, casing=casing, tunnel=where == "tunnel", wide=VIADUCT if where == "bridge" else 1)
     rails("tunnel")
