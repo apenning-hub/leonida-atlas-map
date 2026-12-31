@@ -216,6 +216,8 @@ def road_ends(m):
     "tapers": (class, outline) of the stretch over which a road narrows after a wider one that it carries on, as a road does; without it there is a step."""
     from scipy.spatial import cKDTree
     P, H, W, K, I = sampled(m, [k for k in ROADS if k in m["roads"] and k not in THIN and k not in AERO]); tree = cKDTree(P)
+    pale = {(k, i) for k, ix in m.get("pale", {}).items() for i in ix}      # ramps the game paints like a street (map.json "pale"): drawn as streets, so the highway's colour ends at its edge
+    for k, i in pale: K[(K == k) & (I == i)] = "residential"
     out = {"joins": [], "tapers": []}; tip = np.r_[True, (I[1:] != I[:-1]) | (K[1:] != K[:-1])]; tip |= np.r_[tip[1:], True]
     for k in FLAT:
         ws, gp = m.get("widths", {}).get(k, []), m.get("pairgap", {}).get(k, [])
@@ -224,6 +226,7 @@ def road_ends(m):
             if len(xy) < 2: continue
             w = (ws[i] if i < len(ws) and ws[i] else ROADS[k][0]) + (gp[i] if i < len(gp) and gp[i] else 0)
             d = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]; cut = [0., 0.]
+            if (k, i) in pale: out[(k, i)] = dict(line=(np.vstack([xy[-1], xy[-1]]) / 32).ravel().tolist(), stubs=[((xy / 32).ravel().tolist(), w)]); continue
             at = lambda t: [np.interp(t, d, xy[:, 0]), np.interp(t, d, xy[:, 1])]
             for e, p in enumerate((xy[0], xy[-1])):
                 near = {}                                 # the other lines that touch this end, each by its nearest point
