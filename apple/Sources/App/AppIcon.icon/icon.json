@@ -1,0 +1,27 @@
+{
+  "fill" : { "solid" : "srgb:1.00000,0.30980,0.72157,1.00000" },
+  "fill-specializations" : [
+    { "appearance" : "dark", "value" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" } }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            { "value" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" } },
+            { "appearance" : "dark", "value" : { "solid" : "srgb:1.00000,0.30980,0.72157,1.00000" } },
+            { "appearance" : "tinted", "value" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" } }
+          ],
+          "glass" : true,
+          "image-name" : "palm-pin.svg",
+          "name" : "palm pin"
+        }
+      ],
+      "name" : "palm pin",
+      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "specular" : true,
+      "translucency" : { "enabled" : false, "value" : 0 }
+    }
+  ],
+  "supported-platforms" : { "squares" : "shared" }
+}

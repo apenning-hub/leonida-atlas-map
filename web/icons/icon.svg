@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7CC4E0"/><stop offset="1" stop-color="#2E8FB0"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sea)"/>
+  <path d="M60 408c6-40 50-70 110-70 30 0 44-14 88-14 58 0 112 22 152 66 8 10 4 22-8 26-64 20-250 24-322 10-12-3-22-8-20-18z" fill="#F3F0E8"/>
+  <path d="M82 424c60-22 128-12 176-24 56-14 110-10 158 4-40 24-250 34-334 20z" fill="#E4DCC6"/>
+  <path d="M168 372c4-34 18-60 40-84" fill="none" stroke="#7A5C3A" stroke-width="9" stroke-linecap="round"/>
+  <g fill="#3F9E6B"><path d="M208 288c-22-18-52-20-76-8 26-4 46 2 62 16z"/><path d="M208 288c14-26 40-38 68-34-24 8-40 20-50 38z"/><path d="M208 288c-6-24 4-48 24-64-6 22-4 40 8 60z"/></g>
+  <path d="M330 78c-50 0-86 36-86 82 0 58 86 150 86 150s86-92 86-150c0-46-36-82-86-82z" fill="#FF3B30"/>
+  <circle cx="330" cy="160" r="30" fill="#fff"/>
+</svg>

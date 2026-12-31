@@ -1,0 +1,117 @@
+name: LeonidaAtlas
+options:
+  bundleIdPrefix: io.github.leonidaatlas
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    # No signing team is set, so the project builds anywhere (CI, forks). To run on a device or ship it,
+    # set DEVELOPMENT_TEAM and remove the three lines below (see README).
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: "-"
+    "EXCLUDED_ARCHS[sdk=macosx*]": x86_64
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+packages:
+  MLXSwiftLM:              # on-device models, opt-in (MIT)
+    url: https://github.com/ml-explore/mlx-swift-lm.git
+    exactVersion: 2.31.3
+targets:
+  LeonidaAtlas:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    dependencies:
+      - package: MLXSwiftLM
+        product: MLXLLM
+      - package: MLXSwiftLM
+        product: MLXLMCommon
+    sources:
+      - path: Sources
+      # bundled data (repo-root data/)
+      - path: ../data/locations.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/checklist.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/roads.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/vector.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/water.bin
+        group: Data
+        buildPhase: resources
+      - path: ../tiles
+        type: folder
+        buildPhase: resources
+      - path: ../data/missables.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/roadworks.json
+        group: Data
+        buildPhase: resources
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: Leonida Atlas
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: { UIColorName: LaunchSea }
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        LSApplicationCategoryType: public.app-category.reference
+        # Lets "Your own API key > OpenAI-compatible" talk to http://localhost (Ollama, LM Studio) or a LAN address.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: Lets Leonida Atlas reach a language model running on your own network, if you choose one in Settings.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.leonidaatlas.LeonidaAtlas
+        PRODUCT_NAME: LeonidaAtlas
+        ENABLE_PREVIEWS: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Needs a signing team to take effect; lets the on-device model use more than the default memory limit.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": Config/iOS.entitlements
+  LeonidaAtlasTests:
+    type: bundle.unit-test
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: Tests
+      - path: Sources/Map/Coordinates.swift
+      - path: Sources/Map/MapOverlay.swift
+      - path: Sources/Map/TileImagery.swift
+      - path: Sources/Data/TextUtil.swift
+      - path: Sources/Data/AtlasData.swift
+      - path: Sources/Data/Models.swift
+      - path: Sources/Data/PlaceIndex.swift
+      - path: Sources/Data/Roads.swift
+      - path: Sources/Data/Tour.swift
+      - path: Sources/Data/Finder.swift
+      - path: ../data/roadworks.json
+        group: Data
+        buildPhase: resources
+      - path: ../data/roads.json
+        group: Data
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.leonidaatlas.LeonidaAtlas.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  LeonidaAtlas:
+    build:
+      targets:
+        LeonidaAtlas: all
+    test:
+      targets: [LeonidaAtlasTests]

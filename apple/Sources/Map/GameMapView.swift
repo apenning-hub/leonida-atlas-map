@@ -1,0 +1,1075 @@
+import SwiftUI
+import QuartzCore
+import IOSurface
+#if os(macOS)
+import AppKit
+typealias PlatformView = NSView
+typealias PlatformRepresentable = NSViewRepresentable
+#else
+import UIKit
+typealias PlatformView = UIView
+typealias PlatformRepresentable = UIViewRepresentable
+#endif
+
+/// The map. Vector-drawn squares are GPU layers inside one container; panning and zooming only changes the container's
+/// transform, so nothing is redrawn or reloaded while the map moves. Sharper squares fade in over blurrier ones.
+final class GameMapView: PlatformView {
+    var onSelect: (MapItem?) -> Void = { _ in }
+    var insets = EdgeInsets()
+
+    var onMe: (CGPoint) -> Void = { _ in }          // the you pin was put down, in game coordinates
+    var onCircle: ([CGPoint]) -> Void = { _ in }
+    private(set) var camera = MapCamera(center: CGPoint(x: GameWorld.island.midX, y: GameWorld.island.midY), units: 20)
+    private let store = TileStore(theme: .light)
+    private var seenGeneration = 0
+    private var camSet = false
+    private var theme = MapTheme.light
+    private var outlineColors: (stroke: CGColor, fill: CGColor, guide: CGColor) = (CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1), CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 0.12), CGColor(gray: 0.2, alpha: 1))
+    private let world = CALayer()          // game units; moved and scaled as one
+    private let outline = CAShapeLayer()   // highlighted districts, inside `world`
+    private let pinHost = CALayer()        // screen points
+    private var tiles: [TileKey: CALayer] = [:]
+
+    // pins
+    private struct Pin { let at: CGPoint; let items: [MapItem]; let item: MapItem?
+        /// the same pin or group keeps its layer when the grouping changes
+        var key: String { item?.ref ?? "\(items.count)/\(items.first?.ref ?? "")" }
+    }
+    private var grouped: [Int: [Pin]] = [:]          // groupings already worked out, by zoom step
+    private var itemsVersion = 0
+    private var leaving: [(layer: CALayer, at: CGPoint, until: Double)] = []   // fading out
+    private var items: [MapItem] = []
+    private var faded: Set<String> = []
+    private var selected: String?
+    private var pins: [Pin] = []
+    private var pinLevel: Int?
+    private var pinLayers: [Int: CALayer] = [:]      // index into pins
+    private var spare: [CALayer] = []
+    private var blips: [Blip.Style: CGImage] = [:]
+    private var clusters: [Int: CGImage] = [:]
+
+    // motion
+    private var link: CADisplayLink?
+    private var flight: (path: Flight, start: Double, time: Double)?
+    private var velocity = CGPoint.zero
+    /// Glide: what's left of a zoom (as a log) and of a nudge (screen points), eased out over the next frames.
+    private var zoomLeft: CGFloat = 0, zoomAt = CGPoint.zero, panLeft = CGPoint.zero
+    private var pinch: (speed: CGFloat, time: Double) = (0, 0)
+    private var lastTick = 0.0
+    private var frameAgain: (() -> Void)?      // last framing, repeated when the window resizes until the map is moved by hand
+    private var fitted = false
+    private var fittedFor = CGSize.zero
+    /// stress-test counters: frames drawn, and frames where the sharpest imagery hadn't arrived yet
+    private(set) var drawTimes: [Double] = []
+    private(set) var frames = 0, soft = 0, bare = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        #if os(macOS)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        let host = layer!
+        #else
+        let host = layer
+        isMultipleTouchEnabled = true
+        addGestures()
+        #endif
+        host.backgroundColor = TileImagery.bundled.sea(.light)
+        host.masksToBounds = true
+        world.anchorPoint = .zero
+        outline.fillColor = outlineColors.fill
+        outline.strokeColor = outlineColors.stroke
+        outline.lineJoin = .round
+        outline.zPosition = 100
+        pinHost.zPosition = 10
+        halo.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 56, height: 56), transform: nil)
+        halo.bounds = CGRect(x: 0, y: 0, width: 56, height: 56)
+        halo.fillColor = nil; halo.strokeColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1); halo.lineWidth = 3; halo.zPosition = -1; halo.isHidden = true
+        pinHost.addSublayer(halo)
+        for (l, w) in [(route, 4.0), (guide, 3.0), (circle, 4.0)] {
+            l.fillColor = nil; l.lineCap = .round; l.lineJoin = .round; l.lineWidth = w; l.actions = Self.still
+            l.strokeColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1)
+            l.zPosition = -2
+            pinHost.addSublayer(l)
+        }
+        for (l, w, c) in [(tourCase, 7.0, CGColor(gray: 1, alpha: 0.95)), (tourLine, 4.0, CGColor(srgbRed: 0.1, green: 0.42, blue: 1, alpha: 1))] {
+            l.fillColor = nil; l.lineCap = .round; l.lineJoin = .round; l.lineWidth = w; l.strokeColor = c; l.actions = Self.still; l.zPosition = w > 5 ? -2.2 : -2.1
+            pinHost.addSublayer(l)
+        }
+        for (l, w, c) in [(casing, 10.0, CGColor(gray: 1, alpha: 1)), (road, 6.0, CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1))] {
+            l.fillColor = nil; l.lineCap = .round; l.lineJoin = .round; l.lineWidth = w; l.strokeColor = c; l.actions = Self.still; l.zPosition = w > 8 ? -1.9 : -1.8
+            pinHost.addSublayer(l)
+        }
+        carHost.actions = Self.still; carHost.anchorPoint = .zero; carHost.zPosition = 4; car.actions = Self.still; car.minificationFilter = .trilinear
+        carHost.addSublayer(car); pinHost.addSublayer(carHost)
+        guide.strokeColor = outlineColors.guide
+        circle.zPosition = 50; circle.fillColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 0.18)
+        for l in [route, guide] {
+            l.lineDashPattern = [1, 10]
+            let march = CABasicAnimation(keyPath: "lineDashPhase")
+            march.fromValue = 0; march.toValue = -11; march.duration = 0.7; march.repeatCount = .infinity; march.isRemovedOnCompletion = false
+            if !still { l.add(march, forKey: "march") }
+        }
+        meLayer.actions = Self.still; meLayer.isHidden = true; meLayer.zPosition = 6
+        pinHost.addSublayer(meLayer)
+        for l in [world, outline, pinHost, halo] { l.actions = Self.still }
+        world.addSublayer(outline)
+        host.addSublayer(world); host.addSublayer(pinHost)
+        store.onLoad = { [weak self] _ in self?.redraw() }
+        applyTheme()
+        // the map style is a setting (Settings writes it to UserDefaults)
+        styleWatch = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyTheme() }
+        }
+        #if os(macOS)
+        setAccessibilityElement(true); setAccessibilityLabel("Map of Leonida")
+        #else
+        isAccessibilityElement = true; accessibilityLabel = "Map of Leonida"
+        #endif
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var styleWatch: NSObjectProtocol?
+    private func currentTheme() -> MapTheme {
+        #if os(macOS)
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        #else
+        traitCollection.userInterfaceStyle == .dark ? .dark : .light
+        #endif
+    }
+    /// Light or dark: the squares are redrawn in the other palette, and the map's own overlays change to suit.
+    private func applyTheme() {
+        store.setShowOutlines(MapOverlay.outlinesSaved)
+        let t = currentTheme(), style = MapStyle.saved
+        guard t != theme || store.theme != t || TileImagery.bundled(style).style != store.style else { return }
+        theme = t
+        store.setTheme(t); store.setStyle(style)
+        #if os(macOS)
+        layer?.backgroundColor = TileImagery.bundled.sea(t)
+        #else
+        layer.backgroundColor = TileImagery.bundled.sea(t)
+        #endif
+        let pink = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1)
+        outlineColors = (pink, CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 0.12), t == .dark ? CGColor(gray: 1, alpha: 0.9) : CGColor(gray: 0.2, alpha: 1))
+        outline.strokeColor = outlineColors.stroke; outline.fillColor = outlineColors.fill; guide.strokeColor = outlineColors.guide
+        redraw()
+    }
+    #if os(macOS)
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); applyTheme() }
+    #else
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) { super.traitCollectionDidChange(previous); if traitCollection.userInterfaceStyle != previous?.userInterfaceStyle { applyTheme() } }
+    #endif
+    /// District outlines, once the places are loaded.
+    func setSections(_ s: [DistrictSection]) {
+        guard s.count != sectionCount else { return }
+        sectionCount = s.count
+        store.setOutlines(s.map { ($0.name, $0.points) })
+    }
+    private var sectionCount = 0
+
+    private static let still: [String: CAAction] = Dictionary(uniqueKeysWithValues: ["position", "bounds", "transform", "contents", "hidden", "sublayers", "path", "lineWidth", "opacity", "zPosition"].map { ($0, NSNull()) })
+
+    // MARK: frame
+
+    private func redraw() {
+        #if os(macOS)
+        needsLayout = true
+        #else
+        setNeedsLayout()
+        #endif
+    }
+
+    #if os(macOS)
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func layout() { super.layout(); render() }
+    private var pixels: CGFloat { window?.backingScaleFactor ?? 2 }
+    #else
+    override func layoutSubviews() { super.layoutSubviews(); render() }
+    private var pixels: CGFloat { traitCollection.displayScale }
+    #endif
+
+    private func render() {
+        let t0 = CACurrentMediaTime()
+        defer { if MapStats.on { drawTimes.append(CACurrentMediaTime() - t0) } }
+        let s = bounds.size
+        guard s.width > 50, s.height > 50 else { return }
+        if s != fittedFor, let f = frameAgain { fittedFor = s; f() }
+        // testing: `-cam "x,y,unitsPerPoint"` starts the map there (game coordinates)
+        if !camSet, let c = UserDefaults.standard.string(forKey: "cam")?.split(separator: ",").compactMap({ Double($0) }), c.count == 3 {
+            camSet = true; flight = nil; fitted = true; frameAgain = nil
+            camera = MapCamera(center: GameWorld.point(x: c[0], y: c[1]), units: CGFloat(c[2]))
+        }
+        clamp()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let k = 1 / camera.units
+        world.setAffineTransform(CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: s.width / 2 - camera.center.x * k, ty: s.height / 2 - camera.center.y * k))
+        outline.lineWidth = 2.5 * camera.units
+        pinHost.frame = CGRect(origin: .zero, size: s)
+        renderTiles(s)
+        renderPins(s)
+        renderOverlays(s)
+        CATransaction.commit()
+        frames += 1
+    }
+
+    private func clamp() {
+        let r = GameWorld.island.insetBy(dx: -4000, dy: -3000)
+        camera.center.x = min(r.maxX, max(r.minX, camera.center.x))
+        camera.center.y = min(r.maxY, max(r.minY, camera.center.y))
+    }
+
+    // MARK: imagery
+
+    private func renderTiles(_ s: CGSize) {
+        if seenGeneration != store.generation {          // everything drawn so far is out of date
+            seenGeneration = store.generation
+            for (_, l) in tiles { l.removeFromSuperlayer() }
+            tiles = [:]
+        }
+        let sharp = log2(32 * pixels / camera.units)
+        let z = min(store.maxZ, max(TileStore.minZ, Int((sharp - 0.35).rounded(.up))))
+        let view = camera.visible(in: s)
+        let side = GameWorld.size / CGFloat(1 << z), n = 1 << z
+        // a margin of half a screen is fetched ahead of time
+        // but not in the middle of a zoom, when this detail is about to be replaced
+        let zooming = abs(camera.units / lastUnits - 1) > 0.004
+        lastUnits = camera.units
+        if zooming { settle() }
+        let ahead = zooming ? view : view.insetBy(dx: -min(view.width * 0.5, side), dy: -min(view.height * 0.5, side))
+        func range(_ a: CGFloat, _ b: CGFloat) -> ClosedRange<Int> {
+            let lo = min(n - 1, max(0, Int(floor(a / side)))), hi = min(n - 1, max(0, Int(floor(b / side))))
+            return lo...max(lo, hi)
+        }
+        var wanted: [TileKey] = []
+        for y in range(ahead.minY, ahead.maxY) { for x in range(ahead.minX, ahead.maxX) {
+            let t = TileKey(z: z, x: x, y: y)
+            if store.isAvailable(t) { wanted.append(t) }
+        } }
+        func dist(_ t: TileKey) -> CGFloat { hypot(t.rect.midX - view.midX, t.rect.midY - view.midY) }
+        wanted.sort { dist($0) < dist($1) }
+        // and the same area one step blurrier, so zooming back out never shows a smear
+        var parents: [TileKey] = [], had = Set<TileKey>()
+        if z - 1 > TileStore.warmZ {
+            for t in wanted { let p = TileKey(z: z - 1, x: t.x / 2, y: t.y / 2); if had.insert(p).inserted, store.isAvailable(p) { parents.append(p) } }
+        }
+        store.want(wanted + parents)
+
+        let keep = Set(wanted)
+        var ready = true
+        for t in wanted {
+            if tiles[t] == nil, let img = store.image(t) { add(t, img) }
+            if tiles[t] == nil, t.rect.intersects(view) { ready = false }
+        }
+        // the backdrop: whole-island imagery that never leaves
+        for t in store.backdrop {
+            if tiles[t] == nil, let img = store.image(t) { add(t, img, fade: true) }
+            if t.z == TileStore.minZ { if tiles[t] == nil { bare += 1 } } else { tiles[t]?.isHidden = t.z > z && !keep.contains(t) && ready && !fading }
+        }
+        if !ready { soft += 1 }
+        // keep the old detail on screen until the new detail covers it
+        for (t, l) in tiles where t.z > TileStore.warmZ && !keep.contains(t) {
+            let visible = t.rect.intersects(view)
+            if !visible || (ready && !fading) { l.removeFromSuperlayer(); tiles[t] = nil }
+        }
+    }
+
+    private var lastUnits: CGFloat = 1
+    private var settling: DispatchWorkItem?
+    /// One more frame shortly after a zoom stops, to fetch the surroundings.
+    private func settle() {
+        settling?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.redraw() }
+        settling = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+
+    private var fadeEnds = 0.0
+    private var fading: Bool { CACurrentMediaTime() < fadeEnds }
+
+    private func add(_ t: TileKey, _ img: IOSurface, fade: Bool = true) {
+        let l = CALayer()
+        l.actions = Self.still
+        l.contents = img
+        l.contentsGravity = .resize
+        l.isOpaque = true
+        l.frame = t.rect
+        l.zPosition = CGFloat(t.z)
+        l.edgeAntialiasingMask = []          // no hairlines between squares
+        l.minificationFilter = .linear
+        l.magnificationFilter = .linear
+        tiles[t] = l
+        world.addSublayer(l)
+        if fade {
+            let a = CABasicAnimation(keyPath: "opacity")
+            a.fromValue = 0; a.toValue = 1; a.duration = 0.18
+            l.add(a, forKey: "in")
+            fadeEnds = CACurrentMediaTime() + 0.2
+            settle()
+        }
+    }
+
+    // MARK: pins
+
+    func setItems(_ new: [MapItem]) {
+        items = new
+        pinLevel = nil
+        arriving = true
+        grouped = [:]
+        itemsVersion += 1
+        predraw(Set(new.map(\.cat)).map(Blip.style(for:)).filter { blips[$0] == nil })
+        let version = itemsVersion
+        if new.count > 300 {     // work out every zoom step's groups ahead of time, off the main thread
+            Task.detached(priority: .userInitiated) { [weak self] in
+                var all = Dictionary(uniqueKeysWithValues: (1...13).map { ($0, Self.groups(new, $0)) })
+                all[-99] = Self.singles(new)
+                await self?.keep(all, version)
+            }
+        }
+        redraw()
+    }
+    func setFaded(_ f: Set<String>) {
+        if f == faded { return }
+        let changed = f.symmetricDifference(faded)
+        faded = f
+        for (i, l) in pinLayers { if let r = pins[i].item?.ref, changed.contains(r) { dress(l, pins[i]); if !still { Self.spring(l, from: 0.5) } } }
+        redraw()
+    }
+    func setSelected(_ r: String?) {
+        if r == selected { return }
+        let old = selected
+        selected = r
+        for (i, l) in pinLayers { if let p = pins[i].item?.ref, p == old || p == r { dress(l, pins[i]); if !still { Self.spring(l, from: p == r ? 0.6 : 1.25) } } }
+        // a ring keeps beating around the chosen one
+        halo.removeAllAnimations()
+        if r == nil { halo.isHidden = true } else if !still {
+            let grow = CABasicAnimation(keyPath: "transform.scale"); grow.fromValue = 0.7; grow.toValue = 2.1
+            let go = CABasicAnimation(keyPath: "opacity"); go.fromValue = 0.9; go.toValue = 0
+            let both = CAAnimationGroup()
+            both.animations = [grow, go]; both.duration = 1.5; both.repeatCount = .infinity; both.timingFunction = CAMediaTimingFunction(name: .easeOut); both.isRemovedOnCompletion = false
+            halo.add(both, forKey: "beat")
+        }
+        redraw()
+    }
+    // MARK: you, routes and circles
+
+    private let route = CAShapeLayer(), guide = CAShapeLayer(), circle = CAShapeLayer(), meLayer = CALayer()
+    private var routeAt: [CGPoint] = [], guideAt: [CGPoint] = [], me: CGPoint?
+    private var labels: [(layer: CALayer, at: CGPoint)] = []
+    private var guideRefs: [String] = []
+    private var stroke: [CGPoint] = []
+    var circling = false { didSet { if !circling { stroke = []; circle.path = nil } } }
+    private var holdingMe = false
+
+    // the drive: a line along the roads, and a car that keeps driving it
+    private let casing = CAShapeLayer(), road = CAShapeLayer(), carHost = CALayer(), car = CALayer()
+    // a whole route round a set of things
+    private let tourCase = CAShapeLayer(), tourLine = CAShapeLayer()
+    private var tourID = "", tourAt: [CGPoint] = []
+    func setTour(_ id: String, _ path: () -> [CGPoint]) {
+        if id == tourID { return }
+        let fresh = tourID.isEmpty
+        tourID = id
+        tourAt = Self.thin(path()).map { GameWorld.point(x: $0.x, y: $0.y) }
+        if fresh, !still { for l in [tourCase, tourLine] { let a = CABasicAnimation(keyPath: "strokeEnd"); a.fromValue = 0; a.toValue = 1; a.duration = 2.4; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); l.add(a, forKey: "draw") } }
+        redraw()
+    }
+    /// Drops the points that don't change the line by more than a car's length or two.
+    private static func thin(_ p: [CGPoint]) -> [CGPoint] {
+        guard p.count > 2 else { return p }
+        var keep = [Bool](repeating: false, count: p.count), todo = [(0, p.count - 1)]
+        keep[0] = true; keep[p.count - 1] = true
+        while let (a, b) = todo.popLast() {
+            let dx = p[b].x - p[a].x, dy = p[b].y - p[a].y, l = max(hypot(dx, dy), 0.001)
+            var far = 12.0, at = -1
+            for i in (a + 1)..<max(a + 1, b) {
+                let d = l < 1 ? hypot(p[i].x - p[a].x, p[i].y - p[a].y) : abs(dx * (p[a].y - p[i].y) - (p[a].x - p[i].x) * dy) / l
+                if d > far { far = d; at = i }
+            }
+            if at > 0 { keep[at] = true; todo.append((a, at)); todo.append((at, b)) }
+        }
+        return zip(p, keep).filter(\.1).map(\.0)
+    }
+    private func renderTour(_ s: CGSize) {
+        guard tourAt.count > 1 else { if tourLine.path != nil { tourLine.path = nil; tourCase.path = nil }; return }
+        let p = CGMutablePath(), box = CGRect(origin: .zero, size: s).insetBy(dx: -20, dy: -20)
+        var last = camera.screen(tourAt[0], in: s), down = false
+        for w in tourAt.dropFirst() {                       // only what's on screen, and no bends too small to see
+            let q = camera.screen(w, in: s)
+            if abs(q.x - last.x) + abs(q.y - last.y) <= 3 { continue }
+            if CGRect(x: min(q.x, last.x), y: min(q.y, last.y), width: abs(q.x - last.x) + 0.1, height: abs(q.y - last.y) + 0.1).intersects(box) {
+                if !down { p.move(to: last); down = true }
+                p.addLine(to: q)
+            } else { down = false }
+            last = q
+        }
+        tourLine.path = p; tourCase.path = p
+    }
+    private var tripID: UUID?, tripAt: [CGPoint] = [], tripBox = CGRect.null
+    func setTrip(_ t: Trip?) {
+        if t?.id == tripID { return }
+        tripID = t?.id
+        tripAt = t?.path.map { GameWorld.point(x: $0.x, y: $0.y) } ?? []
+        car.removeAllAnimations(); carHost.isHidden = tripAt.count < 2
+        if let o = tripAt.first, tripAt.count > 1 {
+            if !still {
+                for l in [casing, road] { let a = CABasicAnimation(keyPath: "strokeEnd"); a.fromValue = 0; a.toValue = 1; a.duration = 1.1; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut); l.add(a, forKey: "draw") }
+                let p = CGMutablePath(); p.addLines(between: tripAt.map { CGPoint(x: $0.x - o.x, y: $0.y - o.y) })
+                let a = CAKeyframeAnimation(keyPath: "position"); a.path = p; a.calculationMode = .paced; a.duration = min(14, max(4, (t?.metres ?? 0) / 600)); a.repeatCount = 1; a.fillMode = .forwards; a.isRemovedOnCompletion = false
+                car.add(a, forKey: "drive")
+            }
+            if car.contents == nil, let i = image(CarDot()) { car.contents = i; car.bounds = CGRect(x: 0, y: 0, width: 26, height: 26); car.anchorPoint = CGPoint(x: 0.5, y: 0.5) }
+        }
+        redraw()
+    }
+    private func renderTrip(_ s: CGSize) {
+        guard tripAt.count > 1, let o = tripAt.first else { if road.path != nil { road.path = nil; casing.path = nil }; return }
+        let p = CGMutablePath()
+        var last = camera.screen(tripAt[0], in: s); p.move(to: last)
+        for (i, w) in tripAt.enumerated().dropFirst() {          // no point drawing bends smaller than a couple of points
+            let q = camera.screen(w, in: s)
+            if i == tripAt.count - 1 || abs(q.x - last.x) + abs(q.y - last.y) > 3 { p.addLine(to: q); last = q }
+        }
+        road.path = p; casing.path = p
+        let at = camera.screen(o, in: s)
+        carHost.setAffineTransform(CGAffineTransform(a: 1 / camera.units, b: 0, c: 0, d: 1 / camera.units, tx: at.x, ty: at.y))
+        car.setAffineTransform(CGAffineTransform(scaleX: camera.units, y: camera.units))
+    }
+
+    func setMe(_ p: CGPoint?) {
+        let w = p.map { GameWorld.point(x: $0.x, y: $0.y) }
+        if w == me || holdingMe { return }
+        let new = me == nil
+        me = w
+        if meLayer.contents == nil, let i = image(YouPin()) { meLayer.contents = i; meLayer.bounds = CGRect(x: 0, y: 0, width: 44, height: 54); meLayer.anchorPoint = CGPoint(x: 0.5, y: 1) }
+        if new, w != nil, !still { Self.spring(meLayer, from: 0.01) }
+        redraw()
+    }
+    func setRoute(_ stops: [MapItem]) {
+        let p = stops.map { GameWorld.point(x: $0.x, y: $0.y) }
+        if p != routeAt { routeAt = p; redraw() }
+    }
+    /// The chosen thing, then the landmarks to find it by.
+    func setGuide(_ g: [MapItem]) {
+        if g.map(\.ref) == guideRefs { return }
+        guideRefs = g.map(\.ref)
+        for l in labels { l.layer.removeFromSuperlayer() }
+        labels = []
+        guideAt = g.map { GameWorld.point(x: $0.x, y: $0.y) }
+        for i in g.dropFirst() {
+            guard let img = image(LandmarkTag(item: i)) else { continue }
+            let l = CALayer()
+            l.actions = Self.still; l.contents = img; l.zPosition = 5
+            l.bounds = CGRect(x: 0, y: 0, width: CGFloat(img.width) / 3, height: CGFloat(img.height) / 3)
+            l.minificationFilter = .trilinear
+            l.anchorPoint = CGPoint(x: 0.5, y: 2)     // sits above its spot
+            pinHost.addSublayer(l)
+            if !still { Self.spring(l, from: 0.01, delay: 0.5) }
+            labels.append((l, GameWorld.point(x: i.x, y: i.y)))
+        }
+        redraw()
+    }
+    private func renderOverlays(_ s: CGSize) {
+        func at(_ p: CGPoint) -> CGPoint { camera.screen(p, in: s) }
+        if routeAt.count > 1 || (routeAt.count == 1 && me != nil) {
+            let p = CGMutablePath(); p.addLines(between: ((me.map { [$0] } ?? []) + routeAt).map(at)); route.path = p
+        } else if route.path != nil { route.path = nil }
+        renderTour(s); renderTrip(s)
+        if guideAt.count > 1 {
+            let p = CGMutablePath(); for q in guideAt.dropFirst() { p.move(to: at(q)); p.addLine(to: at(guideAt[0])) }; guide.path = p
+        } else if guide.path != nil { guide.path = nil }
+        for l in labels { l.layer.position = at(l.at) }
+        meLayer.isHidden = me == nil
+        if let me { meLayer.position = at(me) }
+    }
+    private func gamePoint(_ p: CGPoint) -> CGPoint { let w = camera.world(p, in: bounds.size); return CGPoint(x: w.x - GameWorld.half, y: GameWorld.half - w.y) }
+    var centre: CGPoint { gamePoint(CGPoint(x: (insets.leading + bounds.width - insets.trailing) / 2, y: (insets.top + bounds.height - insets.bottom) / 2)) }
+    private func overMe(_ p: CGPoint) -> Bool { guard let me else { return false }; let q = camera.screen(me, in: bounds.size); return abs(p.x - q.x) < 24 && p.y < q.y + 8 && p.y > q.y - 58 }
+    private func dragMe(to p: CGPoint) { me = camera.world(CGPoint(x: p.x, y: p.y + 24), in: bounds.size); redraw() }
+    private func dropMe(_ at: CGPoint? = nil) {
+        holdingMe = false
+        let w = at.map { camera.world($0, in: bounds.size) } ?? me
+        if let w { onMe(CGPoint(x: w.x - GameWorld.half, y: GameWorld.half - w.y)) }
+        if !still { Self.spring(meLayer, from: 1.4) }
+        Haptic.tap()
+    }
+    private func draw(_ p: CGPoint, start: Bool = false) {
+        if start { stroke = [] }
+        stroke.append(p)
+        let path = CGMutablePath(); path.addLines(between: stroke)
+        CATransaction.begin(); CATransaction.setDisableActions(true); circle.path = path; CATransaction.commit()
+    }
+    private func endDraw() {
+        let ring = stroke.map(gamePoint)
+        let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = 1; fade.toValue = 0; fade.duration = 0.4
+        circle.add(fade, forKey: "fade")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) { [self] in circle.path = nil }
+        stroke = []
+        if ring.count > 5 { Haptic.tap(); onCircle(ring) }
+    }
+
+    private var arriving = false          // the next pins to appear pop in
+    private let halo = CAShapeLayer()
+    private var still: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        UIAccessibility.isReduceMotionEnabled
+        #endif
+    }
+    private static func spring(_ l: CALayer, from: CGFloat, delay: Double = 0) {
+        let a = CASpringAnimation(perceptualDuration: 0.42, bounce: 0.42)
+        a.keyPath = "transform.scale"
+        a.fromValue = from; a.toValue = 1
+        a.beginTime = CACurrentMediaTime() + delay; a.fillMode = .backwards; a.duration = a.settlingDuration
+        l.add(a, forKey: "pop")
+    }
+    func setHighlight(_ rings: [[[Double]]]) {
+        let p = CGMutablePath()
+        for r in rings {
+            let pts = r.compactMap { $0.count >= 2 ? GameWorld.point(x: $0[0], y: $0[1]) : nil }
+            if pts.count > 2 { p.addLines(between: pts); p.closeSubpath() }
+        }
+        CATransaction.begin(); CATransaction.setDisableActions(true); outline.path = p; CATransaction.commit()
+        redraw()
+    }
+
+    /// Draws pin pictures one at a time while nothing else is going on, so a zoom never has to wait for one.
+    private func predraw(_ left: [Blip.Style]) {
+        guard let s = left.last else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
+            guard let self else { return }
+            _ = blip(s)
+            predraw(left.dropLast())
+        }
+    }
+
+    private func dropPinLayers() {
+        for l in pinLayers.values { l.isHidden = true; spare.append(l) }
+        for e in leaving { e.layer.isHidden = true; e.layer.removeAllAnimations(); spare.append(e.layer) }
+        pinLayers = [:]; leaving = []
+    }
+
+    /// Groups crowded pins into numbered ones. Only runs when the zoom crosses a step, never while panning.
+    private func group(_ view: CGRect) {
+        let level = items.count > 40 && camera.units > 1.6 ? Int((log2(camera.units) * 2).rounded()) : -99
+        if level == pinLevel { return }
+        pinLevel = level
+        let old = pins
+        if level == -99 {
+            pins = grouped[level] ?? Self.singles(items)
+        } else {
+            pins = grouped[level] ?? Self.groups(items, level)
+        }
+        grouped[level] = pins
+        if pinLayers.isEmpty { return }
+        // whatever is unchanged stays put; the rest cross-fades
+        var now: [String: Int] = [:]
+        for (i, p) in pins.enumerated() where view.contains(p.at) { now[p.key] = i }
+        var kept: [Int: CALayer] = [:]
+        let until = CACurrentMediaTime() + Self.pinFade
+        for (i, l) in pinLayers {
+            if let j = now[old[i].key] { kept[j] = l } else {
+                Self.fade(l, from: l.opacity, to: 0)
+                leaving.append((l, old[i].at, until))
+            }
+        }
+        pinLayers = kept
+        fadePins = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pinFade + 0.02) { [weak self] in self?.redraw() }
+    }
+
+    private func keep(_ all: [Int: [Pin]], _ version: Int) { if version == itemsVersion { grouped.merge(all) { a, _ in a } } }
+
+    private static let pinFade = 0.16
+    private var fadePins = false
+    private static func fade(_ l: CALayer, from: Float, to: Float) {
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = from; a.toValue = to; a.duration = pinFade
+        a.fillMode = .forwards; a.isRemovedOnCompletion = to > 0
+        l.add(a, forKey: "fade")
+    }
+
+    nonisolated private static func singles(_ items: [MapItem]) -> [Pin] { items.map { Pin(at: GameWorld.point(x: $0.x, y: $0.y), items: [$0], item: $0) } }
+
+    nonisolated private static func groups(_ items: [MapItem], _ level: Int) -> [Pin] {
+        struct Cell: Hashable { let x: Int, y: Int }
+        let side = 52 * pow(2, CGFloat(level) / 2)
+        var cells: [Cell: [MapItem]] = [:]
+        for i in items { let p = GameWorld.point(x: i.x, y: i.y); cells[Cell(x: Int(p.x / side), y: Int(p.y / side)), default: []].append(i) }
+        return cells.values.map { g in
+            let x = g.reduce(0) { $0 + $1.x } / Double(g.count), y = g.reduce(0) { $0 + $1.y } / Double(g.count)
+            return Pin(at: GameWorld.point(x: x, y: y), items: g, item: g.count == 1 ? g[0] : nil)
+        }
+    }
+
+    /// What a pin looks like: a numbered group, a blip, or .
+    private func dress(_ l: CALayer, _ p: Pin) {
+        let on = p.item != nil && p.item?.ref == selected
+        l.minificationFilter = .trilinear
+        l.opacity = p.item.map { faded.contains($0.ref) } == true ? 0.35 : 1
+        l.zPosition = on ? 3 : p.item == nil ? 1 : 0
+        let d: CGFloat = p.item == nil ? 32 : on ? 36 : 26
+        l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+        l.contents = p.item.map { blip(Blip.style(for: $0.cat)) } ?? cluster(p.items.count)
+    }
+
+    private func renderPins(_ s: CGSize) {
+        let view = camera.visible(in: s).insetBy(dx: -24 * camera.units, dy: -24 * camera.units)
+        group(view)
+        let now = CACurrentMediaTime()
+        leaving.removeAll { e in
+            if now < e.until { e.layer.position = camera.screen(e.at, in: s); return false }
+            e.layer.isHidden = true; e.layer.removeAllAnimations(); spare.append(e.layer)
+            return true
+        }
+        var ringed = false
+        for (i, p) in pins.enumerated() {
+            guard view.contains(p.at) else {
+                if let l = pinLayers.removeValue(forKey: i) { l.isHidden = true; spare.append(l) }
+                continue
+            }
+            let l = pinLayers[i] ?? {
+                let n = spare.popLast() ?? { let c = CALayer(); c.actions = Self.still; pinHost.addSublayer(c); return c }()
+                n.removeAllAnimations()
+                dress(n, p)
+                n.isHidden = false
+                if arriving, !still {     // a ripple out from the middle
+                    let at = camera.screen(p.at, in: s)
+                    Self.spring(n, from: 0.01, delay: min(0.45, hypot(Double(at.x - s.width / 2), Double(at.y - s.height / 2)) / 1600))
+                } else if fadePins { Self.fade(n, from: 0, to: n.opacity) }
+                pinLayers[i] = n
+                return n
+            }()
+            l.position = camera.screen(p.at, in: s)
+            if let r = selected, p.item?.ref == r { halo.isHidden = still; halo.position = l.position; ringed = true }
+        }
+        if !ringed { halo.isHidden = true }
+        fadePins = false; arriving = false
+    }
+
+    private func image<V: View>(_ v: V) -> CGImage? { let r = ImageRenderer(content: v); r.scale = 3; return r.cgImage }
+    private func blip(_ s: Blip.Style) -> CGImage? { if let i = blips[s] { return i }; let i = image(BlipView(style: s)); blips[s] = i; return i }
+    /// Drawn directly: there can be hundreds of different numbers, and a SwiftUI render of each would stall a zoom.
+    private func cluster(_ n: Int) -> CGImage? {
+        if let i = clusters[n] { return i }
+        let k: CGFloat = 3, d = 32 * k
+        guard let c = CGContext(data: nil, width: Int(d), height: Int(d), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        c.setFillColor(gray: 0.067, alpha: 1); c.fillEllipse(in: CGRect(x: 0, y: 0, width: d, height: d))
+        c.setFillColor(gray: 1, alpha: 1); c.fillEllipse(in: CGRect(x: 2 * k, y: 2 * k, width: d - 4 * k, height: d - 4 * k))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: n > 999 ? "\(n / 1000)k+" : "\(n)", attributes: [.font: Self.clusterFont, .foregroundColor: CGColor(gray: 0, alpha: 1)]))
+        let w = CTLineGetTypographicBounds(line, nil, nil, nil)
+        c.textPosition = CGPoint(x: (d - w) / 2, y: (d - CTFontGetCapHeight(Self.clusterFont)) / 2)
+        CTLineDraw(line, c)
+        let i = c.makeImage()
+        clusters[n] = i
+        return i
+    }
+    private static let clusterFont: CTFont = {
+        #if os(macOS)
+        let f = NSFont.systemFont(ofSize: 36, weight: .heavy)
+        return (f.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 36) } ?? f) as CTFont
+        #else
+        let f = UIFont.systemFont(ofSize: 36, weight: .heavy)
+        return (f.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 36) } ?? f) as CTFont
+        #endif
+    }()
+
+    private func tapped(_ at: CGPoint) {
+        let hit = pinLayers.map { (pins[$0.key], hypot($0.value.position.x - at.x, $0.value.position.y - at.y)) }.filter { $0.1 < 24 }.min { $0.1 < $1.1 }
+        guard let p = hit?.0 else { onSelect(nil); return }
+        if let i = p.item { onSelect(i) } else {
+            let pts = p.items.map { GameWorld.point(x: $0.x, y: $0.y) }
+            fit(bounding(pts), pad: 0.25)
+        }
+    }
+
+    // MARK: camera
+
+    private func bounding(_ pts: [CGPoint]) -> CGRect {
+        guard let f = pts.first else { return GameWorld.island }
+        return pts.reduce(CGRect(origin: f, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
+    }
+
+    /// The opening shot: start high above Leonida and settle onto it.
+    func arrive() {
+        fit(GameWorld.island, animated: false)
+        guard !MapStats.on, !still else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
+            let end = camera
+            frameAgain = nil
+            camera.units = min(MapCamera.farthest, end.units * 2.2)
+            let f = Flight(camera, end, width: max(bounds.width, bounds.height))
+            flight = (f, 0, 1.2)
+            startLink()
+        }
+    }
+
+    func home(animated: Bool = true) { fit(GameWorld.island, animated: animated) }
+
+    func fit(items: [MapItem], rings: [[[Double]]]) {
+        let pts = items.map { GameWorld.point(x: $0.x, y: $0.y) } + rings.joined().compactMap { $0.count >= 2 ? GameWorld.point(x: $0[0], y: $0[1]) : nil }
+        fit(pts.isEmpty ? GameWorld.island : bounding(pts), pad: 0.06)
+    }
+
+    private func fit(_ r: CGRect, pad: CGFloat = 0, animated: Bool = true, floor least: CGFloat = 900) {
+        var r = r.insetBy(dx: -r.width * pad, dy: -r.height * pad)
+        r = r.insetBy(dx: -max(0, least - r.width) / 2, dy: -max(0, least - r.height) / 2)
+        func target() -> MapCamera { MapCamera.fitting(r, in: bounds.size, top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing) }
+        frameAgain = { [weak self] in guard let self else { return }; flight = nil; camera = target(); fitted = true }
+        if bounds.width > 50, bounds.height > 50 {
+            fittedFor = bounds.size
+            if animated && fitted { fly(target()) } else { camera = target(); fitted = true; redraw() }
+        } else { redraw() }
+    }
+
+    func go(to item: MapItem) { go(x: item.x, y: item.y) }
+    func go(both a: MapItem, _ b: MapItem) { fit(bounding([a, b].map { GameWorld.point(x: $0.x, y: $0.y) }), pad: 0.3, floor: 260) }
+    func go(along p: [CGPoint]) { if !p.isEmpty { fit(bounding(p.map { GameWorld.point(x: $0.x, y: $0.y) }), pad: 0.18, floor: 700) } }
+    func go(x: Double, y: Double) {
+        let p = GameWorld.point(x: x, y: y), u = min(camera.units, 1.6)
+        fit(CGRect(x: p.x, y: p.y, width: 0, height: 0), floor: max(u * 560, 1300))
+    }
+
+    func zoomStep(_ f: CGFloat) {
+        glide(f, at: CGPoint(x: (insets.leading + bounds.width - insets.trailing) / 2, y: (insets.top + bounds.height - insets.bottom) / 2))
+    }
+
+    /// Zoom by `f` smoothly, holding the point under `p`. Repeated calls add up into one continuous move.
+    private func glide(_ f: CGFloat, at p: CGPoint) {
+        frameAgain = nil; flight = nil; velocity = .zero
+        let room = (log(camera.units / MapCamera.farthest), log(camera.units / MapCamera.closest))
+        zoomLeft = min(room.1, max(room.0, zoomLeft + log(f)))
+        zoomAt = p
+        startLink()
+    }
+    private func nudge(_ x: CGFloat, _ y: CGFloat) {
+        frameAgain = nil; flight = nil; velocity = .zero
+        panLeft.x += x; panLeft.y += y
+        startLink()
+    }
+    private func halt() { velocity = .zero; flight = nil; zoomLeft = 0; panLeft = .zero }
+
+    /// A pinch: follows the fingers exactly, then drifts to a stop.
+    private func pinchMoved(by f: CGFloat, at p: CGPoint) {
+        let now = CACurrentMediaTime(), dt = max(0.004, now - pinch.time)
+        pinch = (dt > 0.1 ? 0 : pinch.speed * 0.6 + CGFloat(log(Double(f)) / dt * 0.4), now)
+        zoomAt = p
+        zoom(f, at: p)
+    }
+    private func pinchEnded() {
+        if CACurrentMediaTime() - pinch.time < 0.06, abs(pinch.speed) > 0.4 { glide(exp(max(-0.5, min(0.5, pinch.speed * 0.1))), at: zoomAt) }
+        pinch = (0, 0)
+    }
+
+    func jump(_ c: MapCamera) { frameAgain = nil; camera = c; fitted = true; redraw() }
+
+    private func fly(_ to: MapCamera) {
+        halt()
+        if still { camera = to; redraw(); return }
+        let f = Flight(camera, to, width: max(bounds.width, bounds.height))
+        flight = (f, 0, min(1.7, max(0.45, f.length * 0.42)))
+        startLink()
+    }
+
+    private func pan(_ d: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; frameAgain = nil; camera.center.x -= d.x * camera.units; camera.center.y -= d.y * camera.units; redraw() }
+    private func zoom(_ f: CGFloat, at p: CGPoint) { flight = nil; zoomLeft = 0; panLeft = .zero; frameAgain = nil; velocity = .zero; camera.zoom(f, at: p, in: bounds.size); redraw() }
+    private func coast(_ v: CGPoint) { velocity = v; if hypot(v.x, v.y) > 60 { startLink() } else { velocity = .zero } }
+
+    private func startLink() {
+        if link != nil { return }
+        lastTick = 0
+        #if os(macOS)
+        link = displayLink(target: self, selector: #selector(tick(_:)))
+        link?.preferredFrameRateRange = .init(minimum: 60, maximum: 240, preferred: 120)
+        #else
+        link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link?.preferredFrameRateRange = .init(minimum: 60, maximum: 120, preferred: 120)
+        #endif
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ l: CADisplayLink) {
+        // when this frame will be seen, so steps stay even however late this runs
+        let now = l.targetTimestamp
+        let dt = lastTick == 0 ? l.duration : min(0.05, now - lastTick)
+        lastTick = now
+        if var f = flight {
+            if f.start == 0 { f.start = now - l.duration; flight = f }
+            let t = min(1, (now - f.start) / f.time), e = t * t * t * (t * (t * 6 - 15) + 10)
+            camera = f.path.at(e)
+            if t >= 1 { flight = nil }
+        } else if zoomLeft != 0 || panLeft != .zero {
+            let k = 1 - exp(-dt * 14)
+            let dz = abs(zoomLeft) < 0.002 ? zoomLeft : zoomLeft * k
+            let dp = hypot(panLeft.x, panLeft.y) < 0.3 ? panLeft : CGPoint(x: panLeft.x * k, y: panLeft.y * k)
+            zoomLeft -= dz; panLeft.x -= dp.x; panLeft.y -= dp.y
+            camera.center.x -= dp.x * camera.units; camera.center.y -= dp.y * camera.units
+            if dz != 0 { camera.zoom(exp(dz), at: zoomAt, in: bounds.size) }
+        } else if velocity != .zero {
+            let k = pow(0.06, dt), far = (k - 1) / log(0.06)
+            camera.center.x -= velocity.x * far * camera.units; camera.center.y -= velocity.y * far * camera.units
+            velocity = CGPoint(x: velocity.x * k, y: velocity.y * k)
+            if hypot(velocity.x, velocity.y) < 6 { velocity = .zero }
+        } else {
+            l.invalidate(); link = nil; return
+        }
+        redraw()
+    }
+
+    // MARK: input
+
+    #if os(macOS)
+    private var drag: (last: CGPoint, time: Double, moved: CGFloat)?
+
+    override func scrollWheel(with e: NSEvent) {
+        if e.hasPreciseScrollingDeltas, !e.modifierFlags.contains(.command) {
+            velocity = .zero
+            pan(CGPoint(x: e.scrollingDeltaX, y: e.scrollingDeltaY))          // trackpad; the system supplies the glide
+        } else {
+            let p = convert(e.locationInWindow, from: nil)
+            if e.hasPreciseScrollingDeltas { zoom(exp(max(-0.5, min(0.5, e.scrollingDeltaY * 0.01))), at: p) }
+            else { glide(exp(max(-0.6, min(0.6, e.scrollingDeltaY * 0.12))), at: p) }       // mouse wheel
+        }
+    }
+    override func magnify(with e: NSEvent) {
+        if e.phase == .ended || e.phase == .cancelled { pinchEnded() } else if e.magnification != 0 { pinchMoved(by: max(0.2, 1 + e.magnification), at: convert(e.locationInWindow, from: nil)) }
+    }
+    override func smartMagnify(with e: NSEvent) { glide(2.5, at: convert(e.locationInWindow, from: nil)) }
+    override func mouseDown(with e: NSEvent) {
+        window?.makeFirstResponder(self)
+        halt()
+        let p = convert(e.locationInWindow, from: nil)
+        if circling { draw(p, start: true); return }
+        if overMe(p) { holdingMe = true; return }
+        drag = (p, e.timestamp, 0)
+    }
+    override func mouseDragged(with e: NSEvent) {
+        if circling { draw(convert(e.locationInWindow, from: nil)); return }
+        if holdingMe { dragMe(to: convert(e.locationInWindow, from: nil)); return }
+        guard let d = drag else { return }
+        let p = convert(e.locationInWindow, from: nil), by = CGPoint(x: p.x - d.last.x, y: p.y - d.last.y)
+        pan(by)
+        let dt = max(0.004, e.timestamp - d.time)
+        velocity = CGPoint(x: velocity.x * 0.5 + by.x / dt * 0.5, y: velocity.y * 0.5 + by.y / dt * 0.5)
+        drag = (p, e.timestamp, d.moved + hypot(by.x, by.y))
+    }
+    override func rightMouseDown(with e: NSEvent) { dropMe(convert(e.locationInWindow, from: nil)) }
+    override func mouseUp(with e: NSEvent) {
+        if circling { endDraw(); return }
+        if holdingMe { dropMe(); return }
+        guard let d = drag else { return }
+        drag = nil
+        let p = convert(e.locationInWindow, from: nil)
+        if d.moved < 4 {
+            velocity = .zero
+            if e.clickCount == 2 { glide(e.modifierFlags.contains(.option) ? 0.5 : 2, at: p) } else { tapped(p) }
+        } else { coast(e.timestamp - d.time < 0.06 ? velocity : .zero) }
+    }
+    override func keyDown(with e: NSEvent) {
+        switch e.keyCode {
+        case 123: nudge(110, 0); case 124: nudge(-110, 0); case 125: nudge(0, -110); case 126: nudge(0, 110)
+        case 24, 69: zoomStep(1.6); case 27, 78: zoomStep(1 / 1.6)
+        default: super.keyDown(with: e)
+        }
+    }
+    func demoDrag() {
+        guard let w = window else { return }
+        let c = CGPoint(x: bounds.width * 0.62, y: bounds.height * 0.45)
+        func send(_ t: NSEvent.EventType, _ p: CGPoint) { if let e = NSEvent.mouseEvent(with: t, location: convert(p, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) } }
+        let before = camera
+        let ring = (0...40).map { let a = Double($0) / 40 * 2 * .pi; return CGPoint(x: c.x + cos(a) * 130, y: c.y + sin(a) * 130) }
+        send(.leftMouseDown, ring[0]); ring.forEach { send(.leftMouseDragged, $0) }; send(.leftMouseUp, ring[40])
+        print("DEMO lasso: map held still \(camera == before)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [self] in
+            send(.rightMouseDown, c)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+                let was = me, at = CGPoint(x: c.x, y: c.y - 25)
+                send(.leftMouseDown, at); send(.leftMouseDragged, CGPoint(x: at.x + 60, y: at.y + 40)); send(.leftMouseUp, CGPoint(x: at.x + 60, y: at.y + 40))
+                print("DEMO you pin: dropped \(was != nil), dragged \(was != me)"); fflush(stdout)
+            }
+        }
+    }
+    /// Stress mode only: does a trackpad scroll and a ⌘-scroll reach the map and move it?
+    func inputCheck() {
+        guard let w = window, let root = w.contentView else { return }
+        let mid = CGPoint(x: bounds.width * 0.7, y: bounds.height * 0.4)
+        let hit = root.superview?.hitTest(convert(mid, to: nil))
+        func scroll(_ cmd: Bool) -> Bool {
+            let before = camera
+            let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 20, wheel2: 30, wheel3: 0)!
+            if cmd { e.flags = .maskCommand }
+            e.location = CGPoint(x: w.frame.minX + mid.x, y: (NSScreen.screens[0].frame.maxY - w.frame.maxY) + mid.y)
+            e.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(w.windowNumber))
+            e.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(w.windowNumber))
+            guard let n = NSEvent(cgEvent: e) else { return false }
+            (hit ?? self).scrollWheel(with: n)
+            return camera != before
+        }
+        print("STRESS input: hit \(hit.map { String(describing: type(of: $0)) } ?? "nil"), pan \(scroll(false)), zoom \(scroll(true))")
+    }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); redraw() }
+    #else
+    private func addGestures() {
+        let p = UIPanGestureRecognizer(target: self, action: #selector(panned)), z = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        let d = UITapGestureRecognizer(target: self, action: #selector(doubleTapped)), t = UITapGestureRecognizer(target: self, action: #selector(tapGesture))
+        p.maximumNumberOfTouches = 2
+        p.allowedScrollTypesMask = .all
+        d.numberOfTapsRequired = 2
+        t.require(toFail: d)
+        let h = UILongPressGestureRecognizer(target: self, action: #selector(held))
+        h.delegate = self; addGestureRecognizer(h)
+        for g in [p, z, d, t] { g.delegate = self; addGestureRecognizer(g) }
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { halt(); super.touchesBegan(touches, with: event) }
+    @objc private func panned(_ g: UIPanGestureRecognizer) {
+        let at = g.location(in: self)
+        if circling {
+            if g.state == .began { draw(at, start: true) } else if g.state == .changed { draw(at) } else { endDraw() }
+            return
+        }
+        if g.state == .began { velocity = .zero; holdingMe = g.numberOfTouches == 1 && overMe(at) }
+        if holdingMe { if g.state == .changed { dragMe(to: at) } else if g.state != .began { dropMe() }; return }
+        pan(g.translation(in: self)); g.setTranslation(.zero, in: self)
+        if g.state == .ended { coast(g.velocity(in: self)) }
+    }
+    @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        if g.state == .changed { pinchMoved(by: g.scale, at: g.location(in: self)) } else if g.state == .ended { pinchEnded() }
+        g.scale = 1
+    }
+    @objc private func held(_ g: UILongPressGestureRecognizer) { if g.state == .began, !circling, !holdingMe { dropMe(g.location(in: self)) } }
+    @objc private func doubleTapped(_ g: UITapGestureRecognizer) { glide(2, at: g.location(in: self)) }
+    @objc private func tapGesture(_ g: UITapGestureRecognizer) { tapped(g.location(in: self)) }
+    #endif
+}
+
+#if os(iOS)
+extension GameMapView: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
+        (a is UIPanGestureRecognizer && b is UIPinchGestureRecognizer) || (a is UIPinchGestureRecognizer && b is UIPanGestureRecognizer)
+    }
+}
+#endif
+
+/// A one-off instruction from a button to the map.
+struct MapCommand: Equatable {
+    enum Kind: Equatable { case home, zoomIn, zoomOut, item(MapItem), point(CGPoint), both(MapItem, MapItem), frame([CGPoint]) }
+    var kind = Kind.home
+    var id = UUID()
+}
+
+struct AtlasMapView: PlatformRepresentable {
+    var layer: MapLayer
+    var shown: [MapItem]        // result pins plus the switched-on filters
+    var shownID: UUID
+    var faded: Set<String>      // refs already found
+    var selected: String?
+    var insets: EdgeInsets      // map area covered by the panel and tab bar
+    var command: MapCommand
+    var sections: [DistrictSection]
+    var me: CGPoint?
+    var route: [MapItem]
+    var guide: [MapItem]
+    var tour: (id: String, path: () -> [CGPoint])
+    var trip: Trip?
+        var circling: Bool
+    var onSelect: (MapItem?) -> Void
+    var onMe: (CGPoint) -> Void
+    var onCircle: ([CGPoint]) -> Void
+    var onReady: (@escaping () -> (CGPoint, Double)) -> Void
+
+    final class Coordinator { var shownID: UUID?, fitID: UUID?, command: UUID?, highlight: [String] = [] }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor private func make() -> GameMapView {
+        let m = GameMapView(frame: .zero)
+        onReady { [weak m] in (m?.centre ?? .zero, (m?.camera.units).map { Double($0) } ?? 99) }
+        if MapStats.on {
+            let s = MapStress(host: m) { [weak m] x, y, u in m?.jump(MapCamera(center: GameWorld.point(x: x, y: y), units: u)) }
+            #if os(macOS)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak m] in m?.inputCheck() }
+            #endif
+            s.extra = { [weak m] in m.map { "frames drawn \($0.frames), blank \($0.bare), still sharpening \($0.soft), draw p50/p99/max " + $0.drawTimes.sorted().percentiles } ?? "" }
+        }
+        #if os(macOS)
+        if UserDefaults.standard.string(forKey: "demo") == "lasso" {      // stands in for a hand: drags a circle, or the you pin
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak m] in m?.demoDrag() }
+        }
+        #endif
+        return m
+    }
+
+    @MainActor private func update(_ m: GameMapView, _ c: Coordinator) {
+        m.onSelect = onSelect
+        m.insets = insets
+        if c.shownID != shownID { c.shownID = shownID; m.setItems(shown) }
+        m.setSections(sections)
+        m.setFaded(faded)
+        m.setSelected(selected)
+        m.onMe = onMe; m.onCircle = onCircle
+        if m.circling != circling { m.circling = circling }
+        m.setMe(me); m.setRoute(route); m.setGuide(guide); m.setTour(tour.id, tour.path); m.setTrip(trip)
+        let rings = sections.filter { layer.highlight.contains($0.name) }.map(\.points)
+        if c.highlight != layer.highlight { c.highlight = layer.highlight; m.setHighlight(rings) }
+        if c.fitID != layer.fitID {
+            let first = c.fitID == nil
+            c.fitID = layer.fitID
+            if first { m.arrive() } else if !layer.items.isEmpty || !rings.isEmpty { m.fit(items: layer.items, rings: rings) }
+        }
+        if c.command != command.id {
+            if c.command != nil { switch command.kind { case .home: m.home(); case .zoomIn: m.zoomStep(2); case .zoomOut: m.zoomStep(0.5); case .item(let i): m.go(to: i); case .point(let p): m.go(x: p.x, y: p.y); case .both(let a, let b): m.go(both: a, b); case .frame(let p): m.go(along: p) } }
+            c.command = command.id
+        }
+    }
+
+    #if os(macOS)
+    func makeNSView(context: Context) -> GameMapView { make() }
+    func updateNSView(_ v: GameMapView, context: Context) { update(v, context.coordinator) }
+    #else
+    func makeUIView(context: Context) -> GameMapView { make() }
+    func updateUIView(_ v: GameMapView, context: Context) { update(v, context.coordinator) }
+    #endif
+}
+
+private extension [Double] {
+    var percentiles: String { isEmpty ? "-" : [0.5, 0.99, 1].map { String(format: "%.2f", self[Swift.min(count - 1, Int(Double(count) * $0))] * 1000) }.joined(separator: "/") + " ms" }
+}
+
+/// The car that drives a trip.
+private struct CarDot: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(.white).frame(width: 26, height: 26)
+            Circle().fill(Tone.pink).frame(width: 20, height: 20)
+            Image(systemName: "car.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+        }
+    }
+}
+
+/// The "you" marker.
+private struct YouPin: View {
+    var body: some View {
+        ZStack(alignment: .top) {
+            Image(systemName: "triangle.fill").resizable().frame(width: 18, height: 16).rotationEffect(.degrees(180)).foregroundStyle(.black).offset(y: 38)
+            Circle().fill(.black).frame(width: 44, height: 44)
+            Circle().fill(Tone.pink).frame(width: 38, height: 38).offset(y: 3)
+            Image(systemName: "figure.wave").font(.system(size: 21, weight: .heavy)).foregroundStyle(.black).offset(y: 11)
+        }
+        .frame(width: 44, height: 54, alignment: .top)
+    }
+}
+
+/// A landmark's name on the map.
+private struct LandmarkTag: View {
+    let item: MapItem
+    var body: some View {
+        HStack(spacing: 6) {
+            BlipView(style: Blip.style(for: item.cat), size: 20)
+            Text(item.name).font(.system(size: 13, weight: .bold)).foregroundStyle(.black).lineLimit(1)
+        }
+        .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
+        .background(.white, in: Capsule())
+    }
+}

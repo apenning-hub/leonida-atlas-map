@@ -1,0 +1,1823 @@
+{
+ "lines": [
+  {
+   "id": "story",
+   "group": "Story and Tasks",
+   "name": "Story Completion",
+   "target": 5,
+   "note": "Chapters finished, up to the credits.",
+   "unit": "chapters"
+  },
+  {
+   "id": "optional",
+   "group": "Story and Tasks",
+   "name": "Optional Tasks",
+   "target": 100,
+   "note": "Side missions, Strangers and Freaks, vehicle deliveries and meditations all count."
+  },
+  {
+   "id": "gang",
+   "group": "Story and Tasks",
+   "name": "Gang Operations",
+   "target": 39,
+   "note": "Loot every key valuable at each one.",
+   "map": [
+    "gang"
+   ]
+  },
+  {
+   "id": "bank",
+   "group": "Story and Tasks",
+   "name": "Bank Jobs",
+   "target": 22,
+   "note": "Empty the drawer and safe; big banks have a vault too.",
+   "map": [
+    "bank"
+   ],
+   "auto": [
+    "bank"
+   ],
+   "skip": [
+    "ATM"
+   ]
+  },
+  {
+   "id": "payday",
+   "group": "Story and Tasks",
+   "name": "Payday Loan Jobs",
+   "target": 7,
+   "note": "Counter cash, then the back-room safe.",
+   "map": [
+    "payday"
+   ],
+   "auto": [
+    "payday"
+   ]
+  },
+  {
+   "id": "smash",
+   "group": "Story and Tasks",
+   "name": "Smash 'N' Grabs",
+   "target": 34,
+   "note": "Pawn and jewelry stores. Always loot the safe.",
+   "total": 35,
+   "map": [
+    "smash"
+   ],
+   "auto": [
+    "smash"
+   ]
+  },
+  {
+   "id": "stickup",
+   "group": "Story and Tasks",
+   "name": "Stick Ups",
+   "target": 50,
+   "note": "50 different small stores.",
+   "total": 91,
+   "map": [
+    "store:convenience-store",
+    "store:liquor-store"
+   ],
+   "auto": [
+    "store:convenience-store",
+    "store:liquor-store"
+   ]
+  },
+  {
+   "id": "narcotics",
+   "group": "Story and Tasks",
+   "name": "Narcotics Fenced",
+   "target": 100000,
+   "note": "From gang operations and flamingos.",
+   "unit": "$",
+   "map": [
+    "fence"
+   ],
+   "hard": 1
+  },
+  {
+   "id": "jewelry",
+   "group": "Story and Tasks",
+   "name": "Jewelry Fenced",
+   "target": 100000,
+   "note": "From jewelry stores.",
+   "unit": "$",
+   "map": [
+    "fence"
+   ],
+   "hard": 1
+  },
+  {
+   "id": "bills",
+   "group": "Story and Tasks",
+   "name": "Marked Bills Fenced",
+   "target": 250000,
+   "note": "Needs the Dye Pack Jammer from Credit Check.",
+   "unit": "$",
+   "map": [
+    "fence"
+   ],
+   "hard": 1
+  },
+  {
+   "id": "vaults",
+   "group": "Story and Tasks",
+   "name": "Vaults Hit",
+   "target": 8,
+   "note": "The eight big banks, after That's Where the Money Is.",
+   "map": [
+    "bank"
+   ],
+   "hard": 8
+  },
+  {
+   "id": "vehicles",
+   "group": "Story and Tasks",
+   "name": "Vehicles Fenced",
+   "target": 200000,
+   "note": "Stolen cars. Randy's wish list pays best.",
+   "unit": "$",
+   "map": [
+    "fence"
+   ],
+   "hard": 1
+  },
+  {
+   "id": "kenton",
+   "group": "Exploration and Activities",
+   "name": "Kenton Sets",
+   "target": 5,
+   "note": "Wreck treasures for Kenton.",
+   "total": 7,
+   "map": [
+    "kenton"
+   ],
+   "hard": 7
+  },
+  {
+   "id": "cards",
+   "group": "Exploration and Activities",
+   "name": "Collectible Card Sets",
+   "target": 15,
+   "note": "Only complete sets count.",
+   "total": 18,
+   "map": [
+    "card"
+   ],
+   "hard": 18
+  },
+  {
+   "id": "waink",
+   "group": "Exploration and Activities",
+   "name": "WAiNK Locations Scanned",
+   "target": 100,
+   "note": "Landmarks and sights. Ahol street art doesn't count.",
+   "map": [
+    "waink"
+   ],
+   "auto": [
+    "waink"
+   ]
+  },
+  {
+   "id": "underwater",
+   "group": "Exploration and Activities",
+   "name": "Underwater Discoveries",
+   "target": 33,
+   "note": "Finishing all 7 Kenton sets covers these.",
+   "map": [
+    "underwater"
+   ],
+   "auto": [
+    "underwater"
+   ]
+  },
+  {
+   "id": "magazines",
+   "group": "Exploration and Activities",
+   "name": "Magazines, Books and Comics",
+   "target": 30,
+   "note": "Duplicates don't count; the book swaps do.",
+   "total": 34,
+   "map": [
+    "magazine",
+    "bookswap"
+   ],
+   "hard": 34
+  },
+  {
+   "id": "meditation",
+   "group": "Exploration and Activities",
+   "name": "Meditation Spots",
+   "target": 15,
+   "note": "Most spots count once as Jason and once as Lucia.",
+   "total": 18,
+   "map": [
+    "meditation"
+   ],
+   "hard": 18
+  },
+  {
+   "id": "flamingos",
+   "group": "Exploration and Activities",
+   "name": "Cocaine Flamingos",
+   "target": 100,
+   "note": "Shoot the ones with black-and-white beaks.",
+   "total": 125,
+   "map": [
+    "flamingo"
+   ],
+   "auto": [
+    "flamingo"
+   ]
+  },
+  {
+   "id": "playlists",
+   "group": "Exploration and Activities",
+   "name": "Unique Playlists",
+   "target": 2,
+   "note": "Sniper of La Perle flyers and a Vault Radio poster.",
+   "map": [
+    "playlist"
+   ],
+   "hard": 2
+  },
+  {
+   "id": "styles",
+   "group": "Exploration and Activities",
+   "name": "Discovered Styles",
+   "target": 70,
+   "total": 79,
+   "hard": 79
+  },
+  {
+   "id": "races",
+   "group": "Exploration and Activities",
+   "name": "Unique Races Won",
+   "target": 30,
+   "total": 40,
+   "map": [
+    "race"
+   ]
+  },
+  {
+   "id": "racegold",
+   "group": "Exploration and Activities",
+   "name": "Race Challenge Gold Medals",
+   "target": 10,
+   "total": 13,
+   "map": [
+    "race"
+   ],
+   "hard": 13
+  },
+  {
+   "id": "range",
+   "group": "Exploration and Activities",
+   "name": "Shooting Range Gold Medals",
+   "target": 42,
+   "map": [
+    "range"
+   ],
+   "hard": 42
+  },
+  {
+   "id": "games",
+   "group": "Exploration and Activities",
+   "name": "Video Games Played",
+   "target": 4,
+   "note": "Starting each one is enough.",
+   "map": [
+    "arcade"
+   ],
+   "hard": 4
+  },
+  {
+   "id": "pool",
+   "group": "Exploration and Activities",
+   "name": "Pool Opponents Defeated",
+   "target": 5,
+   "total": 7,
+   "map": [
+    "arcade"
+   ],
+   "hard": 7
+  },
+  {
+   "id": "golf",
+   "group": "Exploration and Activities",
+   "name": "Mini Golf Locations Played",
+   "target": 2,
+   "note": "Full-size golf doesn't count.",
+   "total": 3,
+   "map": [
+    "arcade"
+   ],
+   "hard": 3
+  },
+  {
+   "id": "hoops",
+   "group": "Exploration and Activities",
+   "name": "Basketball Hoops",
+   "target": 90,
+   "total": 100,
+   "map": [
+    "hoop"
+   ],
+   "auto": [
+    "hoop"
+   ]
+  },
+  {
+   "id": "drones",
+   "group": "Exploration and Activities",
+   "name": "Drone Time Trials",
+   "target": 42,
+   "map": [
+    "drone"
+   ],
+   "auto": [
+    "drone"
+   ]
+  },
+  {
+   "id": "stunts",
+   "group": "Exploration and Activities",
+   "name": "Stunts",
+   "target": 300,
+   "note": "Stunt jumps, under the bridges, knife flights and BASE jumps.",
+   "total": 397,
+   "map": [
+    "stunt",
+    "bridge",
+    "knife",
+    "basejump"
+   ],
+   "auto": [
+    "stunt",
+    "bridge",
+    "knife",
+    "basejump"
+   ],
+   "skip": [
+    "Parachute"
+   ]
+  },
+  {
+   "id": "challenges",
+   "group": "Exploration and Activities",
+   "name": "Challenges",
+   "target": 70,
+   "note": "Tick them off in Hard 100%.",
+   "total": 80
+  },
+  {
+   "id": "bret",
+   "group": "Exploration and Activities",
+   "name": "Bret's Target Decks",
+   "target": 15,
+   "note": "As Jason only.",
+   "hard": 15
+  },
+  {
+   "id": "scan",
+   "group": "Discovery",
+   "name": "Base Model Vehicles Scanned",
+   "target": 200,
+   "note": "With the WAiNK app. Standout vehicles don't count.",
+   "total": 277,
+   "hard": 277
+  },
+  {
+   "id": "weapons",
+   "group": "Discovery",
+   "name": "Standard Issue Weapons Found",
+   "target": 50,
+   "total": 66,
+   "hard": 66
+  },
+  {
+   "id": "animals",
+   "group": "Discovery",
+   "name": "Animals Studied",
+   "target": 100,
+   "note": "Use binoculars; no hunting needed.",
+   "total": 255,
+   "hard": 255
+  }
+ ],
+ "lists": [
+  {
+   "id": "story",
+   "name": "Story Missions",
+   "groups": [
+    {
+     "name": "Chapter 1",
+     "items": [
+      {
+       "ref": "c:story:prologue",
+       "name": "Prologue"
+      },
+      {
+       "ref": "c:story:gone-fishing",
+       "name": "Gone Fishing"
+      },
+      {
+       "ref": "c:story:gear-up",
+       "name": "Gear Up"
+      },
+      {
+       "ref": "c:story:unwanted-attention",
+       "name": "Unwanted Attention"
+      },
+      {
+       "ref": "c:story:lab-fees",
+       "name": "Lab Fees"
+      },
+      {
+       "ref": "c:story:pipework",
+       "name": "Pipework"
+      },
+      {
+       "ref": "c:story:just-a-scratch",
+       "name": "Just a Scratch"
+      },
+      {
+       "ref": "c:story:hey-arnold",
+       "name": "Hey Arnold!"
+      },
+      {
+       "ref": "c:story:island-dreams",
+       "name": "Island Dreams"
+      },
+      {
+       "ref": "c:story:feng-shui",
+       "name": "Feng Shui"
+      },
+      {
+       "ref": "c:story:coming-home",
+       "name": "Coming Home"
+      },
+      {
+       "ref": "c:story:clean-up-after-donnie",
+       "name": "Clean Up After Donnie"
+      },
+      {
+       "ref": "c:story:buck-me",
+       "name": "Buck Me"
+      },
+      {
+       "ref": "c:story:down-to-earth",
+       "name": "Down to Earth"
+      },
+      {
+       "ref": "c:story:deposit-cash-into-buckme",
+       "name": "Deposit Cash Into BuckMe"
+      },
+      {
+       "ref": "c:story:save-for-the-future",
+       "name": "Save for the Future"
+      },
+      {
+       "ref": "c:story:day-release",
+       "name": "Day Release"
+      },
+      {
+       "ref": "c:story:clear-skies",
+       "name": "Clear Skies"
+      },
+      {
+       "ref": "c:story:building-a-life",
+       "name": "Building a Life"
+      },
+      {
+       "ref": "c:story:swamped",
+       "name": "Swamped"
+      },
+      {
+       "ref": "c:story:don-gone",
+       "name": "Don Gone"
+      },
+      {
+       "ref": "c:story:recalibration",
+       "name": "Recalibration"
+      },
+      {
+       "ref": "c:story:tourist-trap",
+       "name": "Tourist Trap"
+      },
+      {
+       "ref": "c:story:home-sweet-home",
+       "name": "Home Sweet Home"
+      },
+      {
+       "ref": "c:story:discharge-time",
+       "name": "Discharge Time"
+      }
+     ]
+    },
+    {
+     "name": "Chapter 2",
+     "items": [
+      {
+       "ref": "c:story:what-s-in-the-bag",
+       "name": "What's in the Bag?"
+      },
+      {
+       "ref": "c:story:ambulance-chaser",
+       "name": "Ambulance Chaser"
+      },
+      {
+       "ref": "c:story:play-nurse",
+       "name": "Play Nurse"
+      },
+      {
+       "ref": "c:story:overnight-charges",
+       "name": "Overnight Charges"
+      },
+      {
+       "ref": "c:story:just-moved-in",
+       "name": "Just Moved In"
+      },
+      {
+       "ref": "c:story:girls-trip",
+       "name": "Girls' Trip"
+      },
+      {
+       "ref": "c:story:moses",
+       "name": "Moses"
+      },
+      {
+       "ref": "c:story:new-look",
+       "name": "New Look"
+      },
+      {
+       "ref": "c:story:how-do-i-look",
+       "name": "How Do I Look?"
+      },
+      {
+       "ref": "c:story:got-pills-painkiller-supplier",
+       "name": "Got Pills? Painkiller Supplier"
+      },
+      {
+       "ref": "c:story:daily-driver",
+       "name": "Daily Driver"
+      },
+      {
+       "ref": "c:story:behind-on-payments",
+       "name": "Behind on Payments"
+      },
+      {
+       "ref": "c:story:slam-dunk",
+       "name": "Slam Dunk"
+      },
+      {
+       "ref": "c:story:breakfast-run",
+       "name": "Breakfast Run"
+      },
+      {
+       "ref": "c:story:coffee-break",
+       "name": "Coffee Break"
+      },
+      {
+       "ref": "c:story:prepare-for-vice-city",
+       "name": "Prepare for Vice City"
+      },
+      {
+       "ref": "c:story:afternoon-delight",
+       "name": "Afternoon Delight"
+      },
+      {
+       "ref": "c:story:checking-out",
+       "name": "Checking Out"
+      }
+     ]
+    },
+    {
+     "name": "Chapter 3",
+     "items": [
+      {
+       "ref": "c:story:welcome-to-vice-city",
+       "name": "Welcome to Vice City"
+      },
+      {
+       "ref": "c:story:dealer-s-choice",
+       "name": "Dealer's Choice"
+      },
+      {
+       "ref": "c:story:meet-the-heders",
+       "name": "Meet the Heders"
+      },
+      {
+       "ref": "c:story:dubious-provenance",
+       "name": "Dubious Provenance"
+      },
+      {
+       "ref": "c:story:mami-knows-best",
+       "name": "Mami Knows Best"
+      },
+      {
+       "ref": "c:story:tyrone",
+       "name": "Tyrone"
+      },
+      {
+       "ref": "c:story:here-kitty-kitty",
+       "name": "Here, Kitty Kitty"
+      },
+      {
+       "ref": "c:story:send-money-to-lorena",
+       "name": "Send Money to Lorena"
+      },
+      {
+       "ref": "c:story:car-service",
+       "name": "Car Service"
+      },
+      {
+       "ref": "c:story:send-more-money-to-lorena",
+       "name": "Send More Money to Lorena"
+      },
+      {
+       "ref": "c:story:top-billing",
+       "name": "Top Billing"
+      },
+      {
+       "ref": "c:story:boobie-time",
+       "name": "Boobie Time"
+      },
+      {
+       "ref": "c:story:yasmani-s-jewelry-jobs",
+       "name": "Yasmani's Jewelry Jobs"
+      },
+      {
+       "ref": "c:story:first-impressions",
+       "name": "First Impressions"
+      },
+      {
+       "ref": "c:story:caught-slipping",
+       "name": "Caught Slipping"
+      },
+      {
+       "ref": "c:story:crosstown-traffic",
+       "name": "Crosstown Traffic"
+      },
+      {
+       "ref": "c:story:credit-check",
+       "name": "Credit Check"
+      },
+      {
+       "ref": "c:story:clonin-keys-makin-gs",
+       "name": "Clonin' Keys, Makin' Gs"
+      },
+      {
+       "ref": "c:story:sinfrontera-national-bank",
+       "name": "Sinfrontera National Bank"
+      },
+      {
+       "ref": "c:story:security-expert",
+       "name": "Security Expert"
+      },
+      {
+       "ref": "c:story:heist-planning",
+       "name": "Heist Planning"
+      },
+      {
+       "ref": "c:story:ride-or-die",
+       "name": "Ride or Die"
+      },
+      {
+       "ref": "c:story:company-property",
+       "name": "Company Property"
+      },
+      {
+       "ref": "c:story:the-missing-link",
+       "name": "The Missing Link"
+      },
+      {
+       "ref": "c:story:safe-word",
+       "name": "Safe Word"
+      },
+      {
+       "ref": "c:story:cooties",
+       "name": "Cooties"
+      },
+      {
+       "ref": "c:story:south-leonida-real-estate",
+       "name": "South Leonida Real Estate"
+      },
+      {
+       "ref": "c:story:hidden-charges",
+       "name": "Hidden Charges"
+      },
+      {
+       "ref": "c:story:bricked-up",
+       "name": "Bricked Up"
+      },
+      {
+       "ref": "c:story:the-cartel-heist",
+       "name": "The Cartel Heist"
+      }
+     ]
+    },
+    {
+     "name": "Chapter 4",
+     "items": [
+      {
+       "ref": "c:story:ocean-beach",
+       "name": "Ocean Beach"
+      },
+      {
+       "ref": "c:story:another-life",
+       "name": "Another Life"
+      },
+      {
+       "ref": "c:story:company-cars",
+       "name": "Company Cars"
+      },
+      {
+       "ref": "c:story:lawyer-up",
+       "name": "Lawyer Up"
+      },
+      {
+       "ref": "c:story:party-hard",
+       "name": "Party Hard"
+      },
+      {
+       "ref": "c:story:heavy-lifting",
+       "name": "Heavy Lifting"
+      },
+      {
+       "ref": "c:story:photo-shoot",
+       "name": "Photo/Shoot"
+      },
+      {
+       "ref": "c:story:making-gainz",
+       "name": "Making Gainz"
+      },
+      {
+       "ref": "c:story:blood-sweat-and-gear",
+       "name": "Blood Sweat and Gear"
+      },
+      {
+       "ref": "c:story:too-much-baggage",
+       "name": "Too Much Baggage"
+      },
+      {
+       "ref": "c:story:watch-it",
+       "name": "Watch It"
+      },
+      {
+       "ref": "c:story:cash-injections",
+       "name": "Cash Injections"
+      },
+      {
+       "ref": "c:story:amateur-hour",
+       "name": "Amateur Hour"
+      },
+      {
+       "ref": "c:story:dirty-work",
+       "name": "Dirty Work"
+      },
+      {
+       "ref": "c:story:adventures-in-babysitting",
+       "name": "Adventures in Babysitting"
+      },
+      {
+       "ref": "c:story:fresh-evidence",
+       "name": "Fresh Evidence"
+      },
+      {
+       "ref": "c:story:power-play",
+       "name": "Power Play"
+      },
+      {
+       "ref": "c:story:child-s-play",
+       "name": "Child's Play"
+      },
+      {
+       "ref": "c:story:headliners",
+       "name": "Headliners"
+      },
+      {
+       "ref": "c:story:close-surveillance",
+       "name": "Close Surveillance"
+      },
+      {
+       "ref": "c:story:delivery-method",
+       "name": "Delivery Method"
+      },
+      {
+       "ref": "c:story:team-building",
+       "name": "Team Building"
+      },
+      {
+       "ref": "c:story:fully-catered",
+       "name": "Fully Catered"
+      },
+      {
+       "ref": "c:story:vcia-takedown",
+       "name": "VCIA Takedown"
+      },
+      {
+       "ref": "c:story:tie-up-loose-ends",
+       "name": "Tie Up Loose Ends"
+      },
+      {
+       "ref": "c:story:sunset",
+       "name": "Sunset"
+      },
+      {
+       "ref": "c:story:starting-from-zero",
+       "name": "Starting From Zero"
+      }
+     ]
+    },
+    {
+     "name": "Chapter 5",
+     "items": [
+      {
+       "ref": "c:story:bird-in-the-hand",
+       "name": "Bird in the Hand"
+      },
+      {
+       "ref": "c:story:taking-liberties",
+       "name": "Taking Liberties"
+      },
+      {
+       "ref": "c:story:doggie-bag",
+       "name": "Doggie Bag"
+      },
+      {
+       "ref": "c:story:vc-baby",
+       "name": "VC Baby"
+      },
+      {
+       "ref": "c:story:operation-savage-glory",
+       "name": "Operation Savage Glory"
+      },
+      {
+       "ref": "c:story:honest-abe",
+       "name": "Honest Abe"
+      },
+      {
+       "ref": "c:story:unfinished-business",
+       "name": "Unfinished Business"
+      },
+      {
+       "ref": "c:story:protective-custody",
+       "name": "Protective Custody"
+      },
+      {
+       "ref": "c:story:the-end-of-the-road",
+       "name": "The End of the Road"
+      }
+     ]
+    }
+   ],
+   "spoiler": true
+  },
+  {
+   "id": "side",
+   "name": "Side Missions",
+   "groups": [
+    {
+     "name": "Side missions",
+     "items": [
+      {
+       "ref": "c:side:get-shirley-s-rum",
+       "name": "Get Shirley's Rum"
+      },
+      {
+       "ref": "c:side:steal-the-scooter",
+       "name": "Steal the Scooter"
+      },
+      {
+       "ref": "c:side:pick-up-groceries",
+       "name": "Pick Up Groceries"
+      },
+      {
+       "ref": "c:side:buy-flowers",
+       "name": "Buy Flowers"
+      },
+      {
+       "ref": "c:side:buy-lucia-a-necklace",
+       "name": "Buy Lucia a Necklace"
+      },
+      {
+       "ref": "c:side:get-the-chop",
+       "name": "Get The Chop"
+      },
+      {
+       "ref": "c:side:get-lucia-s-clothes",
+       "name": "Get Lucia's Clothes"
+      },
+      {
+       "ref": "c:side:find-the-lost-drugs",
+       "name": "Find the Lost Drugs"
+      },
+      {
+       "ref": "c:side:clock-out",
+       "name": "Clock Out"
+      },
+      {
+       "ref": "c:side:donnie-s-lost-drugs",
+       "name": "Donnie's Lost Drugs"
+      },
+      {
+       "ref": "c:side:meditate-with-lucia",
+       "name": "Meditate with Lucia"
+      },
+      {
+       "ref": "c:side:ring-the-bell",
+       "name": "Ring the Bell!"
+      },
+      {
+       "ref": "c:side:catch-a-bigger-fish",
+       "name": "Catch a Bigger Fish"
+      },
+      {
+       "ref": "c:side:search-the-dive-sites",
+       "name": "Search the Dive Sites"
+      },
+      {
+       "ref": "c:side:maritime-disputes",
+       "name": "Maritime Disputes"
+      },
+      {
+       "ref": "c:side:search-for-the-skunk-ape",
+       "name": "Search for the Skunk Ape"
+      },
+      {
+       "ref": "c:side:search-for-tree-effigies",
+       "name": "Search for Tree Effigies"
+      },
+      {
+       "ref": "c:side:help-kirk-find-mr-mangrove",
+       "name": "Help Kirk Find Mr. Mangrove"
+      },
+      {
+       "ref": "c:side:pick-up-a-gun",
+       "name": "Pick Up a Gun"
+      },
+      {
+       "ref": "c:side:hit-avery-pawn",
+       "name": "Hit Avery Pawn"
+      },
+      {
+       "ref": "c:side:hit-kingpin-bowling",
+       "name": "Hit Kingpin Bowling"
+      },
+      {
+       "ref": "c:side:impounded-vehicle",
+       "name": "Impounded Vehicle"
+      },
+      {
+       "ref": "c:side:check-out-mckittrick-farm",
+       "name": "Check Out McKittrick Farm"
+      },
+      {
+       "ref": "c:side:collect-chemicals-for-kyle",
+       "name": "Collect Chemicals for Kyle"
+      },
+      {
+       "ref": "c:side:buddy",
+       "name": "Buddy?"
+      },
+      {
+       "ref": "c:side:gellhorn-s-missing-tourists",
+       "name": "Gellhorn's Missing Tourists"
+      },
+      {
+       "ref": "c:side:missing-person",
+       "name": "Missing Person"
+      },
+      {
+       "ref": "c:side:steal-vehicles-for-moses",
+       "name": "Steal Vehicles for Moses"
+      },
+      {
+       "ref": "c:side:collect-moses-gift",
+       "name": "Collect Moses' Gift"
+      },
+      {
+       "ref": "c:side:veteran-hunted",
+       "name": "Veteran Hunted"
+      },
+      {
+       "ref": "c:side:thrillbillies",
+       "name": "Thrillbillies"
+      },
+      {
+       "ref": "c:side:twist-wrist-smash-grab",
+       "name": "Twist Wrist, Smash, Grab"
+      },
+      {
+       "ref": "c:side:mall-rats",
+       "name": "Mall Rats"
+      },
+      {
+       "ref": "c:side:the-impaler",
+       "name": "The Impaler"
+      },
+      {
+       "ref": "c:side:hometown-heroes",
+       "name": "Hometown Heroes"
+      },
+      {
+       "ref": "c:side:get-your-wheels",
+       "name": "Get Your Wheels"
+      },
+      {
+       "ref": "c:side:join-a-street-race",
+       "name": "Join a Street Race"
+      },
+      {
+       "ref": "c:side:bumper-to-bumper",
+       "name": "Bumper to Bumper"
+      },
+      {
+       "ref": "c:side:race-against-yago",
+       "name": "Race Against Yago"
+      },
+      {
+       "ref": "c:side:brother-to-brother",
+       "name": "Brother to Brother"
+      },
+      {
+       "ref": "c:side:climbing-the-cellerichain",
+       "name": "Climbing the Cellerichain"
+      },
+      {
+       "ref": "c:side:pay-the-cellerica-fee",
+       "name": "Pay the Cellerica Fee"
+      },
+      {
+       "ref": "c:side:peach",
+       "name": "Peach!"
+      },
+      {
+       "ref": "c:side:read-the-label",
+       "name": "Read the Label"
+      },
+      {
+       "ref": "c:side:puff-puff-pass",
+       "name": "Puff Puff Pass"
+      },
+      {
+       "ref": "c:side:yasmani-s-atm-jobs",
+       "name": "Yasmani's ATM Jobs"
+      },
+      {
+       "ref": "c:side:yasmani-s-payday-loans-jobs",
+       "name": "Yasmani's Payday Loans Jobs"
+      },
+      {
+       "ref": "c:side:tail-the-security-van",
+       "name": "Tail the Security Van"
+      },
+      {
+       "ref": "c:side:steal-the-gold-blammer",
+       "name": "Steal the Gold Blammer"
+      },
+      {
+       "ref": "c:side:randy-s-wish-list",
+       "name": "Randy's Wish List"
+      },
+      {
+       "ref": "c:side:steal-the-coquette-d10",
+       "name": "Steal the Coquette D10"
+      },
+      {
+       "ref": "c:side:dale-mamba",
+       "name": "Dale Mamba"
+      },
+      {
+       "ref": "c:side:mansion-thrax",
+       "name": "Mansion Thrax"
+      },
+      {
+       "ref": "c:side:delivery-day",
+       "name": "Delivery Day"
+      },
+      {
+       "ref": "c:side:collect-the-tempesta",
+       "name": "Collect the Tempesta"
+      },
+      {
+       "ref": "c:side:wyman-s-classic-car-collection",
+       "name": "Wyman's Classic Car Collection"
+      },
+      {
+       "ref": "c:side:take-out-kitty-litter",
+       "name": "Take Out Kitty Litter"
+      },
+      {
+       "ref": "c:side:spin-on-this",
+       "name": "Spin On This"
+      },
+      {
+       "ref": "c:side:collect-tyrone-s-gift",
+       "name": "Collect Tyrone's Gift"
+      },
+      {
+       "ref": "c:side:dunk-s-robbery-tips",
+       "name": "Dunk's Robbery Tips"
+      },
+      {
+       "ref": "c:side:the-unknown-stuntman",
+       "name": "The Unknown Stuntman"
+      },
+      {
+       "ref": "c:side:trial-by-tire",
+       "name": "Trial by Tire"
+      },
+      {
+       "ref": "c:side:quit-your-job-sell-your-house",
+       "name": "Quit Your Job, Sell Your House"
+      },
+      {
+       "ref": "c:side:audacity-stunts",
+       "name": "AudaCity Stunts"
+      },
+      {
+       "ref": "c:side:catching-a-whale",
+       "name": "Catching a Whale"
+      },
+      {
+       "ref": "c:side:the-audacity",
+       "name": "The Audacity"
+      },
+      {
+       "ref": "c:side:bad-driver",
+       "name": "Bad Driver!"
+      },
+      {
+       "ref": "c:side:attend-eddie-acosta-s-party",
+       "name": "Attend Eddie Acosta's Party"
+      },
+      {
+       "ref": "c:side:this-is-a-free-call-from",
+       "name": "This Is a Free Call From..."
+      },
+      {
+       "ref": "c:side:that-s-where-the-money-is",
+       "name": "That's Where the Money Is..."
+      },
+      {
+       "ref": "c:side:passing-the-torch",
+       "name": "Passing the Torch"
+      },
+      {
+       "ref": "c:side:backseat-pilot",
+       "name": "Backseat Pilot"
+      },
+      {
+       "ref": "c:side:pete-s-deliveries-southpoint-airfield",
+       "name": "Pete's Deliveries: Southpoint Airfield"
+      },
+      {
+       "ref": "c:side:pete-s-deliveries-avery-allen-co",
+       "name": "Pete's Deliveries: Avery Allen & Co."
+      },
+      {
+       "ref": "c:side:deliver-packages",
+       "name": "Deliver Packages"
+      },
+      {
+       "ref": "c:side:retest-freddie-s-defenses",
+       "name": "Retest Freddie's Defenses"
+      },
+      {
+       "ref": "c:side:the-final-flush",
+       "name": "The Final Flush"
+      },
+      {
+       "ref": "c:side:scarlet-sun",
+       "name": "Scarlet Sun"
+      },
+      {
+       "ref": "c:side:bring-out-the-chimp",
+       "name": "Bring Out the Chimp"
+      },
+      {
+       "ref": "c:side:sisters-of-the-sea",
+       "name": "Sisters of the Sea"
+      },
+      {
+       "ref": "c:side:twin-flames",
+       "name": "Twin Flames"
+      },
+      {
+       "ref": "c:side:dodo-rise",
+       "name": "Dodo, Rise!"
+      },
+      {
+       "ref": "c:side:dre-quan-s-gift",
+       "name": "Dre'Quan's Gift"
+      }
+     ]
+    }
+   ],
+   "spoiler": true
+  },
+  {
+   "id": "challenges",
+   "name": "Challenges",
+   "groups": [
+    {
+     "name": "Combat",
+     "items": [
+      {
+       "ref": "c:challenges:speed-kills",
+       "name": "Speed Kills"
+      },
+      {
+       "ref": "c:challenges:melee-combat",
+       "name": "Melee Combat"
+      },
+      {
+       "ref": "c:challenges:explosive-combat",
+       "name": "Explosive Combat"
+      },
+      {
+       "ref": "c:challenges:headshots",
+       "name": "Headshots"
+      },
+      {
+       "ref": "c:challenges:drive-bys",
+       "name": "Drive-Bys"
+      },
+      {
+       "ref": "c:challenges:stealth-sniping",
+       "name": "Stealth Sniping"
+      },
+      {
+       "ref": "c:challenges:incendiary",
+       "name": "Incendiary"
+      },
+      {
+       "ref": "c:challenges:revolver-headshots",
+       "name": "Revolver Headshots"
+      },
+      {
+       "ref": "c:challenges:long-range-sniping",
+       "name": "Long-Range Sniping"
+      },
+      {
+       "ref": "c:challenges:high-explosive",
+       "name": "High Explosive"
+      }
+     ]
+    },
+    {
+     "name": "Criminal",
+     "items": [
+      {
+       "ref": "c:challenges:mugging",
+       "name": "Mugging"
+      },
+      {
+       "ref": "c:challenges:stick-ups",
+       "name": "Stick Ups"
+      },
+      {
+       "ref": "c:challenges:carjacking",
+       "name": "Carjacking"
+      },
+      {
+       "ref": "c:challenges:mugging-spree",
+       "name": "Mugging Spree"
+      },
+      {
+       "ref": "c:challenges:cop-car-theft",
+       "name": "Cop Car Theft"
+      },
+      {
+       "ref": "c:challenges:cop-weapon-theft",
+       "name": "Cop Weapon Theft"
+      },
+      {
+       "ref": "c:challenges:stick-up-spree",
+       "name": "Stick Up Spree"
+      },
+      {
+       "ref": "c:challenges:cop-tow",
+       "name": "Cop Tow"
+      },
+      {
+       "ref": "c:challenges:carjacking-spree",
+       "name": "Carjacking Spree"
+      },
+      {
+       "ref": "c:challenges:carjacking-pro",
+       "name": "Carjacking Pro"
+      }
+     ]
+    },
+    {
+     "name": "Exploration",
+     "items": [
+      {
+       "ref": "c:challenges:waink-locations",
+       "name": "WAiNK Locations"
+      },
+      {
+       "ref": "c:challenges:skyscrapers",
+       "name": "Skyscrapers"
+      },
+      {
+       "ref": "c:challenges:collectible-cards",
+       "name": "Collectible Cards"
+      },
+      {
+       "ref": "c:challenges:encyclopedia",
+       "name": "Encyclopedia"
+      },
+      {
+       "ref": "c:challenges:underwater-discoveries",
+       "name": "Underwater Discoveries"
+      },
+      {
+       "ref": "c:challenges:rail-tour",
+       "name": "Rail Tour"
+      },
+      {
+       "ref": "c:challenges:underwater-treasures",
+       "name": "Underwater Treasures"
+      },
+      {
+       "ref": "c:challenges:black-hole-wrecks",
+       "name": "Black Hole Wrecks"
+      },
+      {
+       "ref": "c:challenges:road-trip",
+       "name": "Road Trip"
+      },
+      {
+       "ref": "c:challenges:helipad-flyovers",
+       "name": "Helipad Flyovers"
+      }
+     ]
+    },
+    {
+     "name": "Fitness",
+     "items": [
+      {
+       "ref": "c:challenges:gym-member",
+       "name": "Gym Member"
+      },
+      {
+       "ref": "c:challenges:foot-travel",
+       "name": "Foot Travel"
+      },
+      {
+       "ref": "c:challenges:pro-cyclist",
+       "name": "Pro Cyclist"
+      },
+      {
+       "ref": "c:challenges:pro-swimmer",
+       "name": "Pro Swimmer"
+      },
+      {
+       "ref": "c:challenges:balanced-workout",
+       "name": "Balanced Workout"
+      },
+      {
+       "ref": "c:challenges:strength-regime",
+       "name": "Strength Regime"
+      },
+      {
+       "ref": "c:challenges:cardio-regime",
+       "name": "Cardio Regime"
+      },
+      {
+       "ref": "c:challenges:waning-sands-run",
+       "name": "Waning Sands Run"
+      },
+      {
+       "ref": "c:challenges:tequesta-swim",
+       "name": "Tequesta Swim"
+      },
+      {
+       "ref": "c:challenges:southwind-cycle",
+       "name": "Southwind Cycle"
+      }
+     ]
+    },
+    {
+     "name": "Shopping",
+     "items": [
+      {
+       "ref": "c:challenges:vehicle-modder",
+       "name": "Vehicle Modder"
+      },
+      {
+       "ref": "c:challenges:grocery-shopper",
+       "name": "Grocery Shopper"
+      },
+      {
+       "ref": "c:challenges:well-armed",
+       "name": "Well Armed"
+      },
+      {
+       "ref": "c:challenges:well-groomed",
+       "name": "Well Groomed"
+      },
+      {
+       "ref": "c:challenges:stylishly-armed",
+       "name": "Stylishly Armed"
+      },
+      {
+       "ref": "c:challenges:well-dressed",
+       "name": "Well Dressed"
+      },
+      {
+       "ref": "c:challenges:custom-ride",
+       "name": "Custom Ride"
+      },
+      {
+       "ref": "c:challenges:heavily-armed",
+       "name": "Heavily Armed"
+      },
+      {
+       "ref": "c:challenges:serious-modder",
+       "name": "Serious Modder"
+      },
+      {
+       "ref": "c:challenges:nest-egg",
+       "name": "Nest Egg"
+      }
+     ]
+    },
+    {
+     "name": "Sports",
+     "items": [
+      {
+       "ref": "c:challenges:basketball-rookie",
+       "name": "Basketball Rookie"
+      },
+      {
+       "ref": "c:challenges:golf-rookie",
+       "name": "Golf Rookie"
+      },
+      {
+       "ref": "c:challenges:basketball-streak",
+       "name": "Basketball Streak"
+      },
+      {
+       "ref": "c:challenges:pool-streak",
+       "name": "Pool Streak"
+      },
+      {
+       "ref": "c:challenges:basketball-tour",
+       "name": "Basketball Tour"
+      },
+      {
+       "ref": "c:challenges:golf-pro",
+       "name": "Golf Pro"
+      },
+      {
+       "ref": "c:challenges:triple-bank",
+       "name": "Triple Bank"
+      },
+      {
+       "ref": "c:challenges:basketball-pro",
+       "name": "Basketball Pro"
+      },
+      {
+       "ref": "c:challenges:8-ball-break",
+       "name": "8-Ball Break"
+      },
+      {
+       "ref": "c:challenges:double-hole-in-one",
+       "name": "Double Hole In One"
+      }
+     ]
+    },
+    {
+     "name": "Survival",
+     "items": [
+      {
+       "ref": "c:challenges:alligator-kills",
+       "name": "Alligator Kills"
+      },
+      {
+       "ref": "c:challenges:big-fish",
+       "name": "Big Fish"
+      },
+      {
+       "ref": "c:challenges:marksman",
+       "name": "Marksman"
+      },
+      {
+       "ref": "c:challenges:catch-of-the-day",
+       "name": "Catch of the Day"
+      },
+      {
+       "ref": "c:challenges:zoologist",
+       "name": "Zoologist"
+      },
+      {
+       "ref": "c:challenges:angler",
+       "name": "Angler"
+      },
+      {
+       "ref": "c:challenges:pro-marksman",
+       "name": "Pro Marksman"
+      },
+      {
+       "ref": "c:challenges:hunting-spree",
+       "name": "Hunting Spree"
+      },
+      {
+       "ref": "c:challenges:pro-angler",
+       "name": "Pro Angler"
+      },
+      {
+       "ref": "c:challenges:legendary-hunter",
+       "name": "Legendary Hunter"
+      }
+     ]
+    },
+    {
+     "name": "Vehicle",
+     "items": [
+      {
+       "ref": "c:challenges:vehicle-discovery",
+       "name": "Vehicle Discovery"
+      },
+      {
+       "ref": "c:challenges:wheelie",
+       "name": "Wheelie"
+      },
+      {
+       "ref": "c:challenges:winning-streak",
+       "name": "Winning Streak"
+      },
+      {
+       "ref": "c:challenges:throttled",
+       "name": "Throttled"
+      },
+      {
+       "ref": "c:challenges:drawbridge-jump",
+       "name": "Drawbridge Jump"
+      },
+      {
+       "ref": "c:challenges:top-speed",
+       "name": "Top Speed"
+      },
+      {
+       "ref": "c:challenges:train-landing",
+       "name": "Train Landing"
+      },
+      {
+       "ref": "c:challenges:oceanarium-jump",
+       "name": "Oceanarium Jump"
+      },
+      {
+       "ref": "c:challenges:rally-winner",
+       "name": "Rally Winner"
+      },
+      {
+       "ref": "c:challenges:train-jump",
+       "name": "Train Jump"
+      }
+     ]
+    }
+   ],
+   "counts": "challenges"
+  },
+  {
+   "id": "trophies",
+   "name": "Trophies",
+   "groups": [
+    {
+     "name": "Trophies",
+     "items": [
+      {
+       "ref": "c:trophies:vice-got-a-price",
+       "name": "Vice Got a Price!"
+      },
+      {
+       "ref": "c:trophies:just-like-paradise",
+       "name": "Just Like Paradise"
+      },
+      {
+       "ref": "c:trophies:paradise-lost",
+       "name": "Paradise Lost"
+      },
+      {
+       "ref": "c:trophies:t-s-ass-drug-money",
+       "name": "T**s Ass Drug Money"
+      },
+      {
+       "ref": "c:trophies:vice-city-baby",
+       "name": "Vice City, Baby!"
+      },
+      {
+       "ref": "c:trophies:top-of-the-world-ma",
+       "name": "Top Of The World, Ma"
+      },
+      {
+       "ref": "c:trophies:you-gotta-know-when-to-get-off",
+       "name": "You Gotta Know When to Get Off"
+      },
+      {
+       "ref": "c:trophies:trust",
+       "name": "Trust"
+      },
+      {
+       "ref": "c:trophies:break-the-bank",
+       "name": "Break the Bank"
+      },
+      {
+       "ref": "c:trophies:family-matters",
+       "name": "Family Matters"
+      },
+      {
+       "ref": "c:trophies:dwnfall",
+       "name": "DWNFALL"
+      },
+      {
+       "ref": "c:trophies:hi-jacked",
+       "name": "Hi-Jacked"
+      },
+      {
+       "ref": "c:trophies:snow-storm",
+       "name": "Snow Storm"
+      },
+      {
+       "ref": "c:trophies:a-long-road",
+       "name": "A Long Road"
+      },
+      {
+       "ref": "c:trophies:cunning-stunts",
+       "name": "Cunning Stunts"
+      },
+      {
+       "ref": "c:trophies:master-of-none",
+       "name": "Master of None"
+      },
+      {
+       "ref": "c:trophies:the-shootist",
+       "name": "The Shootist"
+      },
+      {
+       "ref": "c:trophies:top-fun",
+       "name": "Top Fun"
+      },
+      {
+       "ref": "c:trophies:earn-cash-not-kudos",
+       "name": "Earn Cash, Not Kudos"
+      },
+      {
+       "ref": "c:trophies:baited-my-tackle",
+       "name": "Baited My Tackle"
+      },
+      {
+       "ref": "c:trophies:stick-fiddler",
+       "name": "Stick Fiddler"
+      },
+      {
+       "ref": "c:trophies:road-to-rehabilitation",
+       "name": "Road to Rehabilitation"
+      },
+      {
+       "ref": "c:trophies:this-was-no-boat-accident",
+       "name": "This Was No Boat Accident"
+      },
+      {
+       "ref": "c:trophies:the-lone-rider",
+       "name": "The Lone Rider"
+      },
+      {
+       "ref": "c:trophies:strangers-freaks",
+       "name": "Strangers & Freaks"
+      },
+      {
+       "ref": "c:trophies:supply-demand",
+       "name": "Supply & Demand"
+      },
+      {
+       "ref": "c:trophies:spin-on-this",
+       "name": "Spin On This!"
+      },
+      {
+       "ref": "c:trophies:positive-mental-attitude",
+       "name": "Positive Mental Attitude"
+      },
+      {
+       "ref": "c:trophies:fair-game",
+       "name": "Fair Game"
+      },
+      {
+       "ref": "c:trophies:don-t-touch-my-deck",
+       "name": "Don't Touch My Deck"
+      },
+      {
+       "ref": "c:trophies:you-wainker",
+       "name": "You WAiNKer!"
+      },
+      {
+       "ref": "c:trophies:one-last-thing",
+       "name": "One Last Thing"
+      },
+      {
+       "ref": "c:trophies:hot-together",
+       "name": "Hot Together"
+      },
+      {
+       "ref": "c:trophies:retail-therapy",
+       "name": "Retail Therapy"
+      },
+      {
+       "ref": "c:trophies:whip-it-good",
+       "name": "Whip It Good"
+      },
+      {
+       "ref": "c:trophies:gunslinger",
+       "name": "Gunslinger"
+      },
+      {
+       "ref": "c:trophies:catch-me-if-you-can",
+       "name": "Catch Me If You Can"
+      },
+      {
+       "ref": "c:trophies:challenging-tank",
+       "name": "Challenging Tank"
+      },
+      {
+       "ref": "c:trophies:sneakthief",
+       "name": "Sneakthief"
+      },
+      {
+       "ref": "c:trophies:maximum-withdrawal",
+       "name": "Maximum Withdrawal"
+      },
+      {
+       "ref": "c:trophies:a-classic-blitz-play",
+       "name": "A Classic Blitz Play"
+      },
+      {
+       "ref": "c:trophies:the-goodtime-state",
+       "name": "The Goodtime State"
+      },
+      {
+       "ref": "c:trophies:pest-control",
+       "name": "Pest Control"
+      },
+      {
+       "ref": "c:trophies:in-the-beginning",
+       "name": "In The Beginning…"
+      },
+      {
+       "ref": "c:trophies:capital-offense",
+       "name": "Capital Offense"
+      },
+      {
+       "ref": "c:trophies:let-s-go-bowling",
+       "name": "Let's Go Bowling"
+      },
+      {
+       "ref": "c:trophies:personal-best",
+       "name": "Personal Best"
+      },
+      {
+       "ref": "c:trophies:actions-speak-louder",
+       "name": "Actions Speak Louder"
+      },
+      {
+       "ref": "c:trophies:bad-luck-i-guess",
+       "name": "Bad Luck, I Guess"
+      },
+      {
+       "ref": "c:trophies:the-truth-is-out-there",
+       "name": "The Truth Is Out There"
+      },
+      {
+       "ref": "c:trophies:ten-pin",
+       "name": "Ten Pin"
+      },
+      {
+       "ref": "c:trophies:dime-on-the-dollar",
+       "name": "Dime on the Dollar"
+      },
+      {
+       "ref": "c:trophies:treat-yo-self",
+       "name": "Treat Yo Self"
+      },
+      {
+       "ref": "c:trophies:little-boxes",
+       "name": "Little Boxes"
+      },
+      {
+       "ref": "c:trophies:on-the-spot",
+       "name": "On the Spot"
+      }
+     ]
+    }
+   ],
+   "spoiler": true
+  }
+ ]
+}

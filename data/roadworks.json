@@ -1,0 +1,115 @@
+{
+ "credit": "Facts compiled from GTA Wiki (gta.wiki) and public player guides; notes written for Leonida Atlas, CC BY 4.0. No text or images copied. Positions set by hand, guided by the stunt jump pins of Open GTA 6 Map (CC BY 4.0).",
+ "updated": "2026-12-15",
+ "roadworks": [
+  {
+   "id": "gellhorn-west",
+   "name": "Gellhorn Roadworks West",
+   "road": "US-183",
+   "district": "North Gellhorn",
+   "x": -5944,
+   "y": 3934,
+   "note": "New carriageway being built north of US-183 on the way into Port Gellhorn. It stops dead, and a dirt ramp crosses the site.",
+   "placed": "On the unfinished road beside the stunt jump",
+   "refs": [
+    "g:stunt-jump-039"
+   ],
+   "sources": [
+    "https://gta.wiki/w/Stunt_Jumps_in_GTA_VI",
+    "https://warppipes.com/en/gta-6/stunt-jumps/sj-gellhorn-roadworks-west"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "gellhorn-east",
+   "name": "Gellhorn Roadworks East",
+   "road": "US-183",
+   "district": "North Gellhorn",
+   "x": -5441,
+   "y": 3676,
+   "note": "Unfinished stretch of road that ends short of US-183, east of the first site. Guides also describe building work next to it.",
+   "placed": "On the blunt end of the unfinished road, about 50 m from the stunt jump",
+   "refs": [
+    "g:stunt-jump-042"
+   ],
+   "sources": [
+    "https://gta.wiki/w/Stunt_Jumps_in_GTA_VI",
+    "https://warppipes.com/en/gta-6/stunt-jumps/sj-gellhorn-roadworks-east"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "county-route-62",
+   "name": "County Route 62 Roadworks",
+   "road": "CR-62",
+   "district": "North Emerald Springs",
+   "x": -3649,
+   "y": 3103,
+   "note": "Works along County Route 62 where it follows the river. Expect barrels, striped barriers, an excavator and concrete pipes.",
+   "placed": "On the river side of the road, beside the stunt jump",
+   "refs": [
+    "g:stunt-jump-049"
+   ],
+   "sources": [
+    "https://gta.wiki/w/Stunt_Jumps_in_GTA_VI",
+    "https://warppipes.com/en/gta-6/stunt-jumps/"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "richard-barebone-overpass",
+   "name": "Richard Barebone Overpass works",
+   "road": "I-97",
+   "district": "Richard Barebone State Park",
+   "x": -466,
+   "y": 5746,
+   "note": "A new bridge and ramps are going up beside Interstate 97. The deck isn't joined to the road yet.",
+   "placed": "On the new bridge deck, between the two overpass stunt jumps",
+   "refs": [
+    "g:stunt-jump-020",
+    "g:stunt-jump-021"
+   ],
+   "sources": [
+    "https://gta.fandom.com/wiki/Interstate_97",
+    "https://warppipes.com/en/gta-6/stunt-jumps/sj-richard-barebone-overpass-south"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "mariners-highway-bridge",
+   "name": "Mariner's Highway lower bridge",
+   "road": "Mariner's Highway",
+   "district": "Port Vice City",
+   "x": -14,
+   "y": -517,
+   "note": "A second, lower bridge runs beside the highway between Downtown and Port Vice City. It has a gap over the water.",
+   "placed": "At the gap in the lower bridge",
+   "refs": [
+    "g:stunt-jump-093"
+   ],
+   "sources": [
+    "https://warppipes.com/en/gta-6/stunt-jumps/",
+    "https://gta6guides.cc/guides/gta-6-stunt-jumps/"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "vcia-circular",
+   "name": "VCIA Circular roadworks",
+   "road": "VCIA Circular",
+   "district": "Vice City International Airport",
+   "x": -1927,
+   "y": -898,
+   "note": "Traffic cones and works on the upper level of the airport loop road, by the Concourse.",
+   "placed": "On the loop road beside the Concourse stunt jump; the exact lane isn't known",
+   "refs": [
+    "g:stunt-jump-100"
+   ],
+   "sources": [
+    "https://warppipes.com/en/gta-6/stunt-jumps/sj-vcia-concourse",
+    "https://exploregta6.com/locations/stunt-jump/vcia-concourse-stunt-jump"
+   ],
+   "confidence": "medium"
+  }
+ ]
+}

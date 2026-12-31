@@ -1,0 +1,18 @@
+.DS_Store
+_site/
+apple/build*/
+apple/DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.wrangler/
+
+web/models/
+apple/*.xcodeproj/
+.venv/
