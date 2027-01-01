@@ -94,6 +94,7 @@ That runs the files as they are. `sh tools/build_site.sh` makes `_site/`, the ve
 
 ```
 web/      the web app: MapLibre map, chat, PWA (installable, offline)
+fanart/   Rockstar Games' art: postcards, Cal, icons, stickers (not ours, not licensed; the apps work without it)
 apple/    SwiftUI app for iPhone, iPad and Mac (xcodegen)
 data/     places, landmarks, districts, roads, coastline, checklist, missables, roadworks
 tiles/    the map as pictures: game/ (Game map), day/ and night/ (Atlas drawn), index.json

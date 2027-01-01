@@ -138,6 +138,10 @@
     <p class="secfoot">Game map is the in-game map. Atlas drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. The moon button switches either one to night. Area outlines shows the borders of counties and neighbourhoods as fine dots.</p>
     <ul class="list inset"><li class="row"><button type="button" class="rowbtn" id="mapSave">Save Whole Map for Offline Use</button></li></ul>
     <p class="secfoot testres" id="mapRes" role="status"></p>
+    <div id="calset" hidden>
+      <ul class="list inset"><li class="row"><span class="rl">Cal</span><label class="switch"><input type="checkbox" id="calToggle" aria-label="Cal"><span></span></label></li></ul>
+      <p class="secfoot">Cal Hampton’s jokes, his boat, and the palms and banners. What he says is never part of an answer.</p>
+    </div>
     <p class="sechead">Answers</p>
     <ul class="list inset">
       <li class="row"><label class="radio"><input type="radio" name="engine" value="quick"><span class="rt"><b>Quick Answers</b><small>Instant, works offline, nothing to set up. Free, and nothing leaves your device.</small></span></label></li>
@@ -190,6 +194,7 @@
     <ul class="list inset"><li class="row about"><div>
       <p><b>Leonida Atlas</b> is an unofficial fan project. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.</p>
       <p>Places: <a href="https://github.com/fbritoferreira/gta6" target="_blank" rel="noopener">Open GTA 6 Map</a> (CC BY 4.0). Districts and landmarks: <a href="https://gtadb.org" target="_blank" rel="noopener">gtadb.org</a>. Game map tiles: <a href="https://gtadb.org" target="_blank" rel="noopener">gtadb.org</a> (CC BY 4.0), images of Rockstar Games' in-game map; Rockstar owns the underlying art. The Atlas drawn map is drawn from open data.</p>
+      <p id="artcredit" hidden>The postcards and their lettering, Cal Hampton and the other characters, the game’s icons and the pictures of vehicles, weapons and animals are Rockstar Games’ artwork, from the copies on <a href="https://www.gtabase.com" target="_blank" rel="noopener">GTA BASE</a>. We have no licence for it: it is here for fun, in a free and unofficial fan project.</p>
       <p><button type="button" class="pillbtn" id="showWelcome">Show welcome tips</button></p>
       <p>Progress percentages are estimates. <a href="https://github.com/apenning-hub/leonida-atlas-map" target="_blank" rel="noopener">Source code on GitHub</a>.</p>
     </div></li></ul>

@@ -328,3 +328,48 @@ button{font:inherit;color:inherit}
 #mapkey li{display:flex;align-items:center;gap:10px;min-height:34px}#mapkey li:first-child{grid-column:1/-1}#mapkey svg{flex:none;border-radius:5px}
 .testres{min-height:1.4em}#progRes:empty{display:none}.testres.ok{color:var(--greenink)}.testres.bad{color:var(--redink)}
 .list>li.row{min-height:48px}
+
+/* ---------- the fun (fun.js, with the fan art only): Cal is always yellow, so his jokes never look like an answer ---------- */
+.log{overflow-x:hidden} /* postcards being dealt reach past the edge */
+.calcard{display:block;position:relative;flex:none;width:calc(100% - 32px);height:204px;margin:4px 16px 0;padding:0;border:0;border-radius:18px;overflow:hidden;background:#FFCB3D;color:#000;text-align:left;cursor:pointer}
+.calcard img{position:absolute;right:-8px;bottom:-10px;width:auto;height:204px;transform-origin:50% 100%;animation:bob 4.6s ease-in-out infinite alternate}
+.calcard.poked .calline{animation:in .3s ease-out}
+.calsay{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;width:46%;height:100%;padding:14px 0 12px 16px;font:400 16px/1.3 var(--font)}
+.calsay b{font-weight:700;font-size:17px}.calsay small{margin-top:auto;font:12px/1.25 var(--font);color:rgba(0,0,0,.72)}
+.postcards{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 12px 4px}
+.postcards button{position:relative;border:0;padding:0;margin:-3px -5px;background:none;cursor:pointer;transform:rotate(var(--tilt));transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+.postcards img[src]{animation:deal .5s cubic-bezier(.2,1.1,.4,1) calc(var(--n)*55ms) backwards}[data-src]:not([src]){visibility:hidden}
+.postcards img,.toss img{display:block;width:100%;height:auto;aspect-ratio:1000/666;border:3px solid #fff;border-radius:4px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.postcards button:hover,.postcards button:focus-visible{z-index:1;transform:scale(1.08)}
+.msg.cal{display:flex;align-items:flex-end;gap:8px}
+.msg.cal img{flex:none;border-radius:50%;background:#FFCB3D}
+.msg.cal p{margin:0;max-width:82%;padding:8px 13px;border-radius:18px 18px 18px 4px;background:#FFE08A;color:#000;font:16px/1.3 var(--font)}
+.msg.cal small{display:block;font:600 12px/1.3 var(--font);color:#6B4A00}
+.calboat{position:absolute;z-index:9;right:-10px;width:min(290px,54vw);padding:0;border:0;background:none;cursor:pointer;animation:putin 1.3s cubic-bezier(.2,.8,.3,1) backwards}
+.calboat img{display:block;width:100%;height:auto;margin-bottom:-14px;transform-origin:50% 100%;animation:bob 2.3s ease-in-out infinite alternate}
+.calboat.over{z-index:14}.calboat.off{transform:translateX(115%);transition:transform .85s ease-in}
+.calbubble{position:absolute;right:62%;bottom:78%;width:max-content;max-width:min(250px,46vw);padding:11px 15px;border-radius:18px 18px 4px 18px;background:#fff;color:#000;font:500 16px/1.3 var(--font);text-align:left;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.passed{position:absolute;z-index:9;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:hidden;animation:fade 3.6s linear forwards}
+@media (min-width:900px){.passed,.palms{left:calc(var(--panel-w) + 10px)!important}.nopanel .passed,.nopanel .palms{left:0!important}}
+.passed::before{content:"";position:absolute;left:0;right:0;height:150px;background:linear-gradient(90deg,transparent,rgba(0,0,0,.86) 22%,rgba(0,0,0,.86) 78%,transparent);animation:open .45s cubic-bezier(.2,1.2,.4,1)}
+.passed img{position:relative;height:270px;margin:0 6px 120px 0;animation:putleft .5s cubic-bezier(.2,.9,.3,1)}
+.passed p{position:relative;margin:0;color:#fff;text-align:center}.passed b{display:block;font:900 58px/1 var(--font);letter-spacing:-.04em;color:#FF5FA2;animation:stamp .45s cubic-bezier(.2,1.1,.4,1)}.passed span{display:block;margin-top:6px;font:600 19px var(--font)}
+@media (max-width:899px){.passed::before{height:112px}.passed img{height:170px;margin:0 2px 58px 0}.passed b{font-size:40px}.passed span{font-size:16px;max-width:52vw}}
+.toss{position:absolute;z-index:9;inset:0;display:grid;place-items:center;pointer-events:none;perspective:900px;overflow:hidden}
+.toss img{width:min(440px,72vw);border-width:8px;border-radius:7px;animation:toss 1.5s ease both}
+.palms{position:absolute;z-index:3;inset:0;pointer-events:none;overflow:hidden}
+.palms img{position:absolute;bottom:-6%;height:112%;animation:part 1.7s cubic-bezier(.6,0,.8,.4) forwards}.palms img:first-child{left:-14%;--to:-120%}.palms img:last-child{right:-14%;--to:120%}
+@media (max-width:899px){.palms img{height:58%;bottom:42%}.palms img:first-child{left:-58%}.palms img:last-child{right:-46%}}
+.popic{display:block;width:calc(100% - 30px);height:80px;margin:-2px 0 6px;object-fit:contain;object-position:0 50%}
+@media (min-width:900px) and (min-height:640px){.maplibregl-popup-content{max-height:400px}}
+@keyframes bob{from{transform:translateY(3px) rotate(-1.1deg)}to{transform:translateY(-2px) rotate(1.1deg)}}
+@keyframes deal{from{opacity:0;transform:translateY(60px) rotate(calc(var(--tilt)*6)) scale(1.3)}}
+@keyframes putin{from{transform:translateX(115%)}}
+@keyframes putleft{from{opacity:0;transform:translateX(-120px)}}
+@keyframes open{from{transform:scaleY(.02)}}
+@keyframes stamp{from{opacity:0;transform:scale(1.6)}}
+@keyframes fade{86%{opacity:1}100%{opacity:0}}
+@keyframes toss{0%{opacity:0;transform:rotate3d(.2,1,0,100deg) rotate(-22deg) scale(.4)}28%,70%{opacity:1;transform:rotate(-4deg)}100%{opacity:0;transform:translateY(-90vh) rotate(14deg) scale(.5)}}
+@keyframes part{15%{transform:none;opacity:1}100%{transform:translateX(var(--to)) scale(1.5)}}
+@media (max-width:899px){.calcard{height:132px}.calcard img{height:140px;right:-4px}.calsay{width:56%;padding:11px 0 9px 14px;gap:3px;font-size:15px}.postcards{margin:10px 12px 2px}}
+#chips .rowbtn{color:var(--blueink)}

@@ -21,6 +21,20 @@ async function loadJSON(url, onProgress) {
 const TIDX = await loadJSON("tiles/index.json").catch(() => { ROOT = "../"; return loadJSON("../tiles/index.json"); }).catch(() => { ROOT = ""; return null; });
 // the small files start downloading now; the places, the rules and the drawings (titles, pins), most of the first visit, only once the map is there (at the bottom of this file)
 const data = (n, onProgress) => { const p = loadJSON(`${ROOT}data/${n}.json`, onProgress); p.catch(() => {}); return p; };
+/* ---------- fan art: Rockstar's own pictures, every one of them in fanart/ (see its README). Without that folder the app has its own drawn titles and pins, and no Cal ---------- */
+const ICONS = "arcade bank basejump bookswap bridge card doubloon drone fence fishing flamingo gang hoop hunting kenton knife magazine meteorite mural package payday playlist race range safe safehouse smash streetart stunt towatm treasure underwater waink watch weapon"; // the kinds of place with one of the game's icons: tools/build_site.sh fills in what is in fanart/icons, nothing if there is no fanart/
+const ART = new URL(ROOT + "fanart/", location.href).href;
+let PICS = null, fun = null; // place -> its picture in fanart/pins; and web/fun.js, with Cal and the postcards. Both stay null without the folder
+const picUrl = id => `${ART}pins/${id}.webp${PICS.v ? "?v=" + PICS.v : ""}`;
+// the six areas with a postcard: where its lettering goes round the area's point (box: as in titles.json; `at`: a point for the three the data has none for) and which districts the postcard takes you to
+const CARDS = [
+  {id: "vicecity", name: "Vice City", box: [-143, -39.5, 163, 79.0], show: ["Vice City", "Vice Beach"]},
+  {id: "leonidakeys", name: "Leonida Keys", at: [-6450, -5300], box: [-70, -36.1, 140, 72.3], show: ["Corsair Key", "Shoeless Keys", "Key Lento", "Abismo Key", "Maroon Key", "Permit Keys", "Southwind", "Goose Key", "Riquezas Keys"]},
+  {id: "grassrivers", name: "Grassrivers", at: [-4650, -1420], box: [-90, -20.7, 180, 41.4], show: ["Big Pine", "Breakwater Quarry"]},
+  {id: "portgellhorn", name: "Port Gellhorn", box: [-93, -35.4, 140, 70.8], show: ["Port Gellhorn", "North Gellhorn", "South Gellhorn", "Gellhorn International Raceway"]},
+  {id: "ambrosia", name: "Ambrosia", box: [-86, -27.9, 162, 55.7], show: ["Ambrosia"]},
+  {id: "mountkalaganationalpark", name: "Mount Kalaga", at: [-3600, 6450], box: [-71, -37.7, 142, 75.3], show: ["Mount Kalaga", "West Kalaga", "East Kalaga"]},
+];
 const EXTRAS = ["vector", "roadworks", "missables", "checklist"].map(n => data(n).catch(() => null));
 
 /* ---------- projection: the game world is web-mercator tile (128,128) at zoom 8 ---------- */
@@ -77,6 +91,7 @@ function borders(secs) {
   }
   return out;
 }
+const STICK = 14; // the zoom from which vehicles wear their stickers; a whole one, as layers' filters know no others
 let titles = null, answered = false; // titles.json, once it's here, and whether an answer's places or a route are on the map: then, or without the file, the areas have their plain names all the way out, which hide less
 function styleLayers() {
   const T = THEMES[theme], far = titles ? titles.fade[1] : 0;
@@ -105,6 +120,8 @@ function styleLayers() {
       paint: {"text-color": T.shieldText}},
     names("water-label", 2, 11.4, LINEAR([11, 10.5], [14, 13]), ["case", ["get", "wet"], T.water, T.label], {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.06}), names("sight-label", 1, 12.2, LINEAR([12, 10.5], [14, 12.5]), T.label, {"text-font": ["Noto Sans Bold"]}),
     names("sea-label", 0, 8.8, LINEAR([8, 10.5], [12, 15]), T.water, {"text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.14, "text-variable-anchor-offset": AFLOAT}),
+    // close in, a collectible vehicle wears its sticker (fanart/pins) instead of its pin. Under the pins, so it hides none and takes no tap from one
+    {id: "v-stickers", type: "symbol", source: "places", minzoom: STICK, filter: ["==", "x", "y"], layout: {"icon-image": ["concat", "pic:", ["get", "pic"]], "icon-size": LINEAR([STICK, 0.85], [15.3, 1.1]), "icon-allow-overlap": true, "symbol-z-order": "source"}},
     {id: "f-blips", type: "symbol", source: "places", filter: ["==", "x", "y"],
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false], "symbol-z-order": "source"}}, // in list order; a sort key would cost one draw call per pin. Closer in, landmarks' names step aside for the pins
     // over the filters' pins, which can cover a whole region or district; what was searched for stays on top
@@ -113,14 +130,17 @@ function styleLayers() {
       paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
     // the areas twice: their titles far out and plain names closer in, or, with an answer on the map, plain names all the way. Only one of the two is ever visible
     ...(titles ? [area("region-label", !answered, {minzoom: far - .2}, {"text-allow-overlap": true}, [far - .2, 0], [far, 1]),
-      {id: "region-title", type: "symbol", source: "regions-pts", maxzoom: far, filter: ["has", "off"],
-        layout: {...vis(!answered), "icon-image": ["concat", "title-", ["get", "name"]], "icon-size": LINEAR(...titles.scale), "icon-offset": ["get", "off"], "icon-allow-overlap": true, "icon-padding": 1},
+      {id: "region-title", type: "symbol", source: "regions-pts", maxzoom: far, filter: ["has", "img"],
+        layout: {...vis(!answered), "icon-image": ["get", "img"], "icon-size": LINEAR(...titles.scale), "icon-offset": ["get", "off"], "icon-allow-overlap": true, "icon-padding": 1},
         paint: {"icon-opacity": LINEAR([titles.fade[0], 1], [far, 0])}}] : []),
     area("region-plain", answered || !titles, {}, {"text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], ANCHORS("right", "center"), ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"}),
     // where a route starts (a ring), stops (numbered as in the answer) and ends
     {id: "route-end", type: "circle", source: "ends", paint: {"circle-radius": ["case", ["has", "num"], 9.5, 6], "circle-color": ["case", ["has", "start"], "#fff", "#0062E0"], "circle-stroke-color": ["case", ["has", "start"], "#0062E0", "#fff"], "circle-stroke-width": ["case", ["has", "start"], 3.5, 2]}},
     {id: "route-num", type: "symbol", source: "ends", filter: ["has", "num"], layout: {"text-field": ["get", "num"], "text-font": ["Noto Sans Bold"], "text-size": 11.5, "text-allow-overlap": true, "text-ignore-placement": true}, paint: {"text-color": "#fff"}},
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
+    // the chosen place's picture, big, below its pin; a vehicle that wore its sticker shows its pin again meanwhile
+    {id: "sel-pic", type: "symbol", source: "sel", filter: ["has", "pic"], layout: {"icon-image": ["concat", "big:", ["get", "pic"]], "icon-anchor": "top", "icon-offset": [0, 23], "icon-allow-overlap": true, "icon-ignore-placement": true}},
+    {id: "sel-pin", type: "symbol", source: "sel", filter: ["has", "icon"], layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true}},
     {id: "r-blips", type: "symbol", source: "result",
       layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.55], [11, 0.75], [14, 0.95], [16, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": ["step", ["zoom"], true, 12.5, false]}},
     // the stops of a route, numbered as in the answer
@@ -144,6 +164,35 @@ function picture(layers, x, y, w, h, k) {
   for (const [d, color] of layers) { g.fillStyle = color; g.fill(new Path2D(d)); }
   return {width: w, height: h, data: g.getImageData(0, 0, w, h).data};
 }
+const SCREEN = Math.min(3, Math.max(2, Math.ceil(devicePixelRatio))); // pixels a point for what is drawn here
+const loaded = async url => { const im = new Image(); im.src = url; await im.decode(); return im; };
+// a picture from fanart/ as pixels, as big as fits in w × h; `top`: against the top instead of in the middle
+async function photo(url, w, h, top) {
+  const im = await loaded(url), c = document.createElement("canvas"), k = Math.min(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, (w - iw) / 2, top ? 0 : (h - ih) / 2, iw, ih);
+  return {width: w, height: h, data: g.getImageData(0, 0, w, h).data};
+}
+// the postcards' lettering, with the edge the drawn titles have, so it stands clear of the map: dark, then light by day
+const lettered = new Map(), EDGE = 3.6; // id -> picture; the width of the edge, in points
+function cardTitle(c, im) {
+  const k = titles.scale.at(-1)[1] * SCREEN, w = Math.ceil(c.box[2] * k), h = Math.ceil(c.box[3] * k), e = EDGE * k, sheet = () => { const v = document.createElement("canvas"); v.width = w; v.height = h; return [v, v.getContext("2d")]; };
+  const [face, f] = sheet(), [shape, s] = sheet(), [out, g] = sheet(); f.imageSmoothingQuality = "high"; f.drawImage(im, e, e, w - 2 * e, h - 2 * e);
+  for (const [r, color] of [[e - 1, theme === "night" ? "#3B2A4D" : "#FFF4DC"], [e * .55, "#1B1326"]]) { s.globalCompositeOperation = "copy"; s.drawImage(face, 0, 0); s.globalCompositeOperation = "source-in"; s.fillStyle = color; s.fillRect(0, 0, w, h);
+    for (let a = 0; a < 32; a++) g.drawImage(shape, r * Math.cos(a * Math.PI / 16), r * Math.sin(a * Math.PI / 16)); }
+  g.drawImage(face, 0, 0); return {width: w, height: h, data: g.getImageData(0, 0, w, h).data};
+}
+async function cardTitles() { // the areas whose lettering arrived
+  await Promise.all(CARDS.map(c => loaded(`${ART}titles/title-${c.id}.webp`).then(im => lettered.set(c.id, im), () => {}))); setTitles(); return CARDS.filter(c => lettered.has(c.id));
+}
+/* stickers and big pictures, fetched when the map first wants one: until it is here, or if it never comes, a sticker is the vehicle's pin and a big picture is nothing */
+const PICBOX = {pic: [78, 60], big: [128, 96]};
+function wantPic(id) {
+  const [kind, name] = id.split(":"), box = PICBOX[kind]; if (!box || !PICS || map.hasImage(id)) return;
+  const [w, h] = box.map(v => v * SCREEN), c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  if (kind === "pic") { const n = 28 * SCREEN; g.translate((w - n) / 2, (h - n) / 2); g.scale(n / pinSize(), n / pinSize()); for (const [d, color] of pinLayers("vehicle")) { g.fillStyle = color; g.fill(new Path2D(d)); } }
+  map.addImage(id, {width: w, height: h, data: g.getImageData(0, 0, w, h).data}, {pixelRatio: SCREEN});
+  photo(picUrl(name), w, h, kind === "big").then(im => { map.updateImage(id, im); map.triggerRepaint(); }, () => {});
+}
 /* The areas' titles (titles.json, drawn by tools/build_titles.py): pictures made here from their outlines, once for the day and once for the night.
    They stay on their own area whatever is there, so pins under one, or under an area's plain name closer in, sit back (dimUnder). */
 function setTitles() {
@@ -152,6 +201,7 @@ function setTitles() {
     const [x, y, w, h] = t.box, id = "title-" + t.name, im = picture(t.layers.map(l => [l[0], night ? l.at(-1) : l[1]]), x * titles.grid, y * titles.grid, Math.ceil(w * k), Math.ceil(h * k), k / titles.grid);
     map.hasImage(id) ? map.updateImage(id, im) : map.addImage(id, im, {pixelRatio: k});
   }
+  for (const c of CARDS) if (lettered.has(c.id)) { const id = "card-" + c.id, im = cardTitle(c, lettered.get(c.id)); map.hasImage(id) ? map.updateImage(id, im) : map.addImage(id, im, {pixelRatio: titles.scale.at(-1)[1] * SCREEN}); }
 }
 function setAnswered(on) { // which of the areas' two sets of names is visible
   if (on === answered) return; answered = on;
@@ -245,15 +295,23 @@ narrow.addEventListener("change", () => map.setMaxBounds(limits()));
 map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
 if (matchMedia("(hover:hover)").matches) map.addControl(new maplibregl.NavigationControl({showCompass: false}), "bottom-right");
 const mapReady = new Promise(r => map.once("load", r));
+// the fan art waits its turn: pics.json comes after the map, pictures after the places; from the second visit on all of it is on this device and comes at once
+const kept = !!navigator.serviceWorker?.controller;
+const art = ICONS ? (kept ? Promise.resolve() : mapReady).then(() => loadJSON(ART + "pics.json")).then(p => PICS = p).catch(() => null) : Promise.resolve(null);
 
 /* ---------- pins: pins.json, drawn by tools/build_pins.py and shared with the Apple app ---------- */
 let pins = null; // set before the first one is drawn; without the file every place gets a plain dot
 const pinOf = slug => [slug, slug.split(":")[0]].find(k => pins?.pins[k]) || "other";
 const pinLayers = slug => pins ? pins.pins[pinOf(slug)].map(([p, c]) => [pins.paths[p], pins.colors[c]]) : [["M12 2a10 10 0 1 0 .01 0z", "#1B1326"], ["M12 8a4 4 0 1 0 .01 0z", "#fff"]];
 const iconKey = slug => "pin-" + pinOf(slug);
-const iconURL = slug => { const n = pins ? pins.size * pins.grid : 24; return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}">${pinLayers(slug).map(([d, c]) => `<path fill="${c}" d="${d}"/>`).join("")}</svg>`); };
+const pinSize = () => pins ? pins.size * pins.grid : 24;
+const gameIcon = slug => PICS && ICONS.split(" ").includes(slug) ? `${ART}icons/${slug}.webp` : "";
+const iconURL = slug => { const n = pinSize(); return gameIcon(slug) || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}">${pinLayers(slug).map(([d, c]) => `<path fill="${c}" d="${d}"/>`).join("")}</svg>`); };
 function addIcons(slugs) {
-  for (const s of slugs) if (!map.hasImage(iconKey(s))) map.addImage(iconKey(s), picture(pinLayers(s), 0, 0, 56, 56, 56 / (pins ? pins.size * pins.grid : 24)), {pixelRatio: 2});
+  for (const s of slugs) if (!map.hasImage(iconKey(s))) map.addImage(iconKey(s), picture(pinLayers(s), 0, 0, 28 * SCREEN, 28 * SCREEN, 28 * SCREEN / pinSize()), {pixelRatio: SCREEN});
+}
+async function gameIcons() { // the game's own icons take over from the drawn pins of the same kinds
+  await Promise.all(ICONS.split(" ").map(s => photo(gameIcon(s), 28 * SCREEN, 28 * SCREEN).then(im => map.updateImage(iconKey(s), im), () => {}))); map.triggerRepaint();
 }
 
 /* ---------- data ---------- */
@@ -345,7 +403,7 @@ function toFeatures(items) {
   const groups = new Map();
   for (const l of items) { if (l.x == null) continue; const k = l.precision === "district" ? `${l.cat}|${l.district}` : l.ref; (groups.get(k) || groups.set(k, []).get(k)).push(l); }
   return [...groups.values()].map(g => ({type: "Feature", geometry: {type: "Point", coordinates: ll(g[0].x, g[0].y)},
-    properties: {refs: g.map(l => l.ref).join(","), cat: g[0].cat || "landmarks", icon: iconKey(g[0].cat || "landmarks"), dk: dkey(g[0])}}));
+    properties: {refs: g.map(l => l.ref).join(","), cat: g[0].cat || "landmarks", icon: iconKey(g[0].cat || "landmarks"), dk: dkey(g[0]), ...(g.length === 1 && PICS?.[g[0].ref] && {pic: PICS[g[0].ref], ...(g[0].cat === "vehicle" && {stk: 1})})}}));
 }
 
 /* ---------- popups ---------- */
@@ -354,7 +412,7 @@ function popupFor(items) {
   const l = items[0];
   if (items.length === 1) {
     const where = [l.district, l.area !== l.district ? l.area : ""].filter(Boolean).join(", ");
-    return `<div class="pop"><h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${isCounted(l.cat || "landmarks") ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
+    return `<div class="pop">${PICS?.[l.ref] ? `<img class="popic" src="${picUrl(PICS[l.ref])}" alt="">` : ""}<h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${isCounted(l.cat || "landmarks") ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
   }
   return `<div class="pop"><h3>${items.length} ${esc(catName(l))}</h3><p class="where">${esc(l.district)} · approximate spots</p><ol>${items.map(i => `<li>${esc(i.name)}</li>`).join("")}</ol></div>`;
 }
@@ -362,12 +420,20 @@ function openPopup(refs, lnglat) {
   const items = refs.map(r => LOC.get(r)).filter(Boolean); if (!items.length) return;
   popup?.remove(); const from = document.activeElement;
   popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: byKeys()}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
-  map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: {}}]));
-  popup.on("close", () => { map.getSource("sel")?.setData(FC()); if (byKeys() && from?.isConnected) from.focus(); });
+  map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: items.length === 1 && PICS?.[items[0].ref] ? {pic: PICS[items[0].ref], ...(items[0].cat === "vehicle" && {icon: iconKey("vehicle")})} : {}}]));
+  setChosen(items.length === 1 && items[0].cat === "vehicle" ? items[0].ref : null);
+  popup.on("close", () => { map.getSource("sel")?.setData(FC()); setChosen(null); if (byKeys() && from?.isConnected) from.focus(); });
   const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel, the tab bar or an edge hides part of it
   const dx = over(beside() ? P.right + 10 : 10, innerWidth - 10, b.left, b.right), pin = map.project(lnglat || ll(items[0].x, items[0].y)).y, dy = over(10, Math.min(narrow.matches && !side.matches ? P.top : innerHeight, $(".tabbar").getBoundingClientRect().top) - 10, Math.min(b.top, pin - 16), Math.max(b.bottom, pin + 16)); // the pin too, not just its card
   if (dx || dy) map.panBy([dx, dy], {duration: 250});
 }
+
+let chosen = -1; // the vehicle whose sticker is hidden while its card is open
+function setChosen(ref) {
+  if (chosen >= 0) map.setFeatureState({source: "places", id: chosen}, {chosen: false});
+  chosen = ref && PICS?.[ref] ? spots.findIndex(l => l.ref === ref) : -1; if (chosen >= 0) map.setFeatureState({source: "places", id: chosen}, {chosen: true});
+}
+document.addEventListener("error", e => { if (e.target.classList?.contains("popic")) e.target.remove(); }, true); // no picture after all
 
 /* ---------- drawing (answers and search picks) ---------- */
 const panelOpen = () => !$(".app").classList.contains("nopanel");
@@ -417,9 +483,19 @@ const GROUP_ORDER = ["Collectibles", "Activities", "Crime", "Places", "Other"]; 
 const FOUND = new Set(savedList("found"));
 function setFound(ref, on) { setFoundAll([ref], on); }
 function setFoundAll(refs, on) {
+  const fresh = on ? refs.filter(r => !FOUND.has(r)) : [], was = fun && allDone();
   for (const ref of refs) on ? FOUND.add(ref) : FOUND.delete(ref);
   keep("found", [...FOUND]);
-  foundChanged();
+  foundChanged(); if (fun && fresh.length) cheer(was, fresh);
+}
+/* a whole list finished: with the fan art, a banner and Cal make something of it */
+const allDone = () => !!D && official().done === CK.lines.length;
+function cheer(was, fresh = []) {
+  if (!D) return; if (!was && allDone()) return fun.passed("100%", "The game’s whole list");
+  const now = new Set(fresh), left = new Set(); for (const l of LOC.values()) if (!FOUND.has(l.ref)) left.add(l.cat);
+  const cat = [...new Set(fresh.map(r => LOC.get(r)?.cat))].find(c => c && isCounted(c) && !left.has(c)); if (cat) return fun.passed("all found", CAT.get(cat).name, cat);
+  const all = L => L.groups.flatMap(g => g.items.map(i => i.ref)), L = CK.lists.find(L => all(L).some(r => now.has(r)) && all(L).every(r => FOUND.has(r))); if (L) return fun.passed("all done", L.name);
+  if (MS && fresh.some(r => r.startsWith("m:")) && MS.missables.every(m => FOUND.has("m:" + m.id))) fun.passed("all done", "Missables");
 }
 function keep(k, v) { if (!store.set(k, JSON.stringify(v))) notice("nKeep", "This browser isn’t saving your progress", "", "OK", () => notice("nKeep")); } // storage full or switched off
 addEventListener("storage", e => { // another tab ticked something: take over its lists, so neither tab overwrites the other
@@ -430,13 +506,14 @@ addEventListener("storage", e => { // another tab ticked something: take over it
 // numbers typed in from the game's own 100% page: {line id: {v: value, t: when}}
 const COUNTS = Object(saved("counts", {}));
 function setCount(id, v) {
-  COUNTS[id] = {v: Math.max(0, Math.round(+v) || 0), t: Date.now()};
+  const was = fun && allDone(); COUNTS[id] = {v: Math.max(0, Math.round(+v) || 0), t: Date.now()};
   keep("counts", COUNTS);
-  renderFilterCounts();
+  renderFilterCounts(); if (fun) cheer(was);
 }
 function foundChanged() {
   const lst = ["literal", [...FOUND]], op = ["case", ["in", ["get", "refs"], lst], 0.3, 1];
   if (map.getLayer("r-blips")) map.setPaintProperty("r-blips", "icon-opacity", op);
+  if (map.getLayer("v-stickers")) map.setPaintProperty("v-stickers", "icon-opacity", ["case", ["boolean", ["feature-state", "chosen"], false], 0, op]);
   if (map.getLayer("f-blips")) map.setPaintProperty("f-blips", "icon-opacity", ["*", op, ["case", ["boolean", ["feature-state", "under"], false], 0.3, 1]]);
   applyFilters();
   if (listSlug) { // update the open list in place so it keeps its scroll position
@@ -452,7 +529,7 @@ function applyFilters() {
   if (F.district) expr.push(["in", `|${norm(F.district)}|`, ["get", "dk"]]);
   if (F.hideFound && FOUND.size) expr.push(["!", ["in", ["get", "refs"], ["literal", [...FOUND]]]]);
   store.set("hideFound", F.hideFound ? "1" : null);
-  if (map.getLayer("f-blips")) { map.setFilter("f-blips", expr); dimUnder(true); }
+  if (map.getLayer("f-blips")) { map.setFilter("f-blips", [...expr, ["any", ["!", ["has", "stk"]], ["<", ["zoom"], STICK]]]); map.setFilter("v-stickers", [...expr, ["has", "stk"]]); dimUnder(true); }
   store.set("filters", JSON.stringify([...F.cats])); store.set("filterDistrict", F.district || null);
   $("#fcount").textContent = F.cats.size ? F.cats.size : ""; $("#fclear").parentElement.hidden = !F.cats.size && !F.district;
   renderFilterCounts(); filterResult(); plainNames(); renderBar(); // the bar shows what the count finds
@@ -598,10 +675,10 @@ $("#flist").addEventListener("click", e => {
   if (e.target.closest(".go")) { const l = LOC.get(it.dataset.ref); draw({title: l.name, refs: [l.ref]}); sheet("peek"); }
 });
 
-function fitDistrict(name) {
-  const secs = D.sections.filter(s => s.name === name || s.municipality === name); if (!secs.length) return;
+function fitDistrict(name, more) { // one name, or several
+  const names = [name].flat(), secs = D.sections.filter(s => names.includes(s.name) || names.includes(s.municipality)); if (!secs.length) return;
   const b = new maplibregl.LngLatBounds(); secs.forEach(s => s.points.forEach(p => b.extend(ll(p[0], p[1]))));
-  map.fitBounds(b, {padding: padding(), duration: 900, maxZoom: 14});
+  map.fitBounds(b, {padding: padding(), duration: 900, maxZoom: 14, ...more});
 }
 
 /* ---------- missables: what you can lose for good, by chapter, with the points of no return ---------- */
@@ -979,6 +1056,7 @@ async function ask() {
   }
   let refs = null; if (!text) { via = "quick"; const r = await quick(q); text = r.t; refs = r.d?.refs || []; if (r.d || detent === "peek") sheet("half"); if (r.d) draw(r.d); } // the panel first, so the map is framed in what it leaves free
   bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : ""); if (refs) linkUp(bot, refs);
+  fun?.aside(q, $("#log")); // Cal, in a box of his own after the answer
   busy = false; $("#send").disabled = false;
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
   if (resultCount || detent === "peek") sheet("half");
@@ -1167,6 +1245,11 @@ addEventListener("appinstalled", () => { store.set("installDismissed", "1"); $("
 $("#installGo").onclick = () => installer?.prompt();
 $("#installX").onclick = () => { $("#installHint").hidden = true; store.set("installDismissed", "1"); };
 
+/* ---------- Cal, the postcards and the rest of the fun, with the fan art only ---------- */
+art.then(p => p && import("./fun.js")).then(m => { fun = m?.start({art: ART, store, cards: CARDS, mapReady, palms: kept && known, pictures: kept ? mapReady : dataReady,
+  go: async c => { if (narrow.matches && !side.matches) sheet("peek"); if (await dataReady) fitDistrict(c.show, {maxZoom: 10.3, duration: 1600}); }, // far enough out to read the lettering
+  room: () => narrow.matches && !side.matches ? detent === "full" ? null : $("#panel").offsetHeight - sheetY(detent) : 0}); }).catch(e => console.warn(e)); // how much of the bottom of the map the sheet covers; null: all of it
+
 /* ---------- boot: the map first, the places when they arrive ---------- */
 mapReady.then(() => {
   $("#loading").classList.add("done"); setTimeout(() => $("#loading").hidden = true, 300);
@@ -1177,7 +1260,7 @@ mapReady.then(() => {
 const rows = c => Array.isArray(c) ? c : Object.values(c)[0].map((_, i) => { const r = {}; for (const k in c) if (c[k][i] != null) r[k] = c[k][i]; return r; });
 try {
   const drawings = n => mapReady.then(() => loadJSON(`${BASE}${n}.json`)).catch(() => null); // titles.json: the areas' lettering; pins.json: a pin for every kind of place
-  const [rules, d, lettering, drawn, vec, rw, ms, ck] = await Promise.all([mapReady.then(() => import("./answers.js")), mapReady.then(() => data("locations", progress)), drawings("titles"), drawings("pins"), ...EXTRAS]);
+  const [rules, d, lettering, drawn, vec, rw, ms, ck] = await Promise.all([mapReady.then(() => import("./answers.js")), mapReady.then(() => data("locations", progress)), drawings("titles"), drawings("pins"), ...EXTRAS, art]);
   rules.load({places: {...d, locations: rows(d.locations), landmarks: rows(d.landmarks)}, works: rw, missables: ms, checklist: ck}, {FOUND, official, lineValue, roads: roadsSoon});
   SHARED(rules);
 
@@ -1185,12 +1268,16 @@ try {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const src = (id, data, extra = {}) => map.addSource(id, {type: "geojson", data, buffer: 64, tolerance: 0.3, ...extra});
   src("shields", FC(vec ? (vec.routes || []).map(r => pt(uv(r.u, r.v), {ref: r.ref})) : []));
-  titles = lettering; pins = drawn; const lettered = new Map((titles?.titles || []).map(t => [t.name, t.box]));
-  src("regions-pts", FC(vec ? vec.regions.toSorted((a, b) => (b.name === AT_SEA) - (a.name === AT_SEA)).map(r => { const b = lettered.get(r.name); return pt(uv(r.u, r.v), {name: r.name, ...(r.name === AT_SEA && {sea: 1}), ...(b && {off: [b[0] + b[2] / 2, b[1] + b[3] / 2]})}); }) : []));
-  areas = (vec?.regions || []).filter(r => lettered.has(r.name)).map(r => ({name: r.name, box: lettered.get(r.name), x: 32 * r.u - 16384, y: 16384 - 32 * r.v}));
+  titles = lettering; pins = drawn; const boxes = new Map((titles?.titles || []).map(t => [t.name, t.box]));
+  // the areas, each with its title: a postcard's lettering, or the drawn one. `cards`: the postcards that are here; null while they are on their way, when their areas have no title yet
+  const areaNames = cards => FC(vec ? [...vec.regions.toSorted((a, b) => (b.name === AT_SEA) - (a.name === AT_SEA)).map(r => [r.name, uv(r.u, r.v)]), ...CARDS.filter(c => c.at).map(c => [c.name, ll(...c.at)])].map(([name, at]) => {
+    const card = (cards || CARDS).find(c => c.name === name), b = card?.box || boxes.get(name), img = card ? cards && "card-" + card.id : b && "title-" + name;
+    return pt(at, {name, ...(name === AT_SEA && {sea: 1}), ...(img && {img, off: [b[0] + b[2] / 2, b[1] + b[3] / 2]})}); }) : []);
+  src("regions-pts", areaNames(PICS && titles ? null : []));
+  areas = (vec?.regions || []).filter(r => boxes.has(r.name)).map(r => ({name: r.name, box: boxes.get(r.name), x: 32 * r.u - 16384, y: 16384 - 32 * r.v}));
   src("borders", FC(borders(D.sections).map(b => ({type: "Feature", geometry: {type: "LineString", coordinates: b.points.map(p => ll(p[0], p[1]))}, properties: {big: b.big}}))));
   // no name is on the map twice at once: a district called like its region waits until the region's name is gone, and a landmark called like its district leaves it the name. The open sea is named by its landmarks
-  const land = D.sections.filter(s => s.county), regions = new Set(vec?.regions.map(r => norm(r.name))), districts = new Set(land.map(s => norm(s.name)));
+  const land = D.sections.filter(s => s.county), regions = new Set([...vec?.regions || [], ...CARDS].map(r => norm(r.name))), districts = new Set(land.map(s => norm(s.name)));
   src("section-pts", FC(land.map(s => pt(ll(mean(s.points.map(p => p[0])), mean(s.points.map(p => p[1]))), {name: s.name, ...(regions.has(norm(s.name)) && {again: 1})}))));
   const uses = new Map(); for (const l of D.landmarks) uses.set(l.name, (uses.get(l.name) || 0) + 1);
   src("landmarks", FC(D.landmarks.filter(l => !districts.has(norm(l.name))).map(l => pt(ll(l.x, l.y), {name: l.name, rank: nameRank(l, uses.get(l.name)), wet: WET.test(l.name)}))));
@@ -1199,17 +1286,21 @@ try {
   const dots = toFeatures(all); src("places", FC(dots), {generateId: true}); spots = dots.map(f => LOC.get(f.properties.refs.split(",")[0]));
   setShield(); if (titles) setTitles();
   addIcons(["landmarks", ...D.categories.map(c => c.slug)]);
+  map.on("styleimagemissing", e => wantPic(e.id));
   for (const l of styleLayers()) if (l.id !== "bg" && l.id !== "base") map.addLayer(l);
   applyTheme();
+  if (PICS) { gameIcons();
+    if (titles) { const show = cards => map.getSource("regions-pts").setData(areaNames(cards)), late = setTimeout(show, 2500, []); cardTitles().then(cards => { clearTimeout(late); show(cards); }); } }
 
   map.on("zoom", () => dimUnder());
-  for (const id of ["f-blips", "r-blips"]) {
+  for (const id of ["f-blips", "r-blips", "v-stickers"]) {
     map.on("mouseenter", id, () => map.getCanvas().style.cursor = "pointer");
     map.on("mouseleave", id, () => map.getCanvas().style.cursor = "");
   }
   map.on("click", e => {
     const b = [[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]];
-    const f = map.queryRenderedFeatures(b, {layers: ["r-blips", "f-blips"]})[0];
+    const far = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); };
+    const f = map.queryRenderedFeatures(b, {layers: ["r-blips", "f-blips"]})[0] || map.queryRenderedFeatures(e.point, {layers: ["v-stickers"]}).sort((a, b) => far(a) - far(b))[0]; // a pin first; where stickers overlap, the nearest
     if (f) openPopup(f.properties.refs.split(","), f.geometry.coordinates);
   });
 
