@@ -23,7 +23,7 @@ for part in ("locations", "landmarks"): d[part] = {k: [l.get(k) for l in d[part]
 js = (S / "app.js").read_text(encoding="utf-8"); assert js.count('data("locations"') == 1
 (S / "app.js").write_text(js.replace('data("locations"', 'data("places"'), encoding="utf-8")
 # sw.js lists the files the app needs offline with a hash of each, so an update fetches only what changed
-app = ["index.html", "app.js", "answers.js", "style.css", "manifest.webmanifest", "tiles/index.json", *(f"fonts/Noto Sans {w}/0-255.pbf" for w in ("Bold", "Regular")),
+app = ["index.html", "app.js", "answers.js", "style.css", "manifest.webmanifest", "titles.json", "pins.json", "tiles/index.json", *(f"fonts/Noto Sans {w}/0-255.pbf" for w in ("Bold", "Regular")),
        *(p.relative_to(S).as_posix() for d in ("vendor", "data", "icons") for p in sorted((S / d).iterdir()) if p.name not in ("icon-512.png", "preview.jpg", "locations.json"))]
 files = {p: hashlib.sha256((S / p).read_bytes()).hexdigest()[:12] for p in app}
 sw = (S / "sw.js").read_text(encoding="utf-8"); assert "{/*FILES*/}" in sw

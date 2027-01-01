@@ -1,56 +1,25 @@
 import SwiftUI
 
-enum Blip {
-    enum Glyph: Hashable { case symbol(String), text(String), dot }
-    struct Style: Hashable { var color: UInt32; var glyph: Glyph }
+/// A pin for every kind of place: web/pins.json, drawn by tools/build_pins.py and used by the web app too.
+struct PinArt: Decodable, Sendable {
+    private let size: CGFloat, grid: CGFloat, colors: [String], paths: [String], pins: [String: [[Int]]]       // a pin: its layers, bottom to top (outline, fill, then the drawing), as path and colour
 
-    static let yellow: UInt32 = 0xF0C11B, blue: UInt32 = 0x4FA6E3, green: UInt32 = 0x59B25B, red: UInt32 = 0xD93A34
-    static let pink: UInt32 = 0xE86AA8, purple: UInt32 = 0x8E63C9, orange: UInt32 = 0xF08A24, white: UInt32 = 0xEDEDED
-    static let grey: UInt32 = 0x6E7378, teal: UInt32 = 0x2BB3A3
+    static let shared: PinArt? = Outline.read(Bundle.main.url(forResource: "pins", withExtension: "json"))
 
-    static func style(for slug: String) -> Style {
-        func p(_ prefixes: String...) -> Bool { prefixes.contains { slug.hasPrefix($0) } }
-        if slug == "landmark" { return Style(color: grey, glyph: .dot) }
-        if p("towatm") { return Style(color: green, glyph: .symbol("car.fill")) }
-        if slug == "vehicle" || p("shop:vehicle", "gb:vehicle") { return Style(color: pink, glyph: .symbol("car.fill")) }
-        if slug == "weapon" { return Style(color: red, glyph: .symbol("scope")) }
-        if slug == "roadworks" { return Style(color: orange, glyph: .symbol("cone.fill")) }
-        if slug == "meteorite" { return Style(color: purple, glyph: .symbol("sparkles")) }
-        if slug == "doubloon" { return Style(color: yellow, glyph: .symbol("circle.circle.fill")) }
-        if p("hunting") { return Style(color: green, glyph: .symbol("pawprint.fill")) }
-        if p("fishing") { return Style(color: blue, glyph: .symbol("fish.fill")) }
-        if p("flamingo") { return Style(color: pink, glyph: .text("F")) }
-        if p("card") { return Style(color: teal, glyph: .symbol("star.fill")) }
-        if p("scoop", "loot", "package", "treasure", "bottle") { return Style(color: yellow, glyph: .symbol("shippingbox.fill")) }
-        if p("underwater", "kenton") { return Style(color: blue, glyph: .symbol("ferry.fill")) }
-        if p("carpart") { return Style(color: orange, glyph: .symbol("wrench.and.screwdriver.fill")) }
-        if p("bret") { return Style(color: red, glyph: .symbol("target")) }
-        if p("portal") { return Style(color: purple, glyph: .symbol("bolt.fill")) }
-        if p("carmeet") { return Style(color: pink, glyph: .symbol("car.2.fill")) }
-        if p("waink", "streetart", "mural", "magazine", "bookswap", "playlist", "meditation", "noflusher") { return Style(color: teal, glyph: .symbol("star.fill")) }
-        if p("hoop") { return Style(color: orange, glyph: .text("!")) }
-        if p("safehouse") { return Style(color: white, glyph: .symbol("house.fill")) }
-        if p("bank", "safe", "payday", "watch", "smash", "store", "fence") { return Style(color: green, glyph: .text("$")) }
-        if p("gang", "kittylab") { return Style(color: red, glyph: .text("!")) }
-        if p("event", "easteregg") { return Style(color: purple, glyph: .text("?")) }
-        if p("bridge", "knife", "basejump", "stunt") { return Style(color: orange, glyph: .symbol("arrow.up.right")) }
-        if p("race", "drone", "range", "arcade", "fishing", "hunting", "leisure") { return Style(color: blue, glyph: .text("!")) }
-        if p("hotel") { return Style(color: blue, glyph: .symbol("bed.double.fill")) }
-        if p("civic") { return Style(color: blue, glyph: .text("+")) }
-        if p("building", "nature", "other") { return Style(color: white, glyph: .dot) }
-        if slug.contains("ammu") { return Style(color: red, glyph: .symbol("scope")) }
-        if slug == "shop:atm" { return Style(color: green, glyph: .text("$")) }
-        if p("shop:clothes", "shop:tattoo", "shop:hair", "shop:shoe", "clothing") { return Style(color: pink, glyph: .symbol("tshirt.fill")) }
-        if slug == "shop:gas-station" { return Style(color: blue, glyph: .symbol("fuelpump.fill")) }
-        if slug == "shop:ev-charger" { return Style(color: blue, glyph: .symbol("bolt.car.fill")) }
-        if p("shop:car-wash", "shop:mod-shop") { return Style(color: blue, glyph: .symbol("car.fill")) }
-        if p("shop:electronics", "shop:phone") { return Style(color: blue, glyph: .symbol("iphone")) }
-        if p("food:") { return Style(color: orange, glyph: .symbol("cup.and.saucer.fill")) }
-        if p("transport:airport", "transport:helipad") { return Style(color: blue, glyph: .symbol("airplane")) }
-        if p("transport:parking") { return Style(color: blue, glyph: .symbol("car.fill")) }
-        if p("transport:") { return Style(color: blue, glyph: .symbol("bus.fill")) }
-        return Style(color: grey, glyph: .dot)
+    func has(_ slug: String) -> Bool { pins[slug] != nil }
+    /// The drawing for a category: its own, or else its group's ("shop:…" uses "shop").
+    func kind(_ slug: String) -> String { [slug, String(slug.prefix { $0 != ":" })].first(where: has) ?? "other" }
+    /// The pin, or only the drawing on it, `side` pixels wide.
+    func image(_ kind: String, side: CGFloat, bare: Bool = false) -> CGImage? {
+        guard let p = pins[kind] else { return nil }
+        return Outline.image(p.dropFirst(bare ? 2 : 0).map { (Outline.path(paths[$0[0]], grid: grid), Outline.color(colors[$0[1]])) }, box: CGRect(x: 0, y: 0, width: size, height: size), scale: side / size)
     }
+    /// The colour it's filled with; nil for the plain cream ones.
+    func fill(_ kind: String) -> CGColor? {
+        guard let c = pins[kind]?.dropFirst().first?[1], c != Self.cream else { return nil }
+        return Outline.color(colors[c])
+    }
+    private static let cream = 3        // in `colors`
 }
 
 extension Color {
@@ -59,25 +28,22 @@ extension Color {
     }
 }
 
-/// radar-style blip: coloured disc, dark outer ring, thin white inner stroke, white glyph (dark on a white disc).
+/// The pin of a category, in a list or on a card.
 struct BlipView: View {
-    var style: Blip.Style
+    var slug: String
     var size: CGFloat = 26
+    var bare = false            // only the drawing
+    @MainActor private static var made: [String: CGImage] = [:]
     var body: some View {
-        ZStack {
-            Circle().fill(Color(hex: 0x111111))
-            Circle().fill(Color(hex: style.color)).padding(size * 0.08)
-            Circle().strokeBorder(.white, lineWidth: 1).padding(size * 0.08)
-            Group {
-                switch style.glyph {
-                case .symbol(let n): Image(systemName: n).font(.system(size: size * 0.42, weight: .bold))
-                case .text(let t): Text(t).font(.system(size: size * 0.5, weight: .heavy, design: .rounded))
-                case .dot: Circle().frame(width: size * 0.22, height: size * 0.22)
-                }
-            }
-            .foregroundStyle(style.color == Blip.white ? Color(hex: 0x111111) : .white)
-        }
-        .frame(width: size, height: size).accessibilityHidden(true)
+        Group { if let i = picture { Image(decorative: i, scale: 1).resizable().interpolation(.high) } else { Circle().padding(size * 0.05) } }
+            .frame(width: size, height: size).accessibilityHidden(true)
+    }
+    @MainActor private var picture: CGImage? {
+        guard let art = PinArt.shared else { return nil }
+        let kind = art.kind(slug), side = size > 40 ? size * 3 : 102, key = "\(kind) \(side) \(bare)"
+        if let i = Self.made[key] { return i }
+        let i = art.image(kind, side: side, bare: bare); Self.made[key] = i
+        return i
     }
 }
 

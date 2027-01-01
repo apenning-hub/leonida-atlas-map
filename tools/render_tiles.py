@@ -7,8 +7,10 @@ At block zoom z the world (map units u, v 0..1024) is 1024·2^z px, so px = u·2
 z6 is 2 px per game metre. Sea-only blocks are skipped; tiles/index.json lists the blocks that exist.
 Road widths are the ones measured per line (map.json "widths", metres) with a minimum in pixels, so nothing vanishes when zoomed out.
 
-Needs: pip install skia-python pillow numpy
-Usage: python3 tools/render_tiles.py [ZMAX=6] [themes=day,night]
+Needs: pip install skia-python pillow numpy scipy
+Usage: python3 tools/render_tiles.py [ZMAX=6] [themes=day,night] [colours=today] [folder=tiles] [hills=2]      ATLAS_JOBS=N: worker processes (default: one per core)
+Colours: "today", or "mood", closer to the game's own map (teal sea, deep greens, grey-lilac city, cream highways): a proposal, so try it in a folder of its own.
+Hills: soft hill shading in the green land, from data/terrain.bin: 0 off, 1 barely there, 2 soft, 3 clear. Its tints are made for the greens of "today"; "mood" has none unless asked.
 """
 import hashlib, json, math, os, sys, time
 from collections import Counter
@@ -18,27 +20,49 @@ import numpy as np, skia
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "tiles"
+LOOK = sys.argv[3] if len(sys.argv) > 3 else "today"
+OUT = Path(sys.argv[4]).resolve() if len(sys.argv) > 4 else ROOT / "tiles"
 ZMAX = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 THEMES = (sys.argv[2] if len(sys.argv) > 2 else "day,night").split(",")
+HILLS = int(sys.argv[5]) if len(sys.argv) > 5 else 2 if LOOK == "today" else 0
 SIZE = 1024
 
-PALETTE = {
+TODAY = {
     "day": dict(sea=0x8CC2DC, deep=0x7DB6D3, depth=(0x9FCDE2, 0xB3D8E9, 0xC7E3EF), land=0xF1EDE4, urban=0xE7E3DA, paved=0xFDFCFA, apron=0xF8F7F4,
-                park=0xCDE5BC, sand=0xF3E5BF, building=0xD3CFC6, buildingLine=0xBFB9AD, enterable=0xCFB992, enterableLine=0xA9936C, coast=0x86B7CE,
+                park=0xCDE5BC, bare=0xD3CFA0, lawn=0xAAD3A0, fairway=0xC2DB9A, sand=0xF3E5BF, building=0xD3CFC6, buildingLine=0xBFB9AD, enterable=0xCFB992, enterableLine=0xA9936C, coast=0x86B7CE,
+                ship=0x93A5B8, shipLine=0x62758A, structure=0xBDBAB4, structureLine=0x8F8B83,
                 rail=0xB3BCCB, railCase=0x8B95A6, railLine=0x7D8798, far=0xFFFFFF, crossing=0x5E6470, glow=(0xD3EAF4, .85),
                 road={"motorway": (0xF7C766, 0xD49A2E), "motorway_link": (0xF7C766, 0xD49A2E), "trunk": (0xF7C766, 0xD49A2E), "primary": (0xFFF0C4, 0xC9B587),
                       "secondary": (0xFFFFFF, 0xBDB4A0), "tertiary": (0xFFFFFF, 0xC3BBA9), "residential": (0xFFFFFF, 0xC6BFB0),
                       "service": (0xFFFFFF, 0xCDC6B8), "track": (0xA88A5E, None), "path": (0x9C7B52, None), "footway": (0xFAF7EF, 0xD3CBBA),
-                      "raceway": (0xEDEAE3, 0xA9A397), "runway": (0xFFFFFF, 0xAEB8B2), "taxiway": (0xF8F7F4, None), "pier": (0xF1EDE4, 0x86B7CE)}),
+                      "raceway": (0xF0EBD0, 0x8E8A6C), "runway": (0xFFFFFF, 0xAEB8B2), "taxiway": (0xF8F7F4, None), "pier": (0xF1EDE4, 0x86B7CE)}),
     "night": dict(sea=0x0A1C27, deep=0x07151E, depth=(0x0F2735, 0x153244, 0x1B3D51), land=0x282C31, urban=0x2D3137, paved=0x565B63, apron=0x4A5057,
-                  park=0x223A2D, sand=0x3D3829, building=0x3D434C, buildingLine=0x4B525C, enterable=0x665A46, enterableLine=0x85765A, coast=0x1B3B4C,
-                  rail=0x6B7689, railCase=0x3C434F, railLine=0x7C879A, far=0x7E858F, crossing=0x9AA2AE, glow=(0x2C6280, .72),
-                  road={"motorway": (0xBE9240, 0x4A3A18), "motorway_link": (0xBE9240, 0x4A3A18), "trunk": (0xBE9240, 0x4A3A18), "primary": (0x7F7860, 0x1A1C1F),
+                  park=0x223A2D, bare=0x3C3F22, lawn=0x17492F, fairway=0x33502C, sand=0x3D3829, building=0x3D434C, buildingLine=0x4B525C, enterable=0x665A46, enterableLine=0x85765A, coast=0x1B3B4C,
+                  ship=0x46607C, shipLine=0x7C93AC, structure=0x828A95, structureLine=0x23272D,
+                  rail=0x6E88B4, railCase=0x2C3A50, railLine=0x7F9BCB, far=0x7E858F, crossing=0x9AA2AE, glow=(0x2C6280, .72),
+                  road={"motorway": (0xBE9240, 0x4A3A18), "motorway_link": (0xBE9240, 0x4A3A18), "trunk": (0xBE9240, 0x4A3A18), "primary": (0x8A8264, 0x1A1C1F),
                         "secondary": (0x686E77, 0x1A1C1F), "tertiary": (0x60666E, 0x1A1C1F), "residential": (0x585D65, 0x1A1C1F),
                         "service": (0x4E535B, 0x1F2124), "track": (0x7A6950, None), "path": (0x7A6950, None), "footway": (0x555A61, 0x1F2124),
-                        "raceway": (0x5A5E63, 0x17191B), "runway": (0x757D79, 0x2A2E33), "taxiway": (0x4A5057, None), "pier": (0x282C31, 0x1B3B4C)}),
+                        "raceway": (0x6B7A66, 0x17191B), "runway": (0x757D79, 0x2A2E33), "taxiway": (0x4A5057, None), "pier": (0x282C31, 0x1B3B4C)}),
 }
+MOOD = {
+    "day": dict(sea=0x3E9FAE, deep=0x318E9F, depth=(0x57B0BA, 0x78C2C7, 0x9DD3D3), land=0xC3C5B2, urban=0xBFBCCD, paved=0xDCDAE4, apron=0xCFCDDA,
+                park=0x7FAE72, bare=0xA3A56C, lawn=0x5F9E68, fairway=0x93B96A, sand=0xE6D2A2, building=0xA9A5BB, buildingLine=0x928DA8, enterable=0x7B6E9E, enterableLine=0x584C7C, coast=0x2B7D8C, ship=0x6F86A0, shipLine=0x4A5F78, structure=0x9893A8, structureLine=0x6C677E,
+                rail=0x8E8AA3, railCase=0x65617C, railLine=0x5B5772, far=0xF1EEF5, crossing=0x4B4763, glow=(0x9FE0DC, .6),
+                road={"motorway": (0xFFEFC0, 0x9A7F4C), "motorway_link": (0xFFEFC0, 0x9A7F4C), "trunk": (0xFFEFC0, 0x9A7F4C), "primary": (0xFBF3DD, 0x9F96A0),
+                      "secondary": (0xF4F2F8, 0x9D98AE), "tertiary": (0xF4F2F8, 0xA29DB3), "residential": (0xF1EFF6, 0xA6A2B7),
+                      "service": (0xECEAF2, 0xAFABBE), "track": (0x8A6F4B, None), "path": (0x80663F, None), "footway": (0xE6E3EC, 0xB3AFC1),
+                      "raceway": (0xE3E0B8, 0x858260), "runway": (0xF4F3F8, 0x9893AA), "taxiway": (0xCFCDDA, None), "pier": (0xC3C5B2, 0x2B7D8C)}),
+    "night": dict(sea=0x0C3440, deep=0x082833, depth=(0x0F3C49, 0x134754, 0x18535F), land=0x2B332F, urban=0x32313D, paved=0x5A566C, apron=0x4B485C,
+                  park=0x1F4130, bare=0x44472A, lawn=0x1B5538, fairway=0x3B5A34, sand=0x4B4433, building=0x454253, buildingLine=0x575368, enterable=0x6F6296, enterableLine=0x8C7EB5, coast=0x2A6875, ship=0x4A6684, shipLine=0x86A0BC, structure=0x918CA6, structureLine=0x282534,
+                  rail=0x7A8FC0, railCase=0x2E3A55, railLine=0x8CA2D4, far=0x87829A, crossing=0xAEA9C2, glow=(0x1F6B72, .6),
+                  road={"motorway": (0xDCC78E, 0x3D3422), "motorway_link": (0xDCC78E, 0x3D3422), "trunk": (0xDCC78E, 0x3D3422), "primary": (0xA0957C, 0x1D1A26),
+                        "secondary": (0x767189, 0x1D1A26), "tertiary": (0x6C6780, 0x1D1A26), "residential": (0x635E76, 0x1D1A26),
+                        "service": (0x575269, 0x221F2C), "track": (0x857152, None), "path": (0x857152, None), "footway": (0x5D586F, 0x221F2C),
+                        "raceway": (0x74805F, 0x1A1722), "runway": (0x7F7A92, 0x2D2A3A), "taxiway": (0x4B485C, None), "pier": (0x2B332F, 0x2A6875)}),
+}
+PALETTE = {"today": TODAY, "mood": MOOD}[LOOK]
+GREENS = ("bare", "lawn", "fairway")               # brown-olive ground of mines; golf courses and city parks; the lighter strips in them
 # Road width in game metres, the smallest it is drawn (px), and the first block zoom it appears at.
 # OSM-style classes (highway=* / aeroway=*), drawn bottom to top in this order; motorways last so they pass over everything.
 ROADS = {"runway": (45, 1.0, 1), "taxiway": (20, .8, 3), "track": (3, .7, 4), "path": (1.5, .6, 5), "footway": (2, .6, 5),
@@ -52,6 +76,10 @@ RAIL = {"main": (3, 1.2, 2), "tram": (3, .9, 4)}          # rail kind: metres, m
 RAIL_OTHER = (2.6, .8, 4)
 VIADUCT = 2.3                                   # a guideway (metro, people mover) is drawn this much wider: a deck of about 7 m
 M = 1 / 32  # one game metre in map units
+# Hill shading: the tint of slopes in shadow and of slopes in the light. The light one is as bright as the green itself, only warmer: a lighter green would hide the white streets.
+HILL = {"day": (0x5B9378, 0xD9E4AA), "night": (0x07120F, 0x2B3B25)}
+HOLLOW = .02                                              # per metre below the land around
+HILL_MAX = {1: (.30, .35), 2: (.55, .6), 3: (.85, .9)}      # how much of each tint the steepest slopes get
 
 def color(c, a=255): return skia.Color((c >> 16) & 255, (c >> 8) & 255, c & 255, a)
 
@@ -70,14 +98,17 @@ def load():
     def boxed(paths):
         b = np.array([[r.left(), r.top(), r.right(), r.bottom()] for r in (p.computeTightBounds() for p in paths)]) if paths else np.zeros((0, 4))
         return paths, b
+    on_track(m)
     G["land"] = boxed([poly(r) for r in v["land"]])
     G["light"] = m.get("light")                          # the light on the water: centre and strength by distance
     G["surface"] = {k: boxed([poly(r) for r in ps]) for k, ps in m["surface"].items()}
     inside = set(m.get("enterable", []))                 # buildings you can walk into (map.json "enterable": indices of surface.building), drawn darker
-    G["surface"]["apron"], G["surface"]["paved"] = (boxed([poly(r) for r in rs]) for rs in airfield(m))
+    G["surface"]["apron"], G["surface"]["paved"] = (boxed([poly(r) for r in rs]) for rs in unhidden(m, airfield(m)))
+    ships, above = (footprints(m, m.get(k, [])) for k in ("ships", "canopies"))      # map.json "ships", "canopies": a point in each such footprint of surface.building
     for name, want in (("enterable", True), ("building", False)):
-        G["surface"][name] = boxed([poly(r) for i, r in enumerate(m["surface"].get("building", [])) if (i in inside) == want])
-    G["roofs"] = {name: boxed([poly(m["surface"]["building"][i]) for i in m.get("roofs", []) if (i in inside) == want]) for name, want in (("enterable", True), ("building", False))}      # station halls and sheds over the tracks (map.json "roofs")
+        G["surface"][name] = boxed([poly(r) for i, r in enumerate(m["surface"].get("building", [])) if (i in inside) == want and i not in ships])
+        G["surface"][name + "Ship"] = boxed([poly(m["surface"]["building"][i]) for i in sorted(ships) if (i in inside) == want])
+    G["roofs"] = {name: boxed([poly(m["surface"]["building"][i]) for i in sorted({*m.get("roofs", []), *above}) if (i in inside) == want]) for name, want in (("enterable", True), ("building", False))}      # station halls and sheds over the tracks (map.json "roofs"), toll roofs and canopies over a road
     # per class: paths of the lines with >= 2 points, and per path (by id) its width, kind and whether it is in a tunnel.
     # Every per-class list in map.json (widths, pairgap, oneway, tunnel, kind) is indexed like roads[class].
     G["roads"], G["width"], G["kind"], G["tunnel"], G["nogap"] = {}, {}, {}, set(), {}
@@ -197,6 +228,50 @@ def load():
             groups[layer] = {k: boxed(ps) for k, ps in bykind.items()}
     G["rails"] = {k: boxed(ps) for k, ps in G["rails"].items()}
     G["points"] = [pt["at"] for pt in m.get("points", []) if pt.get("kind") == "level_crossing"]
+
+def hills(z):
+    """Light and shadow of the ground for one block zoom on the 8 m grid of data/terrain.bin: -1 in full shadow, 0 flat, 1 in full light.
+    The heights are gtadb.org's rebuilt grid. What is not ground is taken out first: raised main roads and sudden steps are filled in from the land around them."""
+    from scipy.ndimage import gaussian_filter as blur
+    if "ground" not in G:
+        h = np.maximum(np.fromfile(ROOT / "data" / "terrain.bin", "<i2").reshape(2432, 2048) / 10., 0).astype(np.float32)
+        def drawn(draw):                                 # share of each cell that something covers
+            s = skia.Surface(2048, 2432); c = s.getCanvas(); c.clear(0xFF000000); c.scale(4, 4); c.translate(-160, -192); draw(c)
+            return s.makeImageSnapshot().toarray()[:, :, 0].astype(np.float32) / 255
+        ink = lambda w=0: skia.Paint(AntiAlias=True, Color=0xFFFFFFFF, Style=skia.Paint.kStroke_Style if w else skia.Paint.kFill_Style, StrokeWidth=w)
+        def built(c):
+            for k in FLAT:
+                for p in G["roads"].get(k, NONE)[0]: c.drawPath(p, ink((G["width"].get(k, {}).get(id(p), ROADS[k][0]) + 24) * M))
+        def town(c):
+            for p in G["surface"].get("paved", NONE)[0]: c.drawPath(p, ink())
+            bare = ink(1); bare.setColor(0xFF000000)     # the street surface holds every street: a country road is not a town
+            for k in G["roads"] if G["whole"] else ():
+                for p in G["roads"][k][0]: bare.setStrokeWidth((G["width"].get(k, {}).get(id(p), ROADS[k][0] if k in ROADS else 4) + 4) * M); c.drawPath(p, bare)
+            for k in ("urban", "building", "enterable"):
+                for p in G["surface"].get(k, NONE)[0]: c.drawPath(p, ink())
+        keep = np.where((drawn(built) > .2) | (np.abs(h - blur(h, 3)) > 5), .002, 1).astype(np.float32)
+        G["ground"] = np.where(keep < 1, blur(h * keep, 4) / blur(keep, 4), h)
+        t = np.clip((blur(drawn(town), 7) - .10) / .22, 0, 1); G["calm"] = 1 - t * t * (3 - 2 * t)      # no shading in towns, fading out over about 100 m
+    size = 32 / 2 ** z                                   # metres per pixel: the further out, the broader the shapes that are shown
+    az, alt = math.radians(330), math.radians(45); out = 0
+    for sigma, lift, part in ((9 + 2 * size, 1.1 + .06 * size, .75), (60 + 2 * size, 1.6, .25)):       # ridges and gullies; whole mountains
+        dy, dx = np.gradient(blur(G["ground"], sigma / 8), 8.); dx *= lift; dy *= lift
+        lum = (-dx * math.sin(az) * math.cos(alt) + dy * math.cos(az) * math.cos(alt) + math.sin(alt)) / np.sqrt(1 + dx * dx + dy * dy)
+        out = out + part * (lum / math.sin(alt) - 1)
+    hollow = blur(G["ground"], (60 + 2 * size) / 8) - blur(G["ground"], (9 + 2 * size) / 8)
+    out = out - HOLLOW * np.clip(hollow, 0, 20)          # gullies are a little darker whichever way they face, or slopes in the light would look smooth
+    return (np.tanh(1.25 * out) * G["calm"]).astype(np.float32)
+
+def hill_shade(theme, z, X, Y):
+    """The shading of one block as a see-through picture."""
+    if z not in G.setdefault("hills", {}): G["hills"][z] = hills(z)
+    g = G["hills"][z]; at = lambda n, o, top: np.clip(((n * SIZE + np.arange(SIZE) + .5) * 32 / 2 ** z - o) / 8 - .5, 0, top - 1.001)
+    x, y = at(X, 5120, 2048), at(Y, 6144, 2432); i, j = x.astype(int), y.astype(int); fx, fy = (x - i).astype(np.float32), (y - j).astype(np.float32)[:, None]
+    row = lambda j: g[np.ix_(j, i)] * (1 - fx) + g[np.ix_(j, i + 1)] * fx
+    t = row(j) * (1 - fy) + row(j + 1) * fy
+    a = np.maximum(-t * HILL_MAX[HILLS][0], t * HILL_MAX[HILLS][1])
+    rgb = np.where(t[..., None] < 0, *([[c >> 16 & 255, c >> 8 & 255, c & 255]] for c in HILL[theme])).astype(np.float32)
+    return skia.Image.fromarray(np.ascontiguousarray(np.dstack([rgb * a[..., None], a * 255]).round().astype(np.uint8)), colorType=skia.ColorType.kRGBA_8888_ColorType, alphaType=skia.AlphaType.kPremul_AlphaType)
 
 def sampled(m, classes, step=1.5):
     """Points every few metres along the lines of some road classes (metres): xy, unit heading, half width, class and line number of each."""
@@ -365,6 +440,34 @@ def medians(m, line):
             run = []
     return out
 
+def footprints(m, points):
+    """numbers of the footprints of surface.building that hold the points [u, v]"""
+    from shapely.geometry import Point, Polygon
+    out = set(); B = m["surface"].get("building", []); box = [(min(u for u, _ in b[0]), min(v for _, v in b[0]), max(u for u, _ in b[0]), max(v for _, v in b[0])) for b in B] if points else []
+    for u, v in points: out |= {i for i, (a, b, c, d) in enumerate(box) if a <= u <= c and b <= v <= d and Polygon(B[i][0]).contains(Point(u, v))}
+    return out
+
+def unhidden(m, groups):
+    """without the paving that a pipe or a boardwalk of its own (surface.structure) covers for the most part: it would look out as a white rim"""
+    from shapely.geometry import Polygon; from shapely.strtree import STRtree
+    S = [Polygon(r[0], [h for h in r[1:] if len(h) > 2]).buffer(1 * M) for r in m["surface"].get("structure", [])]; T = STRtree(S)
+    def hidden(r): p = Polygon(r[0]).buffer(0); return p.area * 1024 < 2500 and sum(p.intersection(S[i]).area for i in T.query(p)) > .4 * p.area
+    return [[r for r in rs if not hidden(r)] for rs in groups] if S else groups
+
+def on_track(m):
+    """streets on a race track (map.json "kind" raceway) are drawn as part of it: they join class raceway, and every list numbered like roads[class] follows. For routes they stay streets."""
+    R = m["roads"]; to = R.setdefault("raceway", []); lists = [x for k, x in m.items() if k != "roads" and isinstance(x, dict) and any(c in R for c in x)]
+    for c, kinds in m.get("kind", {}).copy().items():
+        go = sorted(int(i) for i, k in kinds.items() if k == "raceway") if c != "raceway" else []
+        if not go: continue
+        n = len(R[c]); gone = set(go); new = {i: j for j, i in enumerate(i for i in range(n) if i not in gone)}; moved = {i: len(to) + j for j, i in enumerate(go)}
+        for x in lists:
+            q = x.get(c)
+            if isinstance(q, dict): x[c] = {str(new[int(i)]): v for i, v in q.items() if int(i) in new}
+            elif q and x in (m.get("widths"), m.get("pairgap")): x.setdefault("raceway", [None] * len(to)).extend(q[i] for i in go); x[c] = [q[i] for i in new]
+            elif q: x.setdefault("raceway", []).extend(moved[i] for i in q if i in moved); x[c] = [new[i] for i in q if i in new]
+        to += [R[c][i] for i in go]; R[c] = [R[c][i] for i in new]
+
 def pick(group, box, pad=0):
     paths, b = group
     if not len(paths): return []
@@ -401,6 +504,22 @@ def render(job):
     for p in land: c.drawPath(p, fill(P["land"]))
     for k in ("urban", "park", "sand"):
         for p in surfp(k): c.drawPath(p, fill(P[k]))
+        if k == "park" and any(map(surfp, GREENS)):      # kinds of green: they lie on the park layer and never reach past it
+            green = skia.Path(); [green.addPath(p) for p in surfp(k)]; green.setFillType(skia.PathFillType.kEvenOdd)
+            c.save(); c.clipPath(green, doAntiAlias=True)
+            for g in GREENS:
+                for p in surfp(g): c.drawPath(p, fill(P[g]))
+            c.restore()
+        if k == "park" and HILLS and surfp(k):           # into the green only, whatever its kind: sand, water's edge, buildings and roads are drawn over it
+            c.saveLayer()
+            for p in surfp(k): c.drawPath(p, fill(0xFFFFFF))
+            shade = hill_shade(theme, z, X, Y).makeShader(skia.TileMode.kClamp, skia.TileMode.kClamp, skia.SamplingOptions(), skia.Matrix.Translate(box[0], box[1]).preScale(px, px))
+            c.drawPaint(skia.Paint(Shader=shade, BlendMode=skia.BlendMode.kSrcIn))
+            thin = [(p, 3 * M) for k_ in ("track", "path") if z >= ROADS[k_][2] for p in pick(G["roads"].get(k_, NONE), box, 1)]      # brown paths and grey rails would sink into the shadow: it thins out beside them
+            thin += [(p, RAIL.get(kind, RAIL_OTHER)[0] * M) for (where, kind), grp in G["rails"].items() if z >= RAIL.get(kind, RAIL_OTHER)[2] for p in pick(grp, box, 1)]
+            soft = skia.Paint(AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join, BlendMode=skia.BlendMode.kDstOut, Alpha=200, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 1.6 * px))
+            for p, w in thin: soft.setStrokeWidth(w + 5 * px); c.drawPath(p, soft)
+            c.restore()
     cw = max(.6 * px, min(1.2 * px, 3 * M))
     for p in land: c.drawPath(p, stroke(P["coast"], cw))
     if z >= 4:                                           # piers and jetties: land-coloured, with a coast-coloured edge, over the water
@@ -415,6 +534,11 @@ def render(job):
             for p in surfp(k):
                 c.drawPath(p, bf)
                 if z >= 4: c.drawPath(p, bl)
+    for k in ("building", "enterable") if z >= 2 else ():      # ships: a hull of their own colour; the deck of one you can enter has the colour of such buildings
+        for p in surfp(k + "Ship"):
+            c.drawPath(p, fill(P["ship"]))
+            if z >= 3 and k == "enterable": c.save(); c.clipPath(p, doAntiAlias=True); c.drawPath(p, fill(P[k])); c.drawPath(p, stroke(P["ship"], max(2 * px, 8 * M))); c.restore()
+            if z >= 3: c.drawPath(p, stroke(P["shipLine"], max(px, min(1.5 * px, 1.5 * M))))
     # rails: pale bands with an edge, over the streets and under the highways; bridges after the roads, tunnels dashed and faded
     def draw_rails(groups, casing=False, tunnel=False, wide=1):
         todo = [(p, max(mpx * px, mw * M * wide)) for kind, grp in groups.items() for mw, mpx, z0 in [RAIL.get(kind, RAIL_OTHER)] if z >= z0 for p in pick(grp, box, 1)]
@@ -490,7 +614,10 @@ def render(job):
             if part and ground:                          # paved ground (plazas, car parks, junction aprons) is road surface: same casing, fill under the road fills
                 for p in pv if not whole else []: c.drawPath(p, stroke(P["road"]["residential"][1], 2 * px if z >= 5 else px))
                 for p in pv if not whole else []: c.drawPath(p, fill(P["paved"]))
-                for p in surfp("runway"): c.drawPath(p, stroke(P["road"]["runway"][1], px if z < 4 else 2 * px)); c.drawPath(p, fill(P["road"]["runway"][0]))      # runways as painted, over the paving around them
+                for k in ("runway", "raceway") if z >= 2 else ("runway",):      # runways and race tracks as painted, over the paving around them
+                    for p in surfp(k): c.drawPath(p, stroke(P["road"][k][1], px if z < 4 else 2 * px)); c.drawPath(p, fill(P["road"][k][0]))
+        if ground and z >= 2:                            # a street ends where the track begins
+            for p in surfp("raceway"): c.drawPath(p, fill(P["road"]["raceway"][0]))
     draw_roads([k for k in paved if k not in HIGH], ground=True)
     rails("ground")
     if z < ROADS["motorway_link"][2]:                    # the ramps a highway goes on over, before ramps are drawn
@@ -521,6 +648,9 @@ def render(job):
     else:
         for layer in sorted(G["bridge_layers"]): draw_rails(G["bridge_layers"][layer], casing=True, wide=VIADUCT)
     rails("bridge", casing=True)
+    if z >= 4:                                           # pipes, conveyors and covered walks: they pass over roads and rails
+        for p in surfp("structure"): c.drawPath(p, stroke(P["structureLine"], px * (2 if z >= 5 else 1.2)))
+        for p in surfp("structure"): c.drawPath(p, fill(P["structure"]))
     if z >= 3:                                           # roofs over the tracks: a train goes in under them
         for k, group in G["roofs"].items():
             for p in pick(group, box):
@@ -539,7 +669,7 @@ def render(job):
 if __name__ == "__main__":
     jobs = [(t, z, X, Y) for t in THEMES for z in range(ZMAX + 1) for X in range(2 ** z) for Y in range(2 ** z)]
     t0, done = time.time(), []
-    with ProcessPoolExecutor(os.cpu_count()) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("ATLAS_JOBS", 0)) or os.cpu_count()) as ex:
         for i, r in enumerate(ex.map(render, jobs, chunksize=4)):
             if r: done.append(r)
             if i % 500 == 0: print(f"{i}/{len(jobs)} {time.time() - t0:.0f}s", flush=True)

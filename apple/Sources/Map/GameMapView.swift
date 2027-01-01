@@ -33,21 +33,17 @@ final class GameMapView: PlatformView {
     private var tiles: [TileKey: CALayer] = [:]
 
     // pins
-    private struct Pin { let at: CGPoint; let items: [MapItem]; let item: MapItem?
-        /// the same pin or group keeps its layer when the grouping changes
-        var key: String { item?.ref ?? "\(items.count)/\(items.first?.ref ?? "")" }
-    }
-    private var grouped: [Int: [Pin]] = [:]          // groupings already worked out, by zoom step
-    private var itemsVersion = 0
+    private var grouped: [Int: [MapPin]] = [:]          // groupings already worked out, by zoom step
+    private var pinsVersion = 0
     private var leaving: [(layer: CALayer, at: CGPoint, until: Double)] = []   // fading out
     private var items: [MapItem] = []
     private var faded: Set<String> = []
     private var selected: String?
-    private var pins: [Pin] = []
+    private var pins: [MapPin] = []
     private var pinLevel: Int?
     private var pinLayers: [Int: CALayer] = [:]      // index into pins
     private var spare: [CALayer] = []
-    private var blips: [Blip.Style: CGImage] = [:]
+    private var blips: [String: CGImage] = [:]
     private var clusters: [Int: CGImage] = [:]
 
     // motion
@@ -87,7 +83,8 @@ final class GameMapView: PlatformView {
         outline.zPosition = 100
         names.host.zPosition = 5
         pinHost.zPosition = 10
-        names.top.zPosition = 11; callHost.zPosition = 12; callHost.actions = Self.still
+        names.top.zPosition = 2         // among the pins: over them, under a route's numbered stops, the chosen one, the car and you
+        callHost.zPosition = 12; callHost.actions = Self.still
         halo.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 56, height: 56), transform: nil)
         halo.bounds = CGRect(x: 0, y: 0, width: 56, height: 56)
         halo.fillColor = nil; halo.strokeColor = CGColor(srgbRed: 1, green: 0.31, blue: 0.72, alpha: 1); halo.lineWidth = 3; halo.zPosition = -1; halo.isHidden = true
@@ -120,7 +117,7 @@ final class GameMapView: PlatformView {
         pinHost.addSublayer(meLayer)
         for l in [world, outline, pinHost, halo] { l.actions = Self.still }
         world.addSublayer(outline)
-        host.addSublayer(world); host.addSublayer(names.host); host.addSublayer(pinHost); host.addSublayer(names.top); host.addSublayer(callHost)
+        host.addSublayer(world); host.addSublayer(names.host); host.addSublayer(pinHost); pinHost.addSublayer(names.top); host.addSublayer(callHost)
         store.onLoad = { [weak self] _ in self?.redraw() }
         applyTheme()
         // the map style is a setting (Settings writes it to UserDefaults)
@@ -171,7 +168,14 @@ final class GameMapView: PlatformView {
             await self?.setNames(plan)
         }
     }
-    private func setNames(_ p: LabelPlan) { names.plan = p; redraw() }
+    private func setNames(_ p: LabelPlan) { p.lettered = lettered; names.plan = p; regroup() }
+    /// The areas' lettered titles, or their plain names while an answer's places or a route are on the map.
+    private var lettered = true
+    func setLettered(_ on: Bool) {
+        if on == lettered { return }
+        lettered = on; names.plan?.lettered = on
+        regroup(); redraw()
+    }
     private var sectionCount = 0
 
     private static let still: [String: CAAction] = Dictionary(uniqueKeysWithValues: ["position", "bounds", "transform", "contents", "hidden", "sublayers", "path", "lineWidth", "opacity", "zPosition"].map { ($0, NSNull()) })
@@ -216,7 +220,7 @@ final class GameMapView: PlatformView {
         pinHost.frame = CGRect(origin: .zero, size: s)
         renderTiles(s)
         renderPins(s)
-        names.avoid(itemsVersion, pinLevel ?? 0, you: me) { pins.map { LabelPlan.Pin(at: $0.at, radius: $0.item == nil ? 16 : 13) } }
+        names.avoid(pinsVersion, pinLevel ?? 0, you: me) { pins.map { LabelPlan.Pin(at: $0.at, radius: $0.radius) } }
         names.render(camera, in: s, theme: theme, style: store.style, pixels: pixels)
         renderOverlays(s)
         CATransaction.commit()
@@ -304,16 +308,20 @@ final class GameMapView: PlatformView {
 
     func setItems(_ new: [MapItem]) {
         items = new
-        pinLevel = nil
         arriving = true
+        predraw(Set(new.map(\.cat)).filter { blips[$0] == nil })
+        regroup()
+    }
+    private func regroup() {
+        pinLevel = nil
         grouped = [:]
-        itemsVersion += 1
-        predraw(Set(new.map(\.cat)).map(Blip.style(for:)).filter { blips[$0] == nil })
-        let version = itemsVersion
-        if new.count > 300 {     // work out every zoom step's groups ahead of time, off the main thread
+        pinsVersion += 1
+        let version = pinsVersion, items = items
+        if items.count > 300 {     // work out every zoom step's groups ahead of time, off the main thread
+            let boxes = (1...13).map { ($0, names.plan?.areaBoxes($0) ?? []) }
             Task.detached(priority: .userInitiated) { [weak self] in
-                var all = Dictionary(uniqueKeysWithValues: (1...13).map { ($0, Self.groups(new, $0)) })
-                all[-99] = Self.singles(new)
+                var all = Dictionary(uniqueKeysWithValues: boxes.map { ($0, MapPin.groups(items, $0, names: $1)) })
+                all[-99] = MapPin.singles(items)
                 await self?.keep(all, version)
             }
         }
@@ -325,7 +333,6 @@ final class GameMapView: PlatformView {
         let new = Dictionary(zip(refs, 1...)) { a, _ in a }
         if new == stops { return }
         stops = new; stopLevel = nil; stopAt = [:]
-        names.top.zPosition = new.isEmpty ? 11 : 9.5        // no area's name over the number of a stop
         for (i, l) in pinLayers { dress(l, pins[i]) }
         redraw()
     }
@@ -555,12 +562,12 @@ final class GameMapView: PlatformView {
     }
 
     /// Draws pin pictures one at a time while nothing else is going on, so a zoom never has to wait for one.
-    private func predraw(_ left: [Blip.Style]) {
-        guard let s = left.last else { return }
+    private func predraw(_ left: Set<String>) {
+        guard let s = left.first else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
             guard let self else { return }
             _ = blip(s)
-            predraw(left.dropLast())
+            predraw(left.subtracting([s]))
         }
     }
 
@@ -572,14 +579,14 @@ final class GameMapView: PlatformView {
 
     /// Groups crowded pins into numbered ones. Only runs when the zoom crosses a step, never while panning.
     private func group(_ view: CGRect) {
-        let level = items.count > 40 && camera.units > 1.6 ? Int((log2(camera.units) * 2).rounded()) : -99
+        let level = items.count > 40 && camera.units > 1.6 ? MapPin.level(camera.units) : -99
         if level == pinLevel { return }
         pinLevel = level
         let old = pins
         if level == -99 {
-            pins = grouped[level] ?? Self.singles(items)
+            pins = grouped[level] ?? MapPin.singles(items)
         } else {
-            pins = grouped[level] ?? Self.groups(items, level)
+            pins = grouped[level] ?? MapPin.groups(items, level, names: names.plan?.areaBoxes(level) ?? [])
         }
         grouped[level] = pins
         if pinLayers.isEmpty { return }
@@ -599,7 +606,7 @@ final class GameMapView: PlatformView {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pinFade + 0.02) { [weak self] in self?.redraw() }
     }
 
-    private func keep(_ all: [Int: [Pin]], _ version: Int) { if version == itemsVersion { grouped.merge(all) { a, _ in a } } }
+    private func keep(_ all: [Int: [MapPin]], _ version: Int) { if version == pinsVersion { grouped.merge(all) { a, _ in a } } }
 
     private static let pinFade = 0.16
     private var fadePins = false
@@ -610,29 +617,20 @@ final class GameMapView: PlatformView {
         l.add(a, forKey: "fade")
     }
 
-    nonisolated private static func singles(_ items: [MapItem]) -> [Pin] { items.map { Pin(at: GameWorld.point(x: $0.x, y: $0.y), items: [$0], item: $0) } }
-
-    nonisolated private static func groups(_ items: [MapItem], _ level: Int) -> [Pin] {
-        struct Cell: Hashable { let x: Int, y: Int }
-        let side = 52 * pow(2, CGFloat(level) / 2)
-        var cells: [Cell: [MapItem]] = [:]
-        for i in items { let p = GameWorld.point(x: i.x, y: i.y); cells[Cell(x: Int(p.x / side), y: Int(p.y / side)), default: []].append(i) }
-        return cells.values.map { g in
-            let x = g.reduce(0) { $0 + $1.x } / Double(g.count), y = g.reduce(0) { $0 + $1.y } / Double(g.count)
-            return Pin(at: GameWorld.point(x: x, y: y), items: g, item: g.count == 1 ? g[0] : nil)
-        }
+    /// Found places are faint, and so is whatever lies under an area's name; the chosen pin and the stops of a route, which lie over it, never are.
+    private func strength(_ p: MapPin, _ under: Bool) -> Float {
+        if let r = p.item?.ref, r == selected || stops[r] != nil { return faded.contains(r) ? 0.35 : 1 }
+        return (p.item.map { faded.contains($0.ref) } == true ? 0.35 : 1) * (under ? 0.3 : 1)
     }
-
-    /// What a pin looks like: a numbered group, a blip, or .
-    private func dress(_ l: CALayer, _ p: Pin) {
-        let on = p.item != nil && p.item?.ref == selected
+    /// What a pin looks like: a numbered group or a blip.
+    private func dress(_ l: CALayer, _ p: MapPin) {
+        let on = p.item != nil && p.item?.ref == selected, n = p.item.flatMap { stops[$0.ref] }
         l.minificationFilter = .trilinear
-        l.opacity = p.item.map { faded.contains($0.ref) } == true ? 0.35 : 1
-        l.zPosition = on ? 3 : p.item == nil ? 1 : 0
-        let d: CGFloat = p.item == nil ? 32 : on ? 36 : 26
+        l.opacity = strength(p, false)
+        l.zPosition = on ? 3 : n != nil ? 2 : p.item == nil ? 1 : 0
+        let d: CGFloat = on ? 36 : p.radius * 2
         l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
-        l.contents = p.item.map { blip(Blip.style(for: $0.cat)) } ?? cluster(p.items.count)
-        let n = p.item.flatMap { stops[$0.ref] }
+        l.contents = p.item.map { blip($0.cat) } ?? cluster(p.items.count, small: p.radius < 16)
         if n == nil, l.sublayers == nil { return }
         l.sublayers = nil
         if let n {
@@ -643,7 +641,7 @@ final class GameMapView: PlatformView {
     }
     // where each stop's number sits next to its pin, worked out again when the zoom crosses a step; nil when it has to wait for a closer look
     private var stopLevel: Int?, stopAt: [String: CGSize?] = [:]
-    private func place(_ b: CALayer, _ p: Pin, _ d: CGFloat) {
+    private func place(_ b: CALayer, _ p: MapPin, _ d: CGFloat) {
         guard let r = p.item?.ref, let o = stopAt[r, default: CGSize(width: 10.5, height: -10.5)] else { b.isHidden = true; return }
         b.isHidden = false; b.position = CGPoint(x: d / 2 + o.width, y: d / 2 + o.height)
     }
@@ -667,24 +665,26 @@ final class GameMapView: PlatformView {
             return true
         }
         var ringed = false
+        let areas = names.areas(camera, in: s)
         for (i, p) in pins.enumerated() {
             guard view.contains(p.at) else {
                 if let l = pinLayers.removeValue(forKey: i) { l.isHidden = true; spare.append(l) }
                 continue
             }
+            let at = camera.screen(p.at, in: s), seen = strength(p, areas.contains { $0.insetBy(dx: -4, dy: -3).contains(at) })
             let l = pinLayers[i] ?? {
                 let n = spare.popLast() ?? { let c = CALayer(); c.actions = Self.still; pinHost.addSublayer(c); return c }()
                 n.removeAllAnimations()
-                dress(n, p)
+                dress(n, p); n.opacity = seen
                 n.isHidden = false
                 if arriving, !still {     // a ripple out from the middle
-                    let at = camera.screen(p.at, in: s)
                     Self.spring(n, from: 0.01, delay: min(0.45, hypot(Double(at.x - s.width / 2), Double(at.y - s.height / 2)) / 1600))
                 } else if fadePins { Self.fade(n, from: 0, to: n.opacity) }
                 pinLayers[i] = n
                 return n
             }()
-            l.position = camera.screen(p.at, in: s)
+            l.position = at
+            if l.opacity != seen { l.opacity = seen }
             if let r = selected, p.item?.ref == r { halo.isHidden = still; halo.position = l.position; ringed = true }
         }
         placeStops(s)
@@ -693,16 +693,17 @@ final class GameMapView: PlatformView {
     }
 
     private func image<V: View>(_ v: V) -> CGImage? { let r = ImageRenderer(content: v); r.scale = 3; return r.cgImage }
-    private func blip(_ s: Blip.Style) -> CGImage? { if let i = blips[s] { return i }; let i = image(BlipView(style: s)); blips[s] = i; return i }
+    private func blip(_ s: String) -> CGImage? { if let i = blips[s] { return i }; let i = PinArt.shared.flatMap { $0.image($0.kind(s), side: 78) }; blips[s] = i; return i }
     /// Drawn directly: there can be hundreds of different numbers, and a SwiftUI render of each would stall a zoom.
-    private func cluster(_ n: Int) -> CGImage? {
-        if let i = clusters[n] { return i }
-        let i = cluster(n, side: 32, ring: CGColor(gray: 0.067, alpha: 1), fill: CGColor(gray: 1, alpha: 1), text: CGColor(gray: 0, alpha: 1))
-        clusters[n] = i
+    private func cluster(_ n: Int, small: Bool) -> CGImage? {
+        let key = small ? -n : n
+        if let i = clusters[key] { return i }
+        let i = cluster(n, side: small ? 24 : 32, font: small ? 9.5 : 12, ring: CGColor(gray: 0.067, alpha: 1), fill: CGColor(gray: 1, alpha: 1), text: CGColor(gray: 0, alpha: 1))
+        clusters[key] = i
         return i
     }
-    private func cluster(_ n: Int, side: CGFloat, ring: CGColor, fill: CGColor, text: CGColor) -> CGImage? {
-        let k: CGFloat = 3, d = side * k, edge = side / 16 * k, font = side == 32 ? Self.clusterFont : CTFontCreateCopyWithAttributes(Self.clusterFont, 12 * k, nil, nil)
+    private func cluster(_ n: Int, side: CGFloat, font size: CGFloat = 12, ring: CGColor, fill: CGColor, text: CGColor) -> CGImage? {
+        let k: CGFloat = 3, d = side * k, edge = side / 16 * k, font = side == 32 ? Self.clusterFont : CTFontCreateCopyWithAttributes(Self.clusterFont, size * k, nil, nil)
         guard let c = CGContext(data: nil, width: Int(d), height: Int(d), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         c.setFillColor(ring); c.fillEllipse(in: CGRect(x: 0, y: 0, width: d, height: d))
@@ -728,7 +729,7 @@ final class GameMapView: PlatformView {
         guard let p = hit?.0 else { onSelect(nil); return }
         choose(p)
     }
-    private func choose(_ p: Pin) {
+    private func choose(_ p: MapPin) {
         if let i = p.item { aim = nil; watched = p.at; onSelect(i) } else {
             let pts = p.items.map { GameWorld.point(x: $0.x, y: $0.y) }
             fit(bounding(pts), pad: 0.25)
@@ -738,13 +739,13 @@ final class GameMapView: PlatformView {
     // MARK: VoiceOver
 
     /// The pins on the uncovered part of the map, nearest the middle first, as things to read out and open.
-    private var spokenPins: [(pin: Pin, at: CGPoint)] {
+    private var spokenPins: [(pin: MapPin, at: CGPoint)] {
         let clear = CGRect(x: insets.leading - 24, y: insets.top - 50, width: bounds.width - insets.leading - insets.trailing + 72, height: bounds.height - insets.top - insets.bottom + 74)
         let mid = CGPoint(x: clear.midX, y: clear.midY)
         return pinLayers.map { (pins[$0.key], $0.value.position) }.filter { clear.contains($0.1) }
             .sorted { hypot($0.1.x - mid.x, $0.1.y - mid.y) < hypot($1.1.x - mid.x, $1.1.y - mid.y) }.prefix(40).map { (pin: $0.0, at: $0.1) }
     }
-    private func spoken(_ p: Pin) -> String {
+    private func spoken(_ p: MapPin) -> String {
         guard let i = p.item else { return "\(p.items.count) places" }
         return [stops[i.ref].map { "Stop \($0)" } ?? "", i.name, i.catName, i.district].filter { !$0.isEmpty }.joined(separator: ", ") + (faded.contains(i.ref) ? ", found" : "")
     }
@@ -1140,6 +1141,7 @@ struct AtlasMapView: PlatformRepresentable {
         m.onSelect = onSelect
         m.setInsets(insets)
         if c.shownID != shownID { c.shownID = shownID; m.setItems(shown); m.setStops(layer.numbered ? layer.items.map(\.ref) : []) }
+        m.setLettered(layer.items.count < 2 && trip == nil && route.isEmpty && tour.id.isEmpty)
         m.setSections(sections, landmarks: landmarks)
         m.setFaded(faded)
         m.setSelected(selected)
@@ -1213,7 +1215,7 @@ private struct LandmarkTag: View {
     let item: MapItem
     var body: some View {
         HStack(spacing: 6) {
-            BlipView(style: Blip.style(for: item.cat), size: 20)
+            BlipView(slug: item.cat, size: 20)
             Text(item.name).font(.system(size: 13, weight: .bold)).foregroundStyle(.black).lineLimit(1)
         }
         .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)

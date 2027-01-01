@@ -21,9 +21,10 @@ struct MapKey: View {
         return [Row(name: "Building you can enter", look: .building, fill: d ? 0x665A46 : 0xCFB992, edge: d ? 0x85765A : 0xA9936C),
                 Row(name: "Other building", look: .building, fill: d ? 0x3D434C : 0xD3CFC6, edge: d ? 0x4B525C : 0xBFB9AD),
                 Row(name: "Highway", look: .road, fill: d ? 0xBE9240 : 0xF7C766, edge: d ? 0x4A3A18 : 0xD49A2E),
-                Row(name: "Main road", look: .road, fill: d ? 0x7F7860 : 0xFFF0C4, edge: d ? 0x1A1C1F : 0xC9B587),
+                Row(name: "Main road", look: .road, fill: d ? 0x8A8264 : 0xFFF0C4, edge: d ? 0x1A1C1F : 0xC9B587),
                 Row(name: "Street", look: .road, fill: d ? 0x585D65 : 0xFFFFFF, edge: d ? 0x1A1C1F : 0xC6BFB0),
-                Row(name: "Railway", look: .railway, fill: d ? 0x6B7689 : 0xB3BCCB, edge: d ? 0x3C434F : 0x8B95A6),
+                Row(name: "Race track", look: .road, fill: d ? 0x6B7A66 : 0xF0EBD0, edge: d ? 0x17191B : 0x8E8A6C),
+                Row(name: "Railway", look: .railway, fill: d ? 0x6E88B4 : 0xB3BCCB, edge: d ? 0x2C3A50 : 0x8B95A6),
                 Row(name: "Path or track", look: .path, fill: d ? 0x7A6950 : 0xA88A5E)]
     }
 

@@ -70,6 +70,12 @@ targets:
       - path: ../web/answers.js          # the quick answers' rules, shared with the web app
         group: Data
         buildPhase: resources
+      - path: ../web/titles.json         # the areas' lettering and the pins, shared with the web app
+        group: Data
+        buildPhase: resources
+      - path: ../web/pins.json
+        group: Data
+        buildPhase: resources
     info:
       path: Sources/App/Info.plist
       properties:
@@ -111,6 +117,8 @@ targets:
       - path: Sources/Map/Coordinates.swift
       - path: Sources/Map/MapOverlay.swift
       - path: Sources/Map/MapLabels.swift
+      - path: Sources/Map/MapPins.swift
+      - path: Sources/Map/MapArt.swift
       - path: Sources/Map/BlipStyle.swift
       - path: Sources/Map/TileImagery.swift
       - path: Sources/Map/TilePlan.swift

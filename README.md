@@ -122,10 +122,11 @@ Code: [MIT](LICENSE). Data: see [DATA_LICENSES.md](DATA_LICENSES.md).
 | `leonida.osm` | The same roads plus rail, every place and landmark as a tagged node, and area boundaries as `boundary=administrative` / `place=region` relations (`name`, OSM tags, `leonida:category`, `leonida:group`), in OpenStreetMap XML, for JOSM, osmium or routing engines (level crossings are nodes shared by the road and the rail) | OSM tags as above |
 | `land.geojson` | Coastline polygons | `area_m2` |
 | `water.geojson` | Water shades (no feature = open sea; 0 = deep channels, darker than the open sea; 1 to 3 = shallows; draw 0, 1, 2, 3, then land) | `depth`, `depth_name` |
-| `landcover.geojson` | Urban ground, street surface (`paved`: streets, yards, plazas and car parks in one, without highways), airport apron, runways, parks and green space, sand | `class` |
+| `landcover.geojson` | Urban ground, street surface (`paved`: streets, yards, plazas and car parks in one, without highways), airport apron, runways, race and dirt tracks (`raceway`), parks and green space, sand. `bare` (mines, tips), `lawn` (golf courses, city parks) and `fairway` lie on top of `park` | `class` |
+| `structures.geojson` | Pipes, conveyors, gantries, boardwalks and platform roofs, which pass over roads and rails | `area_m2` |
 | `piers.geojson` | Piers, jetties and marina fingers (`man_made=pier`): areas and centre lines | `width` (lines) |
 | `aeroways.geojson` | Runway and taxiway centre lines | `aeroway`, `width` |
-| `buildings.geojson` | Building footprints | `area_m2`, `enterable` (true = the in-game map draws the roof in its darker blue, the tone of buildings you can walk into) |
+| `buildings.geojson` | Building footprints and moored ships | `class` (building, ship), `area_m2`, `over_road` (true = a roof above a road), `enterable` (true = the in-game map draws the roof in its darker blue, the tone of buildings you can walk into) |
 | `rails.geojson` | Railway lines | `kind`, `bridge`, `tunnel`, `tracks`, `length_m` |
 | `crossings.geojson` | Level crossings | `railway` |
 | `boundaries.geojson` | Area boundaries at every level: county (`admin_level` 6), municipality (8), neighbourhood (10) and the game's regions; filter by `level` to turn each on or off | `name`, `level`, `admin_level`, `municipality`, `county`, `area_m2` |
@@ -145,17 +146,27 @@ Both apps show the map as 1024-px picture blocks from `tiles/{set}/{z}/{X}_{Y}`:
 | Style (Settings → Map style) | Tiles | What it is |
 |---|---|---|
 | **Game map** (default) | `tiles/game/`, JPEG, zoom 0 to 5 (1 px per game metre), about 18 MB | The in-game map: map tiles from [gtadb.org](https://gtadb.org), CC BY 4.0. They are images of Rockstar Games' in-game map; Rockstar owns the underlying art (see DATA_LICENSES.md). At night the same pictures are shown darker. |
-| **Atlas drawn** | `tiles/day/`, `tiles/night/`, WebP, zoom 0 to 6, about 74 MB | Our own map, pre-rendered from `data/map.json` and `data/vector.json` by `tools/render_tiles.py`. Buildings you can enter are the darker, warmer ones. |
+| **Atlas drawn** | `tiles/day/`, `tiles/night/`, WebP, zoom 0 to 6, about 87 MB | Our own map, pre-rendered from `data/map.json` and `data/vector.json` by `tools/render_tiles.py`. Buildings you can enter are the darker, warmer ones. Ships, race tracks, golf courses and bare ground have colours of their own. The green land has soft hill shading from `data/terrain.bin`. |
 
 Place names, district lines and road shields are drawn over either style by the apps. `rev` in `tiles/index.json` is a hash of each drawn set; the web app puts it in the tile address, so a new render is picked up at once. `tools/game_tiles.py` registers `tiles/game` in the index (sea colour measured from the tiles' outer edge) and makes its two overview levels (z0, z1) from z2. To ship without the game tiles, delete `tiles/game` and the `game` entries in `tiles/index.json`; the apps fall back to Atlas drawn.
+
+### Titles and pins
+
+The ten areas' lettered titles (shown while the map is zoomed out; plain names take over closer in) and the pins are our own drawings, kept as outlines in `web/titles.json` and `web/pins.json`. Both apps read the same two files. To change them, edit `tools/build_titles.py` or `tools/build_pins.py` and run it; a new category needs a drawing in `build_pins.py`, or it gets its group's.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install skia-python
+.venv/bin/python tools/build_titles.py                  # fetches the ten open-licence fonts the first time
+.venv/bin/python tools/build_pins.py sheet.png          # sheet.png: every pin, large and at map size
+```
 
 ### Rebuilding the Atlas drawn tiles
 
 After changing `data/map.json` or `data/vector.json`:
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install skia-python pillow numpy
-.venv/bin/python tools/render_tiles.py 6 day,night     # about 40 seconds
+python3 -m venv .venv && .venv/bin/pip install skia-python pillow numpy scipy
+.venv/bin/python tools/render_tiles.py 6 day,night     # about a minute
 .venv/bin/pip install shapely && .venv/bin/python tools/export_gis.py   # refresh data/gis/
 python3 tools/build_water.py                            # boat-route grid from the coastline
 python3 tools/build_roads.py                            # the app's route network from the roads

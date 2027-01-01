@@ -6,10 +6,10 @@ enum Tone {
     static let blue = Color(hex: 0x3D9BFF), orange = Color(hex: 0xFF9500), green = Color(hex: 0x34C759), purple = Color(hex: 0xC77DEB)
     static let yellow = Color(hex: 0xFFCC00), teal = Color(hex: 0x40C8E0), grey = Color(hex: 0xD1D1D6)
     static let party = [pink, lime, blue, orange, yellow, purple, green]
-    static func item(_ i: MapItem) -> Color { let c = Blip.style(for: i.cat).color; return c == Blip.grey || c == Blip.white ? grey : Color(hex: c) }
+    static func item(_ i: MapItem) -> Color { PinArt.shared.flatMap { $0.fill($0.kind(i.cat)) }.map { Color(cgColor: $0) } ?? grey }
 }
 
-/// The band on top of a card: flat colour with the category's symbol writ large.
+/// The band on top of a card: flat colour with the category's drawing writ large.
 struct GlyphBand: View {
     let tone: Color
     var slug = ""
@@ -17,16 +17,9 @@ struct GlyphBand: View {
     var body: some View {
         ZStack {
             tone
-            glyph.foregroundStyle(.black)
+            BlipView(slug: slug, size: size * 1.9, bare: true)
         }
         .clipped().accessibilityHidden(true)
-    }
-    @ViewBuilder private var glyph: some View {
-        switch Blip.style(for: slug).glyph {
-        case .symbol(let n): Image(systemName: n).font(.system(size: size, weight: .bold))
-        case .text(let t): Text(t).font(.system(size: size * 1.3, weight: .heavy, design: .rounded))
-        case .dot: Image(systemName: "mappin").font(.system(size: size, weight: .bold))
-        }
     }
 }
 

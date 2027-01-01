@@ -109,7 +109,7 @@ struct RunCard: View {
                 let big = type.isAccessibilitySize, side = atlas.low && !atlas.phone && !big ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
                 side {
                 HStack(spacing: 12) {
-                    if !big { ZStack { Tone.item(s); BlipView(style: Blip.style(for: s.cat), size: 34) }
+                    if !big { ZStack { Tone.item(s); BlipView(slug: s.cat, size: 34) }
                     .frame(width: 92, height: 62).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.name).font(.headline).lineLimit(big ? 2 : 1)
@@ -213,7 +213,7 @@ struct NearYou: View {
                     let b = Bearing(from: i, x: me.x, y: me.y)      // from it to you, so turn it round
                     Button { atlas.select(i) } label: {
                         HStack(spacing: 10) {
-                            if !big { BlipView(style: Blip.style(for: i.cat), size: 26).frame(width: 36) }
+                            if !big { BlipView(slug: i.cat, size: 26).frame(width: 36) }
                             VStack(alignment: .leading, spacing: 0) { Text(i.name).lineLimit(big ? 3 : atlas.phone ? 1 : 2); Text(big ? b.distance : i.catName).font(.caption).foregroundStyle(.secondary) }
                             Spacer(minLength: 4)
                             if !big { Text(b.distance).monospacedDigit().foregroundStyle(.secondary) }

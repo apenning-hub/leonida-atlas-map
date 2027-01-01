@@ -155,7 +155,7 @@ struct FiltersView: View {
             Button { atlas.toggle(c.slug) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: on ? "eye.fill" : "eye.slash").contentTransition(.symbolEffect(.replace)).frame(minWidth: 24).foregroundStyle(on ? Color.accentColor : .secondary)
-                    BlipView(style: Blip.style(for: c.slug), size: 24).scaleEffect(on ? 1.18 : 1).animation(.spring(duration: 0.35, bounce: 0.6), value: on)
+                    BlipView(slug: c.slug, size: 24).scaleEffect(on ? 1.18 : 1).animation(.spring(duration: 0.35, bounce: 0.6), value: on)
                     Side {
                         Text(c.name).fontWeight(on ? .semibold : .regular).spread()
                         Text("\(atlas.counts[c.slug]?.total ?? 0)").foregroundStyle(.secondary).monospacedDigit()
@@ -239,7 +239,7 @@ struct ChecklistView: View {
     private func row(_ name: String, note: String?, slug: String?, found: Int, total: Int, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
             HStack(spacing: 10) {
-                if let slug { BlipView(style: Blip.style(for: slug), size: 24) }
+                if let slug { BlipView(slug: slug, size: 24) }
                 Side {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(name)
@@ -337,7 +337,7 @@ struct CategoryList: View {
         let ticks = atlas.data?.counts(category.slug) ?? false
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                BlipView(style: Blip.style(for: category.slug), size: 34)
+                BlipView(slug: category.slug, size: 34)
                 VStack(alignment: .leading) {
                     Text(category.name).font(.title2.bold())
                     Text(ticks ? "\(atlas.counts[category.slug]?.found ?? 0) of \(items.count) found" : "\(items.count) places").foregroundStyle(.secondary)
@@ -427,9 +427,9 @@ struct SearchView: View {
     @ViewBuilder private func hit(_ h: AtlasData.Hit) -> some View {
         let go = { withAnimation(.snappy) { atlas.pick(h) } }
         switch h {
-        case .kind(let c): row(c.name, "\(atlas.data?.itemsByCat[c.slug]?.count ?? 0) places", go) { BlipView(style: Blip.style(for: c.slug), size: 24) }
+        case .kind(let c): row(c.name, "\(atlas.data?.itemsByCat[c.slug]?.count ?? 0) places", go) { BlipView(slug: c.slug, size: 24) }
         case .area(let a): row(a, "Area", go) { Image(systemName: "map").foregroundStyle(.secondary) }
-        case .place(let i): row(i.name, i.catName + (i.whereabouts.isEmpty ? "" : " · " + i.whereabouts), go) { BlipView(style: Blip.style(for: i.cat), size: 24) }
+        case .place(let i): row(i.name, i.catName + (i.whereabouts.isEmpty ? "" : " · " + i.whereabouts), go) { BlipView(slug: i.cat, size: 24) }
         }
     }
 

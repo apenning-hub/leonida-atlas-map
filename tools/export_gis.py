@@ -61,8 +61,11 @@ write("water", [poly_feature(p, {"class": "water", "depth": DEPTH[k][0], "depth_
                 for k in ("deep", "depth1", "depth2", "depth3") for p in m["surface"].get(k, [])],
       "Water shades. No feature = open sea. depth 0 = deep channels (darker than the open sea); 1 to 3 = shallows, lighter towards land. "
       "Bands 1 to 3 nest and include the land they surround, so draw 0, 1, 2, 3, then land.")
-write("landcover", [poly_feature(p, {"class": k}) for k in ("urban", "paved", "apron", "runway", "park", "sand") for p in m["surface"].get(k, [])],
-      "Land cover: urban ground, street surface (paved: streets, yards, plazas and car parks in one, without highways), airport apron, runways, parks and green space, sand and beaches")
+write("landcover", [poly_feature(p, {"class": k}) for k in ("urban", "paved", "apron", "runway", "raceway", "park", "bare", "lawn", "fairway", "sand") for p in m["surface"].get(k, [])],
+      "Land cover: urban ground, street surface (paved: streets, yards, plazas and car parks in one, without highways), airport apron, runways, race and dirt tracks, parks and green space, sand and beaches. "
+      "bare (brown-olive ground of mines and tips), lawn (golf courses, city parks) and fairway lie on top of park, which keeps its whole extent: draw them after it")
+write("structures", [poly_feature(p, {"class": "structure"}) for p in m["surface"].get("structure", [])],
+      "Long narrow structures: pipes, conveyors, gantries, boardwalks, platform roofs. They pass over roads and rails")
 PIERW = dict(zip(range(len(m["roads"].get("pier", []))), m.get("widths", {}).get("pier", [])))
 write("piers", [poly_feature(p, {"man_made": "pier"}) for p in m["surface"].get("pier", [])]
       + [{"type": "Feature", "properties": {"man_made": "pier", "width": PIERW.get(j), "length_m": round(LineString(np.asarray(a).reshape(-1, 2)).length * 32, 1)},
@@ -76,8 +79,11 @@ write("aeroways", [{"type": "Feature", "properties": {"aeroway": c, "width": (m.
                    for c in AEROW for j, a in enumerate(m["roads"].get(c, [])) if len(a) >= 4],
       "Runway and taxiway centre lines (aeroway=*), not part of the road network")
 ENTER = set(m.get("enterable", []))
-write("buildings", [poly_feature(p, {"class": "building", "enterable": j in ENTER}) for j, p in enumerate(m["surface"]["building"])],
-      "Building footprints. enterable = the in-game map paints the roof in its darker blue: buildings you can walk into")
+FOOT = STRtree([Polygon(b[0]) for b in m["surface"]["building"]])      # map.json "ships", "canopies": a point in each such footprint
+SHIPS, ABOVE = ({int(i) for at in m.get(k, []) for i in FOOT.query(Point(at), predicate="within")} for k in ("ships", "canopies"))
+write("buildings", [poly_feature(p, {"class": "ship" if j in SHIPS else "building", "enterable": j in ENTER, **({"over_road": True} if j in ABOVE else {})}) for j, p in enumerate(m["surface"]["building"])],
+      "Building footprints and moored ships (class = building or ship). enterable = the in-game map paints the roof in its darker blue: buildings you can walk into. "
+      "over_road = a roof above a road: toll plazas, petrol stations, gates")
 
 # Road network, OSM style: one centre line per road, highway=* tags, split at junctions (shared from/to nodes) and at bridge
 # ends. A motorway is two one-way lines, one per carriageway, drawn in the direction of travel (right-hand traffic); ramps
@@ -183,7 +189,7 @@ for li, ((c, g, w), ds, tn, ow, kd) in enumerate(zip(lines, cuts, tunnels, onewa
         else: br, lay = False, 0
         pieces.append((c, w, list(seg.coords), br, ow, lay, kd))
 for c, w, p, br, ow, lay, kd in pieces:
-    hw, sf = OSM[c]
+    hw, sf = OSM["raceway" if kd == "raceway" else c]
     props = {"highway": hw, "surface": sf, "width": w, "length_m": round(LineString(p).length * 32, 1),
              "bridge": "yes" if br is True else None, "tunnel": "yes" if br == "tunnel" else None, "layer": lay, "oneway": "yes" if ow else "no",
              **KIND.get(kd, {}), "from_node": node(p[0]), "to_node": node(p[-1])}
@@ -292,7 +298,7 @@ for c, w, p, br, ow, lay, kd in pieces:
         if not refs or refs[-1] != r: refs.append(r)
     if len(refs) >= 2: ways.append((refs, c, w, br, ow, lay, kd))
 for i, (refs, c, w, br, ow, lay, kd) in enumerate(ways):
-    hw, sf = OSM[c]
+    hw, sf = OSM["raceway" if kd == "raceway" else c]
     tags = {"highway": hw, "surface": sf, "width": str(w), "oneway": "yes" if ow else "no", **KIND.get(kd, {})}
     if br == "tunnel": tags.update(tunnel="yes", layer=str(lay or -1))
     elif br: tags.update(bridge="yes", layer=str(lay or 1))
