@@ -32,15 +32,15 @@ export function start({art, store, cards, mapReady, pictures, palms, go, room}) 
   const ready = url => { const i = new Image(); i.src = url; return i.decode(); }, load = (...names) => Promise.all(names.map(n => ready(`${art}art/${n}.webp`)));
 
   /* Cal at the top of the empty chat; a tap gets another theory out of him */
-  const card = el(`<button type="button" class="calcard"><span class="calsay"><b>Cal Hampton</b><span class="calline"></span><small>Only joking. Tap for more.</small></span><img data-src="${art}art/cal.webp" alt="" width="1000" height="915"></button>`), line = card.querySelector(".calline");
+  const card = el(`<button type="button" class="calcard"><span class="calsay"><b>Cal Hampton</b><span class="calline" aria-live="polite"></span><small>Only joking. Tap for more.</small></span><img data-src="${art}art/cal.webp" alt="" width="1000" height="915"></button>`), line = card.querySelector(".calline");
   line.textContent = next("hello"); card.onclick = () => { line.textContent = next("poke"); card.classList.remove("poked"); void card.offsetWidth; card.classList.add("poked"); };
-  /* six postcards, tossed on the table */
+  /* six postcards, tossed on the table below the suggestions, which stay within reach on a phone */
   const post = el(`<div class="postcards" role="group" aria-label="Postcards: go to an area">${cards.map((c, i) => `<button type="button" aria-label="Go to ${c.name}" style="--tilt:${TILT[i % 6]}deg;--n:${i}"><img data-src="${art}art/post-${c.id}.webp" alt="" width="1000" height="666"></button>`).join("")}</div>`);
   [...post.children].forEach((b, i) => b.onclick = () => { go(cards[i]); toss(cards[i]); });
+  const clear = () => { const P = $("#panel").getBoundingClientRect(); return P.top < innerHeight / 2 && P.height > innerHeight * .8 && P.left < 20 && P.width < innerWidth * .6 ? P.right + "px" : 0; }; // where the map begins when the panel stands beside it
   function toss(c) { // the one you picked flips up over the map, which is already on its way
-    if (still()) return; const t = el(`<div class="toss" aria-hidden="true"><img src="${art}art/post-${c.id}.webp" alt=""></div>`), P = $("#panel").getBoundingClientRect(), beside = P.height > innerHeight * .8 && P.left < 20 && P.width < innerWidth * .6;
-    t.style.left = beside ? P.right + "px" : 0; $(".app").append(t); setTimeout(() => brief(t, 1500)); }
-  $("#installHint").after(card, post);
+    if (still()) return; const t = el(`<div class="toss" aria-hidden="true"><img src="${art}art/post-${c.id}.webp" alt=""></div>`); t.style.left = clear(); $(".app").append(t); setTimeout(() => brief(t, 1500)); }
+  $("#chips")?.previousElementSibling.before(card); $("#chips")?.after(post); // no suggestions: a question was asked before this was here
   pictures.then(() => { for (const n of [card, post]) for (const i of n.querySelectorAll("img")) ready(i.dataset.src).then(() => i.src = i.dataset.src, () => {}); }); // hidden until they are here (style.css)
 
   /* after an answer, now and then: the first one, then every third */
@@ -60,8 +60,8 @@ export function start({art, store, cards, mapReady, pictures, palms, go, room}) 
   function passed(title, what, kind) {
     if (!on) return; const say = () => on && sail(next("complete")); if (still()) return say();
     const who = kind === "vehicle" ? "wheels" : "couple";
-    load(who).catch(() => {}).then(() => { const b = el(`<div class="passed" role="status"><img src="${art}art/${who}.webp" alt=""><p><b></b><span></span></p></div>`);
-      b.querySelector("b").textContent = title; b.querySelector("span").textContent = what; const up = room(); b.style.bottom = (up || 0) + "px"; $(".app").append(b); setTimeout(() => brief(b, 3200), 400); setTimeout(say, 2600); }); // the tap that ticked the last one doesn't end it
+    load(who).catch(() => {}).then(() => { if (!on) return; const b = el(`<div class="passed" role="status"><img src="${art}art/${who}.webp" alt=""><p><b></b><span></span></p></div>`);
+      b.querySelector("b").textContent = title; b.querySelector("span").textContent = what; const up = room(); b.style.bottom = (up || 0) + "px"; b.style.left = clear(); $(".app").append(b); setTimeout(() => brief(b, 3200), 400); setTimeout(say, 2600); }); // the tap that ticked the last one doesn't end it
   }
 
   /* palms that part as the map opens: once a visit, only if their pictures are on this device already, and the map works under them all the while */

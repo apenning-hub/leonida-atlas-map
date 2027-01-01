@@ -298,6 +298,7 @@ const mapReady = new Promise(r => map.once("load", r));
 // the fan art waits its turn: pics.json comes after the map, pictures after the places; from the second visit on all of it is on this device and comes at once
 const kept = !!navigator.serviceWorker?.controller;
 const art = ICONS ? (kept ? Promise.resolve() : mapReady).then(() => loadJSON(ART + "pics.json")).then(p => PICS = p).catch(() => null) : Promise.resolve(null);
+if (ICONS && store.get("cal") !== "off") $("#chips").previousElementSibling.insertAdjacentHTML("beforebegin", `<div id="calsoon"></div>`); // Cal's place above the suggestions, kept from the start so they don't move when he comes
 
 /* ---------- pins: pins.json, drawn by tools/build_pins.py and shared with the Apple app ---------- */
 let pins = null; // set before the first one is drawn; without the file every place gets a plain dot
@@ -1248,7 +1249,7 @@ $("#installX").onclick = () => { $("#installHint").hidden = true; store.set("ins
 /* ---------- Cal, the postcards and the rest of the fun, with the fan art only ---------- */
 art.then(p => p && import("./fun.js")).then(m => { fun = m?.start({art: ART, store, cards: CARDS, mapReady, palms: kept && known, pictures: kept ? mapReady : dataReady,
   go: async c => { if (narrow.matches && !side.matches) sheet("peek"); if (await dataReady) fitDistrict(c.show, {maxZoom: 10.3, duration: 1600}); }, // far enough out to read the lettering
-  room: () => narrow.matches && !side.matches ? detent === "full" ? null : $("#panel").offsetHeight - sheetY(detent) : 0}); }).catch(e => console.warn(e)); // how much of the bottom of the map the sheet covers; null: all of it
+  room: () => narrow.matches && !side.matches ? detent === "full" ? null : $("#panel").offsetHeight - sheetY(detent) : 0}); }).catch(e => console.warn(e)).then(() => $("#calsoon")?.remove()); // room: how much of the bottom of the map the sheet covers; null: all of it
 
 /* ---------- boot: the map first, the places when they arrive ---------- */
 mapReady.then(() => {
