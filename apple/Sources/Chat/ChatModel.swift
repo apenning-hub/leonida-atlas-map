@@ -2,19 +2,6 @@ import Accessibility
 import Foundation
 import Observation
 
-struct ChatMessage: Identifiable, Equatable {
-    enum Role { case user, assistant }
-    let id = UUID()
-    let role: Role
-    var text: String
-    var streaming = false
-    var cards: [MapItem] = []        // the places just pinned, as cards under the answer
-    var trip: Trip?
-    var refs: [String] = []          // the places a quick answer named, whose names can be tapped
-    var chips: [String] = []         // things to say next
-    var note: String?                // what went wrong with the chosen engine, if anything
-}
-
 @MainActor @Observable
 final class ChatModel {
     var messages: [ChatMessage] = []
@@ -92,6 +79,7 @@ final class ChatModel {
         messages.append(ChatMessage(role: .user, text: text))
         messages.append(ChatMessage(role: .assistant, text: "", streaming: true))
         busy = true
+        atlas.cal.hush()
         Task { await respond(to: text) }
     }
 
@@ -112,12 +100,16 @@ final class ChatModel {
         }     // answered on the map
         if atlas.layer.fitID != was { messages[i].cards = Array(atlas.layer.items.prefix(12)) }
         if messages[i].trip != nil { messages[i].cards = [] }
+        if joking, i > 0 { messages[i].joke(atlas.cal, to: messages[i - 1].text); if let a = messages[i].aside { atlas.cal.speak(a) } }
         if let o = offer { messages[i].trip = o; offer = nil }
         if atlas.layer.fitID != was, messages[i].trip == nil { if let f = atlas.layer.items.first { focus = Spot(f) }; options = atlas.layer.items }
         if messages[i].chips.isEmpty, atlas.layer.fitID != was { messages[i].chips = atlas.layer.items.count > 1 ? ["Which is closest?", "Start a run"] : atlas.layer.items.isEmpty ? [] : ["How far is it?", "What’s near it?"] }
     }
 
+    /// Whether Cal may add something under this answer: only when a question was really answered.
+    @ObservationIgnored private var joking = false
     private func respond(to text: String) async {
+        joking = false
         let was = atlas.layer.fitID
         defer { busy = false; finish(since: was) }
         guard let data = await atlas.waitUntilLoaded() else {
@@ -136,6 +128,7 @@ final class ChatModel {
         }
         // nor does anything worked out from the data: distances, drive times, "nearest", missables, progress, "where are the…"
         let quick = atlas.quickAnswer(text)
+        joking = !quick.asks && quick.way != nil || settings.kind != .quick
         var note: String?
         let kind = settings.kind
         if kind != .quick, !quick.sure {

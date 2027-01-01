@@ -33,6 +33,7 @@ struct SettingsView: View {
                 case .openai: openaiSection
                 case .local: localSection
                 }
+                if Fanart.shared.hasArt { calSection }
                 aboutSection
             }
             .formStyle(.grouped)
@@ -183,6 +184,16 @@ struct SettingsView: View {
         .padding(.vertical, 4)
     }
 
+    // MARK: Cal
+
+    private var calSection: some View {
+        @Bindable var cal = atlas.cal
+        return Section {
+            Toggle("Cal", isOn: $cal.on)
+            Toggle("Cal Talks Out Loud", isOn: $cal.aloud).disabled(!cal.on)
+        } header: { Text("Cal") } footer: { Text("Cal says hello, has theories, and sometimes adds something under an answer. That’s always a joke, in a yellow bubble of his own, never part of the answer.") }
+    }
+
     // MARK: about
 
     private var aboutSection: some View {
@@ -190,8 +201,15 @@ struct SettingsView: View {
             Text("Unofficial fan project. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.").font(.callout)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Data credits").font(.callout.weight(.semibold))
-                Text("Places and roads: Open GTA 6 Map (github.com/fbritoferreira/gta6), CC BY 4.0.\nDistrict outlines and landmarks: gtadb.org.\nGame map tiles: gtadb.org, CC BY 4.0 (images of Rockstar Games' in-game map; Rockstar owns the underlying art).\nMissables: compiled from public guides, CC BY 4.0, with sources linked on each entry.")
+                Text("Places and roads: Open GTA 6 Map (github.com/fbritoferreira/gta6), CC BY 4.0.\nDistrict outlines and landmarks: gtadb.org. Hills: Elevation, gtadb.org, CC BY 4.0.\nGame map tiles: gtadb.org, CC BY 4.0 (images of Rockstar Games' in-game map; Rockstar owns the underlying art).\nMissables: compiled from public guides, CC BY 4.0, with sources linked on each entry.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if !Fanart.shared.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Artwork").font(.callout.weight(.semibold))
+                    Text("The postcards and their lettering, Cal and the other characters, the game’s map icons, and the pictures of cars, weapons and animals are © Rockstar Games / Take-Two Interactive. They’re used here without a licence, for fun, in a free, unofficial fan project. Copies from gtabase.com.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Button("Show the Welcome Again") { dismiss(); atlas.showWelcome = true }
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

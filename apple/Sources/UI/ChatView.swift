@@ -13,6 +13,7 @@ struct ChatView: View {
                     if chat.messages.isEmpty { emptyState }
                     ForEach(chat.messages) { m in
                         MessageRow(message: m, name: { atlas.data?.itemByRef[$0]?.name }).id(m.id).transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: m.role == .user ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .opacity))
+                        if let a = m.aside, !m.streaming { CalAside(text: a).transition(.scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity)) }
                         if let n = m.note, !m.streaming { Label(n, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
                         if !m.streaming, let t = m.trip { TripCard(atlas: atlas, trip: t).background(.quaternary, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity)) }
                         if !m.streaming, !m.cards.isEmpty { CardStrip(atlas: atlas, message: m).transition(.move(edge: .trailing).combined(with: .opacity)) }
@@ -20,7 +21,7 @@ struct ChatView: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
-                .animation(.spring(duration: 0.4, bounce: 0.25), value: chat.messages.map { $0.id.uuidString + String($0.cards.count + $0.chips.count) + ($0.trip?.id.uuidString ?? "") })
+                .animation(.spring(duration: 0.4, bounce: 0.25), value: chat.messages.map { $0.id.uuidString + String($0.cards.count + $0.chips.count + ($0.aside == nil ? 0 : 1)) + ($0.trip?.id.uuidString ?? "") })
             }
             .scrollDismissesKeyboard(.interactively)
             // an answer is read from its question down; a long one would otherwise end up scrolled past
@@ -68,6 +69,8 @@ struct ChatView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if atlas.cal.here { CalCard(cal: atlas.cal, small: atlas.low || atlas.phone) }
+            if Fanart.shared.hasArt { PostcardRow(atlas: atlas) }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Ask anything about Leonida").font(.title3.bold())
                 Text("The answer lands on the map. Try one:").foregroundStyle(.secondary)
@@ -123,7 +126,7 @@ struct CardStrip: View {
                 ForEach(message.cards) { i in
                     Button { atlas.select(i) } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            GlyphBand(tone: Tone.item(i), slug: i.cat).frame(width: 148, height: 72).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            PictureBand(item: i).frame(width: 148, height: 72).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             Text(i.name).font(.callout.weight(.semibold)).lineLimit(1)
                             Text(i.district.isEmpty ? i.catName : i.district).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }

@@ -109,7 +109,7 @@ struct RunCard: View {
                 let big = type.isAccessibilitySize, side = atlas.low && !atlas.phone && !big ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 10))
                 side {
                 HStack(spacing: 12) {
-                    if !big { ZStack { Tone.item(s); BlipView(slug: s.cat, size: 34) }
+                    if !big { Group { if Fanart.shared.sticker(s.ref) != nil { PictureBand(item: s, margin: 4) } else { ZStack { Tone.item(s); BlipView(slug: s.cat, size: 34) } } }
                     .frame(width: 92, height: 62).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.name).font(.headline).lineLimit(big ? 2 : 1)

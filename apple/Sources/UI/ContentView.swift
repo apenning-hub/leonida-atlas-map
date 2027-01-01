@@ -29,11 +29,12 @@ struct ContentView: View {
                 if Self.touch { statusFade(w.safe.top) }
                 if p.wide { sidebar(p) } else { sheet(p) }
                 if let done = atlas.passed {
-                    PassedBanner(passed: done).id(done.id).transition(.opacity)
+                    PassedBanner(passed: done, room: p.size.width - (p.wide && atlas.panelShown ? side(p) + 12 : 0)).id(done.id).transition(.opacity)
                         .padding(.leading, p.wide && atlas.panelShown ? side(p) + 12 : 0)
                         .padding(.bottom, !p.wide && atlas.panelShown ? ScreenPlan.tabs + p.sheet(tall: false) + ScreenPlan.gap : 0)
                 }
             }
+            .overlay { if Fanart.shared.hasArt, !MapStats.on { Palms() } }
             .onChange(of: p, initial: true) { _, p in if atlas.low != p.low { atlas.low = p.low }; if atlas.phone != p.phone { atlas.phone = p.phone } }
         }
         .background {

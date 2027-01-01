@@ -76,6 +76,13 @@ targets:
       - path: ../web/pins.json
         group: Data
         buildPhase: resources
+    # Rockstar's art (fanart/README.md): in a folder of its own, and the app works without it, so nothing may need it to be there
+    postBuildScripts:
+      - name: Copy fan art
+        basedOnDependencyAnalysis: false
+        script: |
+          to="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/fanart"
+          if [ -d "$SRCROOT/../fanart" ]; then rsync -a --delete --exclude .DS_Store "$SRCROOT/../fanart/" "$to/"; else rm -rf "$to"; fi
     info:
       path: Sources/App/Info.plist
       properties:
@@ -130,6 +137,9 @@ targets:
       - path: Sources/Data/Roads.swift
       - path: Sources/Data/Tour.swift
       - path: Sources/Data/Finder.swift
+      - path: Sources/Data/Fanart.swift
+      - path: Sources/Chat/Cal.swift
+      - path: Sources/Chat/ChatMessage.swift
       - path: Sources/UI/ScreenPlan.swift
       - path: Sources/Chat/QuickAnswers.swift
       - path: ../data/roadworks.json

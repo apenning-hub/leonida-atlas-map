@@ -92,6 +92,9 @@ final class AtlasModel {
     func mapCentre() -> CGPoint { mapView().0 }
 
     // flourishes
+    let cal = Cal()
+    /// The postcard on its way across the screen.
+    private(set) var postcard: Region?
     var passed: Passed?
     var showSettings = false
     var showWelcome = UserDefaults.standard.object(forKey: "welcomed") == nil
@@ -118,7 +121,9 @@ final class AtlasModel {
             case "tour": let c = args.string(forKey: "set") ?? "flamingo"; let cs = c.split(separator: ",").map(String.init); if cs.count > 1 { speedrun(kinds: cs) } else { speedrun(d.categoryBySlug[c]?.name ?? c, items(in: c), keep: args.string(forKey: "keep").flatMap { Int($0) }) }
             case "lasso": circling = true
             case "trip": Task { try? await Task.sleep(for: .seconds(2)); me = CGPoint(x: -2300, y: -6000); chat.send(args.string(forKey: "say") ?? "nearest ammu-nation") }
-            case "passed": Task { try? await Task.sleep(for: .seconds(2)); pass("run passed", "7 of 7 found") }
+            case "passed": Task { try? await Task.sleep(for: .seconds(2)); pass("run passed", "7 of 7 found"); cal.say(.done, after: Self.banner) }
+            case "visit": Task { try? await Task.sleep(for: .seconds(2)); if let r = Region.all.first(where: { $0.id == args.string(forKey: "set") }) { visit(r) } }
+            case "settings": showSettings = true
             case "me": me = CGPoint(x: 0, y: 0)
             default: break
             }
@@ -207,10 +212,19 @@ final class AtlasModel {
 
     // MARK: flourishes
 
+    /// Goes to a region, with its postcard tossed up on the way.
+    func visit(_ r: Region) {
+        show(MapLayer(title: r.name, items: [], highlight: r.sections.flatMap { data?.sectionNames(matching: $0) ?? [] }))
+        selected = nil
+        postcard = r
+        Task { try? await Task.sleep(for: .seconds(1.7)); if postcard == r { postcard = nil } }
+    }
+
+    private static let banner = 3.4        // seconds
     func pass(_ title: String, _ note: String) {
         let p = Passed(title: title, note: note)
         withAnimation { passed = p }
-        Task { try? await Task.sleep(for: .seconds(3.4)); if passed == p { withAnimation(.easeOut(duration: 0.5)) { passed = nil } } }
+        Task { try? await Task.sleep(for: .seconds(Self.banner)); if passed == p { withAnimation(.easeOut(duration: 0.5)) { passed = nil } } }
     }
 
     // MARK: finding your way
@@ -316,6 +330,7 @@ final class AtlasModel {
     func startRace(_ t: Trip) {
         go(t)
         withAnimation(.spring(duration: 0.4, bounce: 0.3)) { race = Race(trip: t, start: .now) }
+        cal.hush()
     }
     func endRace(there: Bool) {
         guard let r = race else { return }
@@ -341,7 +356,7 @@ final class AtlasModel {
             pass("run passed", !all ? "\(r.stops.filter { found.contains($0.ref) }.count) of \(r.stops.count) in \(Run.clock(took))" : was.map { took < $0 ? "\(Run.clock(took)), a new best" : "\(Run.clock(took)); your best is \(Run.clock($0))" } ?? Run.clock(took))
         } else if r.done, by > 0 {
             let got = r.stops.filter { found.contains($0.ref) }.count
-            if got > 0 { pass("run passed", "\(got) of \(r.stops.count) found") }
+            if got > 0 { pass("run passed", "\(got) of \(r.stops.count) found"); cal.say(.done, after: Self.banner) }
         }
         runFly()
     }
@@ -425,7 +440,7 @@ final class AtlasModel {
         if hideFound { rebuild() }
         if on, refs.count == 1 {
             let whole = counts.first { c in c.value.total > 1 && c.value.found == c.value.total && (was[c.key]?.found ?? 0) < c.value.total && data?.counts(c.key) == true }
-            if let w = whole, let c = data?.categoryBySlug[w.key] { pass("all found", c.name) }
+            if let w = whole, let c = data?.categoryBySlug[w.key] { pass("all found", c.name); cal.say(.complete, after: Self.banner) }
         }
     }
 

@@ -164,12 +164,12 @@ final class GameMapView: PlatformView {
         sectionCount = s.count
         store.setDistricts(s)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let plan = LabelPlan(MapLabel.all((MapOverlay.shared?.names ?? []), s, landmarks))
+            let plan = LabelPlan(MapLabel.all((MapOverlay.shared?.names ?? []) + Region.areas(), s, landmarks))
             await self?.setNames(plan)
         }
     }
     private func setNames(_ p: LabelPlan) { p.lettered = lettered; names.plan = p; regroup() }
-    /// The areas' lettered titles, or their plain names while an answer's places or a route are on the map.
+    /// The areas' lettered titles, or their plain names while filters, an answer's places or a route are on the map.
     private var lettered = true
     func setLettered(_ on: Bool) {
         if on == lettered { return }
@@ -309,6 +309,7 @@ final class GameMapView: PlatformView {
     func setItems(_ new: [MapItem]) {
         items = new
         arriving = true
+        stickers = Stickers.room(new); wearing = []
         predraw(Set(new.map(\.cat)).filter { blips[$0] == nil })
         regroup()
     }
@@ -436,6 +437,12 @@ final class GameMapView: PlatformView {
                 car.add(a, forKey: "drive")
             }
             if car.contents == nil, let i = image(CarDot()) { car.contents = i; car.bounds = CGRect(x: 0, y: 0, width: 26, height: 26); car.anchorPoint = CGPoint(x: 0.5, y: 0.5) }
+            if let f = Fanart.shared.ride { Task { @MainActor [weak self] in
+                guard let i = await Fanart.shared.load(f, px: 200), let self, tripID == t?.id else { return }
+                CATransaction.begin(); CATransaction.setDisableActions(true)
+                car.contents = i; car.bounds = CGRect(origin: .zero, size: Stickers.size(i, 54)); car.anchorPoint = CGPoint(x: 0.5, y: 0.7)
+                CATransaction.commit()
+            } }
         }
         redraw()
     }
@@ -622,28 +629,58 @@ final class GameMapView: PlatformView {
         if let r = p.item?.ref, r == selected || stops[r] != nil { return faded.contains(r) ? 0.35 : 1 }
         return (p.item.map { faded.contains($0.ref) } == true ? 0.35 : 1) * (under ? 0.3 : 1)
     }
-    /// What a pin looks like: a numbered group or a blip.
+    /// The cars to collect that have a sticker, and how far out (game units per point) each has room to wear it.
+    private var stickers: [String: CGFloat] = [:]
+    private var wearing: Set<String> = []
+    /// Puts a car's sticker on once the map is close enough, and takes it off again. Returns whether that changed anything.
+    private func wear(_ p: MapPin) -> Bool {
+        guard let r = p.item?.ref, let room = stickers[r] else { return false }
+        let has = wearing.contains(r), want = camera.units < room * (has ? 1.06 : 1)      // not on and off at the very edge
+        if want == has { return false }
+        if want { wearing.insert(r) } else { wearing.remove(r) }
+        return true
+    }
+    /// What a pin looks like: a numbered group, a blip, or a sticker of the thing itself for the chosen place and, close up, the cars.
     private func dress(_ l: CALayer, _ p: MapPin) {
         let on = p.item != nil && p.item?.ref == selected, n = p.item.flatMap { stops[$0.ref] }
+        if let r = p.item?.ref, on || wearing.contains(r), let f = Fanart.shared.sticker(r) {
+            if let i = Fanart.shared.cached(f, px: Stickers.pixels) {
+                l.minificationFilter = .trilinear; l.opacity = strength(p, false); l.contents = i
+                l.bounds = CGRect(origin: .zero, size: Stickers.size(i, on ? 112 : Stickers.width))
+                l.zPosition = on ? 3 : n != nil ? 2 : -0.5       // under the pins, so that none is hidden
+                number(l, p, n)
+                return
+            }
+            Task { @MainActor [weak self, weak l] in          // until it's decoded, the pin it always had
+                guard await Fanart.shared.load(f, px: Stickers.pixels) != nil, let self, let l, let i = pinLayers.first(where: { $0.value === l })?.key, pins[i].item?.ref == r, r == selected || wearing.contains(r) else { return }
+                CATransaction.begin(); CATransaction.setDisableActions(true); dress(l, pins[i]); CATransaction.commit()
+                if !still { Self.spring(l, from: 0.5) }
+                redraw()
+            }
+        }
         l.minificationFilter = .trilinear
         l.opacity = strength(p, false)
         l.zPosition = on ? 3 : n != nil ? 2 : p.item == nil ? 1 : 0
         let d: CGFloat = on ? 36 : p.radius * 2
         l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
         l.contents = p.item.map { blip($0.cat) } ?? cluster(p.items.count, small: p.radius < 16)
+        number(l, p, n)
+    }
+    /// A stop's number next to its pin.
+    private func number(_ l: CALayer, _ p: MapPin, _ n: Int?) {
         if n == nil, l.sublayers == nil { return }
         l.sublayers = nil
         if let n {
             let b = CALayer(); b.actions = Self.still
             b.contents = stopNumber(n); b.bounds = CGRect(x: 0, y: 0, width: 19, height: 19)
-            l.addSublayer(b); place(b, p, d); l.zPosition += 0.9 - 0.01 * CGFloat(min(n, 80))
+            l.addSublayer(b); place(b, p, l.bounds.size); l.zPosition += 0.9 - 0.01 * CGFloat(min(n, 80))
         }
     }
     // where each stop's number sits next to its pin, worked out again when the zoom crosses a step; nil when it has to wait for a closer look
     private var stopLevel: Int?, stopAt: [String: CGSize?] = [:]
-    private func place(_ b: CALayer, _ p: MapPin, _ d: CGFloat) {
+    private func place(_ b: CALayer, _ p: MapPin, _ d: CGSize) {
         guard let r = p.item?.ref, let o = stopAt[r, default: CGSize(width: 10.5, height: -10.5)] else { b.isHidden = true; return }
-        b.isHidden = false; b.position = CGPoint(x: d / 2 + o.width, y: d / 2 + o.height)
+        b.isHidden = false; b.position = CGPoint(x: d.width / 2 + o.width, y: d.height / 2 + o.height)
     }
     private func placeStops(_ s: CGSize) {
         let level = Int((log2(camera.units) * 4).rounded())
@@ -651,7 +688,7 @@ final class GameMapView: PlatformView {
         stopLevel = level
         let order = pins.filter { $0.item.map { stops[$0.ref] != nil } == true }.sorted { stops[$0.item!.ref]! < stops[$1.item!.ref]! }
         stopAt = Dictionary(zip(order.map { $0.item!.ref }, StopNumbers.offsets(order.map { camera.screen($0.at, in: s) }, side: 19, pin: 26))) { a, _ in a }
-        for (i, l) in pinLayers { if let b = l.sublayers?.first { place(b, pins[i], l.bounds.width) } }
+        for (i, l) in pinLayers { if let b = l.sublayers?.first { place(b, pins[i], l.bounds.size) } }
     }
     private func stopNumber(_ n: Int) -> CGImage? { cluster(n, side: 19, ring: CGColor(gray: 1, alpha: 1), fill: CGColor(srgbRed: 0, green: 0.44, blue: 0.94, alpha: 1), text: CGColor(gray: 1, alpha: 1)) }
 
@@ -672,6 +709,7 @@ final class GameMapView: PlatformView {
                 continue
             }
             let at = camera.screen(p.at, in: s), seen = strength(p, areas.contains { $0.insetBy(dx: -4, dy: -3).contains(at) })
+            if wear(p), let l = pinLayers[i] { dress(l, p); if !still { Self.spring(l, from: 0.5) } }
             let l = pinLayers[i] ?? {
                 let n = spare.popLast() ?? { let c = CALayer(); c.actions = Self.still; pinHost.addSublayer(c); return c }()
                 n.removeAllAnimations()
@@ -725,7 +763,9 @@ final class GameMapView: PlatformView {
     }()
 
     private func tapped(_ at: CGPoint) {
-        let hit = pinLayers.map { (pins[$0.key], hypot($0.value.position.x - at.x, $0.value.position.y - at.y)) }.filter { $0.1 < 24 }.min { $0.1 < $1.1 }
+        // a sticker is bigger than a finger, so anywhere on it will do
+        let hit = pinLayers.filter { k, l in let d = l.bounds.width; return hypot(l.position.x - at.x, l.position.y - at.y) < 24 || d > 48 && l.frame.contains(at) }
+            .map { (pins[$0.key], hypot($0.value.position.x - at.x, $0.value.position.y - at.y)) }.min { $0.1 < $1.1 }
         guard let p = hit?.0 else { onSelect(nil); return }
         choose(p)
     }
@@ -1098,6 +1138,7 @@ struct MapCommand: Equatable {
 struct AtlasMapView: PlatformRepresentable {
     var layer: MapLayer
     var shown: [MapItem]        // result pins plus the switched-on filters
+    var filtered: Bool          // a filter is on
     var shownID: UUID
     var faded: Set<String>      // refs already found
     var selected: String?
@@ -1141,7 +1182,7 @@ struct AtlasMapView: PlatformRepresentable {
         m.onSelect = onSelect
         m.setInsets(insets)
         if c.shownID != shownID { c.shownID = shownID; m.setItems(shown); m.setStops(layer.numbered ? layer.items.map(\.ref) : []) }
-        m.setLettered(layer.items.count < 2 && trip == nil && route.isEmpty && tour.id.isEmpty)
+        m.setLettered(!filtered && shown.count < 2 && trip == nil && route.isEmpty && tour.id.isEmpty)
         m.setSections(sections, landmarks: landmarks)
         m.setFaded(faded)
         m.setSelected(selected)

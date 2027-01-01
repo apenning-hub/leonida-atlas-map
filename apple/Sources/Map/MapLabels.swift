@@ -8,6 +8,7 @@ struct MapLabel: Hashable, Sendable {
     enum Kind: Int, Sendable { case region, district, sea, sight, water, hill, shield, place, minor }      // hill: a canyon, a park or a key too, any land with a name
     let text: String, at: CGPoint, kind: Kind
     var again = false      // a district called like its region: it waits until the region's name is gone
+    var extra = false      // a region that only its postcard names (`Region`): its plain name is there only where it finds room next to the others
 
     /// The zooms it is shown at, the same as on the web map: 8 is all of Leonida, 15 a few streets.
     var zooms: Range<CGFloat> {
@@ -198,7 +199,7 @@ final class LabelPlan: @unchecked Sendable {
             func near(_ d: (CGFloat, CGFloat)) -> Bool { l.kind != .region || titles == nil || abs(d.0) < w / 2 && abs(d.1) < h / 2 }      // under its title's place an area's name stays on its area
             var spots: [(CGFloat, CGFloat)] = [(0, 0)]
             if l.kind == .region, titles == nil { spots += [(w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)]; if l.atSea, zoom < 9 { spots.insert((-w / 2, 0), at: 0) } }
-            guard var spot = spots.first(where: free) ?? (roams ? round(w).first { near($0) && free($0) } : nil) else { continue }
+            guard var spot = spots.first(where: free) ?? (roams && !l.extra ? round(w).first { near($0) && free($0) } : nil) else { continue }
             if !pinned.isEmpty, case var least = hidden(spot), least > 0 {
                 if l.kind == .shield { continue }
                 let x = w / 2, y = h / 2

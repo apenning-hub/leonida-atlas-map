@@ -28,7 +28,6 @@ struct MapPin: Sendable {
             let x = g.reduce(0) { $0 + $1.x } / Double(g.count), y = g.reduce(0) { $0 + $1.y } / Double(g.count)
             return MapPin(at: GameWorld.point(x: x, y: y), items: g, item: g.count == 1 ? g[0] : nil, radius: g.count == 1 ? 13 : r)
         }
-        if names.isEmpty { return all }
 
         var out: [MapPin] = [], taken: [Cell: [(at: CGPoint, radius: CGFloat)]] = [:]
         func onScreen(_ p: MapPin) -> CGPoint { CGPoint(x: p.at.x / units, y: p.at.y / units) }
@@ -60,5 +59,28 @@ struct MapPin: Sendable {
         for p in lost where !join(p, within: .infinity) { out.append(p) }       // once all the others have their place, so that it is the nearest one
         for p in hidden where !join(p, within: 60) { out.append(p) }
         return out
+    }
+}
+
+/// The cars to collect as stickers: where there's room for one.
+enum Stickers {
+    static let width: CGFloat = 70, pixels = 336       // points on the map, and how sharp: enough for the chosen one
+    private static let crowded = 0.7
+    static func size(_ i: CGImage, _ width: CGFloat) -> CGSize {
+        let k = width / CGFloat(max(i.width, i.height * 3 / 2))
+        return CGSize(width: CGFloat(i.width) * k, height: CGFloat(i.height) * k)
+    }
+    /// How far out (game units per point) each car wears its sticker: close up, once it is clear of the cars before it in the list, and of the others' pins too unless it's very close (`crowded`).
+    /// The one left over in a full car park keeps its pin.
+    static func room(_ items: [MapItem], art: Fanart = .shared) -> [String: CGFloat] {
+        let all = items.filter { $0.cat == "vehicle" }, cars = all.filter { art.sticker($0.ref) != nil }
+        var out: [String: CGFloat] = [:]
+        func apart(_ a: MapItem, _ b: MapItem, _ w: Double, _ h: Double) -> Double { max(abs(a.x - b.x) / w, abs(a.y - b.y) / h) }
+        for (i, c) in cars.enumerated() {
+            let stickers = cars[..<i].reduce(1.9) { min($0, apart($1, c, Double(width), Double(width * 2 / 3))) }
+            let pins = all.reduce(1.9) { $1.ref == c.ref ? $0 : min($0, apart($1, c, Double(width / 2 + 8), Double(width / 3 + 8))) }
+            out[c.ref] = min(stickers, max(pins, crowded))
+        }
+        return out.filter { $0.value > Double(MapCamera.closest) }
     }
 }

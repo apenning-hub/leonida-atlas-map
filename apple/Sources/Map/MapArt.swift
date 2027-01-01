@@ -50,18 +50,34 @@ enum Outline {
 struct AreaTitles: Decodable, Sendable {
     struct Title: Decodable, Sendable, Hashable {
         let name: String
-        private let box: [CGFloat], layers: [[String]]       // bottom to top: outline, day colour, and night colour where that differs
+        fileprivate let box: [CGFloat], layers: [[String]]       // bottom to top: outline, day colour, and night colour where that differs
+        fileprivate(set) var postcard: String?                   // the game's own lettering in its place (`Fanart`), the same day and night
+        static let sharp = 640        // pixels: as big as a title gets, on the sharpest screen
         /// Round the area's own point, in screen points at size 1.
         var bounds: CGRect { CGRect(x: box[0], y: box[1], width: box[2], height: box[3]) }
         func frame(_ size: CGFloat) -> CGRect { CGRect(x: box[0] * size, y: box[1] * size, width: box[2] * size, height: box[3] * size) }
-        func image(_ theme: MapTheme, grid: CGFloat, scale: CGFloat) -> CGImage? {
-            Outline.image(layers.map { (Outline.path($0[0], grid: grid), Outline.color(theme == .dark ? $0.last! : $0[1])) }, box: bounds, scale: scale)
+        func image(_ theme: MapTheme, grid: CGFloat, scale: CGFloat, art: Fanart = .shared) -> CGImage? {
+            if let postcard { return art.lettering(postcard, px: Self.sharp) }
+            return Outline.image(layers.map { (Outline.path($0[0], grid: grid), Outline.color(theme == .dark ? $0.last! : $0[1])) }, box: bounds, scale: scale)
         }
     }
-    let grid: CGFloat, titles: [Title]
+    let grid: CGFloat
+    private(set) var titles: [Title]
     private let scale: [[CGFloat]], fade: [CGFloat]
 
-    static let shared: AreaTitles? = Outline.read(Bundle.main.url(forResource: "titles", withExtension: "json"))
+    static let shared: AreaTitles? = (Outline.read(Bundle.main.url(forResource: "titles", withExtension: "json")) as AreaTitles?)?.with(.shared)
+
+    /// The regions that have a postcard wear its lettering instead of the drawn one. Decodes them too, so call it off the main thread.
+    func with(_ art: Fanart) -> AreaTitles {
+        var t = self
+        for r in Region.all {
+            guard let i = art.lettering(r.title, px: Title.sharp) else { continue }
+            let h = r.width * CGFloat(i.height) / CGFloat(i.width)
+            let new = Title(name: r.name, box: [r.off.x - r.width / 2, r.off.y - h / 2, r.width, h], layers: [], postcard: r.title)
+            if let i = t.titles.firstIndex(where: { $0.name == r.name }) { t.titles[i] = new } else if r.at != nil { t.titles.append(new) }
+        }
+        return t
+    }
 
     func title(_ name: String) -> Title? { titles.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } }
     func size(_ zoom: CGFloat) -> CGFloat {

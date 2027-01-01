@@ -8,11 +8,12 @@ struct MapArea: View {
     @Binding var card: CGFloat        // how high the card over the tab bar is
     @Binding var high: CGFloat        // how high the card at the top of the map is
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var still
     static let credit = "Places: Open GTA 6 Map · Map tiles, districts: gtadb.org · CC BY 4.0"
 
     var body: some View {
         ZStack {
-            AtlasMapView(layer: atlas.layer, shown: atlas.shown, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, command: atlas.mapCommand,
+            AtlasMapView(layer: atlas.layer, shown: atlas.shown, filtered: !atlas.cats.isEmpty, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, command: atlas.mapCommand,
                          sections: atlas.data?.sections ?? [], landmarks: atlas.data?.landmarks ?? [],
                          me: atlas.me, route: atlas.run?.tour != nil ? [] : atlas.run.map { Array($0.stops[min($0.at, $0.stops.count)...]) } ?? [], guide: guide, tour: atlas.run.flatMap { r in r.tour.map { t in (t.id.uuidString + "\(r.at)", { t.path(from: r.at) }) } } ?? road, trip: atlas.trip, circling: atlas.circling,
                          onSelect: { item in DispatchQueue.main.async { withAnimation(.snappy) { atlas.selected = item } } },
@@ -55,8 +56,17 @@ struct MapArea: View {
                 .padding(.leading, panelWidth).padding(.horizontal, plan.phone ? 8 : 12).padding(.bottom, plan.sideways ? ScreenPlan.gap : plan.overPanel(atlas.panelShown))
             if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil), card == 0 || plan.size.width - panelWidth > 1000 { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
             if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil, !(plan.phone && (plan.sideways || type.isAccessibilitySize) && atlas.trip != nil) { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, !atlas.layer.title.isEmpty && plan.size.width - panelWidth < 1000 ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
+            if let l = atlas.cal.line, atlas.race == nil {
+                CalSail(line: l, small: plan.phone || plan.low || plan.size.width - panelWidth < 560) { atlas.cal.hush() }.id(l)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.bottom, plan.wide ? 0 : max(0, insets.bottom - 24)).ignoresSafeArea()
+                    .transition(still ? .opacity : .move(edge: .trailing))
+            }
+            if let r = atlas.postcard {
+                PostcardToss(region: r, room: plan.size.width - panelWidth).id(r.id).padding(.leading, panelWidth).padding(.bottom, plan.wide ? 0 : max(0, insets.bottom - 60)).transition(.identity)
+            }
         }
         .animation(.snappy, value: atlas.chat.caption)
+        .animation(.spring(duration: 0.8, bounce: 0.15), value: atlas.cal.line)
     }
 
     /// A card stands beside the map, where the panel was.
@@ -171,7 +181,7 @@ struct Callout: View {
     @State private var cut = false
     var body: some View {
         AtMost(height: room) { VStack(alignment: .leading, spacing: 0) {
-            GlyphBand(tone: Tone.item(item), slug: item.cat, size: band * 0.6)
+            PictureBand(item: item, size: band * 0.6)
                 .frame(height: band)
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
                 .overlay(alignment: .topTrailing) {
@@ -186,7 +196,7 @@ struct Callout: View {
         .sensoryFeedback(.success, trigger: burst)
         #endif
     }
-    private var band: CGFloat { atlas.phone ? 56 : atlas.low ? 64 : 96 }
+    private var band: CGFloat { Fanart.shared.sticker(item.ref) != nil ? atlas.phone ? atlas.low ? 84 : 116 : atlas.low ? 120 : 164 : atlas.phone ? 56 : atlas.low ? 64 : 96 }
 
     private var details: some View {
             VStack(alignment: .leading, spacing: 6) {
