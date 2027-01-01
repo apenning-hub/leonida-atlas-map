@@ -8,7 +8,7 @@ enum SampleLettering {
     static let art: Fanart = {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lettering-\(UUID().uuidString)"), t = dir.appendingPathComponent("titles")
         try! FileManager.default.createDirectory(at: t, withIntermediateDirectories: true)
-        for (id, h) in ["vicecity": 79, "leonidakeys": 72.3, "grassrivers": 41.4, "portgellhorn": 70.8, "ambrosia": 55.7, "mountkalaganationalpark": 75.3] as [String: CGFloat] {
+        for (id, h) in ["vicecity": 82.7, "leonidakeys": 70.5, "grassrivers": 32, "portgellhorn": 64.9, "ambrosia": 45.7, "mountkalaganationalpark": 70.6] as [String: CGFloat] {
             // the rim is added on every side, so the letters themselves are that much smaller
             let w = Region.all.first { $0.id == id }!.width, letters = w / (1 + 2 * Fanart.rim), high = h - 2 * Fanart.rim * letters
             let c = CGContext(data: nil, width: Int(letters * 4), height: Int(high * 4), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -23,7 +23,7 @@ enum SampleLettering {
     }()
 }
 
-/// The pictures in `fanart/`: what the app does with it, and that it does without.
+/// Rockstar's art in `fanart/`: what the app does with it, and that it does without.
 final class FanartTests: XCTestCase {
     private static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     private static let none = Fanart(root: nil), real = Fanart(root: repo.appendingPathComponent("fanart"))
@@ -137,7 +137,7 @@ final class FanartTests: XCTestCase {
         let with = Self.open.categories.map(\.slug).filter { art.icon($0) != nil }
         XCTAssertGreaterThan(with.count, 30)
         for k in with { XCTAssertNotEqual(try dots(k, art), try dots(k, Self.none), k) }
-        XCTAssertEqual(try dots("shop:atm", art), try dots("shop:atm", Self.none), "no icon, so the drawn pin")
+        XCTAssertEqual(try dots("hunting", art), try dots("hunting", Self.none), "no icon, so the drawn pin")
         XCTAssertNotEqual(try dots("doubloon", art), try dots("treasure", art), "the same icon, but told apart")
         XCTAssertNotEqual(try dots("magazine", art), try dots("bookswap", art))
     }
@@ -145,7 +145,7 @@ final class FanartTests: XCTestCase {
     /// The cars' stickers never lie over each other, at any zoom, and nearly all of them get to show theirs.
     func testStickersKeepClearOfEachOther() throws {
         let art = try art(), room = Stickers.room(Self.places, art: art), cars = Self.places.filter { $0.cat == "vehicle" && art.sticker($0.ref) != nil }
-        XCTAssertGreaterThan(cars.count, 500); XCTAssertGreaterThan(Double(room.count) / Double(cars.count), 0.9)
+        XCTAssertGreaterThan(cars.count, 350); XCTAssertGreaterThan(Double(room.count) / Double(cars.count), 0.9)
         for u: CGFloat in [1.85, 1.4, 1, 0.7, 0.45] {
             let on = cars.filter { u < room[$0.ref] ?? 0 }
             if u > 0.71 { for a in on { for b in Self.places where b.cat == "vehicle" && b.ref != a.ref { XCTAssertFalse(abs(a.x - b.x) / u < Stickers.width / 2 && abs(a.y - b.y) / u < Stickers.width / 3, "the pin of \(b.name) on \(a.name) at \(u)") } } }

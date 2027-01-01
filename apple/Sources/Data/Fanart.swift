@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
-/// The pictures for the fun parts, in a folder of their own, `fanart/`: postcards and their lettering, Cal, map icons, stickers of cars, weapons and animals. There are none at the moment.
+/// Rockstar Games' art, which isn't ours and has a folder of its own, `fanart/` (see its README): postcards and their lettering, Cal, the game's map icons, stickers of cars, weapons and animals.
 /// Everything here can be missing. Then the areas have their plain names and the pins are all our own, and there is no Cal.
 final class Fanart: @unchecked Sendable {
     static let shared = Fanart(root: Bundle.main.resourceURL?.appendingPathComponent("fanart", isDirectory: true))
@@ -29,8 +29,9 @@ final class Fanart: @unchecked Sendable {
     /// The sticker of what's at a place: this very car, weapon or animal.
     func sticker(_ ref: String) -> String? { pics[ref].map { "pins/" + $0 }.flatMap { has($0) ? $0 : nil } }
     /// A car to drive a route with, another one each time.
-    var ride: String? { ["0e2e1ae273a8", "18f30e75da91", "1d3ee8ae3284"].map { "pins/" + $0 }.filter(has).randomElement() }
-    func icon(_ slug: String) -> String? { has("icons/" + slug) ? "icons/" + slug : nil }
+    var ride: String? { ["comet-s2", "vitello", "gauntlet-hellfire"].map { "pins/" + $0 }.filter(has).randomElement() }
+    /// A whole pin with one of the game's icons on it, made by tools/build_game_icons.py. `kind`: as in pins.json.
+    func icon(_ kind: String) -> String? { let f = "icons/" + kind.replacingOccurrences(of: ":", with: "_"); return has(f) ? f : nil }
 
     // MARK: pictures
 

@@ -73,7 +73,7 @@ targets:
       - path: ../web/pins.json           # the pins, shared with the web app
         group: Data
         buildPhase: resources
-    # Pictures for the fun parts: in a folder of their own, and the app works without them, so nothing may need them to be there
+    # Rockstar's art (fanart/README.md): in a folder of its own, and the app works without it, so nothing may need it to be there
     postBuildScripts:
       - name: Copy fan art
         basedOnDependencyAnalysis: false

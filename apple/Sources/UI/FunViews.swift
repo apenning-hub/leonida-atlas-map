@@ -190,22 +190,21 @@ struct Palms: View {
 
 // MARK: Flourishes
 
-/// The name of where you are, bottom right, when the map settles on a district.
+/// The name of where you are, bottom right, when the map settles on a district. In plain letters: none that imitate the game's.
 struct AreaName: View {
     var atlas: AtlasModel
     @State private var name = ""
     @State private var on = false
-    private let script = Fanart.shared.hasArt       // the way the games write it
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         ZStack {
             if on {
                 HStack(spacing: 4) {
                 ZStack {
-                    ForEach(0..<8, id: \.self) { i in Text(name).foregroundStyle(.black.opacity(script ? 1 : 0.7)).offset(x: 1.6 * cos(Double(i) * .pi / 4), y: 1.6 * sin(Double(i) * .pi / 4)) }
-                    Text(name).foregroundStyle(script ? Tone.pink : .white)
+                    ForEach(0..<8, id: \.self) { i in Text(name).foregroundStyle(.black.opacity(0.7)).offset(x: 1.6 * cos(Double(i) * .pi / 4), y: 1.6 * sin(Double(i) * .pi / 4)) }
+                    Text(name).foregroundStyle(.white)
                 }
-                .font(script ? .custom("SnellRoundhand-Black", fixedSize: 42) : .system(size: 30, weight: .bold, design: .rounded)).lineLimit(1).fixedSize().padding(8)
+                .font(.system(size: 30, weight: .bold, design: .rounded)).lineLimit(1).fixedSize().padding(8)
                 }
                 .transition(.asymmetric(insertion: still ? .opacity : .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }

@@ -21,20 +21,20 @@ async function loadJSON(url, onProgress) {
 const TIDX = await loadJSON("tiles/index.json").catch(() => { ROOT = "../"; return loadJSON("../tiles/index.json"); }).catch(() => { ROOT = ""; return null; });
 // the small files start downloading now; the places, the rules and the drawn pins, most of the first visit, only once the map is there (at the bottom of this file)
 const data = (n, onProgress) => { const p = loadJSON(`${ROOT}data/${n}.json`, onProgress); p.catch(() => {}); return p; };
-/* ---------- pictures for the fun parts, in fanart/. There are none at the moment: the areas have their plain names, the pins are our own, and there is no Cal ---------- */
-const ICONS = ""; // the kinds of place with an icon in fanart/icons: tools/build_site.sh fills them in, nothing if there is no fanart/
+/* ---------- Rockstar Games' art, every bit of it in fanart/ (see its README). Without that folder the areas have their plain names, the pins are all our own, and there is no Cal ---------- */
+const ICONS = ""; // the kinds of pin that wear one of the game's icons, in fanart/icons: tools/build_site.sh fills them in, nothing if there is no fanart/
 const LETTERED = ""; // the areas whose lettering is in fanart/titles: filled in the same way
 const ART = new URL(ROOT + "fanart/", location.href).href;
 let PICS = null, fun = null; // place -> its picture in fanart/pins; and web/fun.js, with Cal and the postcards. Both stay null without the folder
 const picUrl = id => `${ART}pins/${id}.webp${PICS.v ? "?v=" + PICS.v : ""}`;
 // the six areas with a postcard: where its lettering goes round the area's point (box: x, y, width and height in points at size 1; `at`: a point for the three the data has none for) and which districts the postcard takes you to
 const CARDS = [
-  {id: "vicecity", name: "Vice City", box: [-143, -39.5, 163, 79.0], show: ["Vice City", "Vice Beach"]},
-  {id: "leonidakeys", name: "Leonida Keys", at: [-6450, -5300], box: [-70, -36.1, 140, 72.3], show: ["Corsair Key", "Shoeless Keys", "Key Lento", "Abismo Key", "Maroon Key", "Permit Keys", "Southwind", "Goose Key", "Riquezas Keys"]},
-  {id: "grassrivers", name: "Grassrivers", at: [-4650, -1420], box: [-90, -20.7, 180, 41.4], show: ["Big Pine", "Breakwater Quarry"]},
-  {id: "portgellhorn", name: "Port Gellhorn", box: [-93, -35.4, 140, 70.8], show: ["Port Gellhorn", "North Gellhorn", "South Gellhorn", "Gellhorn International Raceway"]},
-  {id: "ambrosia", name: "Ambrosia", box: [-86, -27.9, 162, 55.7], show: ["Ambrosia"]},
-  {id: "mountkalaganationalpark", name: "Mount Kalaga", at: [-3600, 6450], box: [-71, -37.7, 142, 75.3], show: ["Mount Kalaga", "West Kalaga", "East Kalaga"]},
+  {id: "vicecity", name: "Vice City", box: [-143, -41.4, 163, 82.7], show: ["Vice City", "Vice Beach"]},
+  {id: "leonidakeys", name: "Leonida Keys", at: [-6450, -5300], box: [-70, -35.3, 140, 70.5], show: ["Corsair Key", "Shoeless Keys", "Key Lento", "Abismo Key", "Maroon Key", "Permit Keys", "Southwind", "Goose Key", "Riquezas Keys"]},
+  {id: "grassrivers", name: "Grassrivers", at: [-4650, -1420], box: [-90, -16, 180, 32], show: ["Big Pine", "Breakwater Quarry"]},
+  {id: "portgellhorn", name: "Port Gellhorn", box: [-93, -32.5, 140, 64.9], show: ["Port Gellhorn", "North Gellhorn", "South Gellhorn", "Gellhorn International Raceway"]},
+  {id: "ambrosia", name: "Ambrosia", box: [-86, -22.9, 162, 45.7], show: ["Ambrosia"]},
+  {id: "mountkalaganationalpark", name: "Mount Kalaga", at: [-3600, 6450], box: [-71, -35.3, 142, 70.6], show: ["Mount Kalaga", "West Kalaga", "East Kalaga"]},
 ];
 const EXTRAS = ["vector", "roadworks", "missables", "checklist"].map(n => data(n).catch(() => null));
 
@@ -133,7 +133,7 @@ function styleLayers() {
       layout: {"text-field": ["step", ["zoom"], ["case", ["has", "again"], "", ["downcase", ["get", "name"]]], 12.2, ["downcase", ["get", "name"]]], "text-font": ["Noto Sans Bold"], "text-size": LINEAR([11, 10.5], [14, 13]), "text-letter-spacing": 0.12, "text-max-width": 8, "text-padding": 6},
       paint: {"text-color": T.label, "text-halo-color": T.halo, "text-halo-width": 1.6, "text-opacity": 0.8}},
     // the areas: those with lettering wear it far out and have their plain name closer in, the others keep clear of it with theirs. The lettering comes last, so it gets its place first
-    area("region-plain", true, answered ? {} : {filter: plainOnes()}, {"text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], ANCHORS("right", "center"), ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"}),
+    area("region-plain", true, answered ? {} : {filter: plainOnes()}, {"text-variable-anchor-offset": ["step", ["zoom"], ["case", ["has", "sea"], WEST, ANCHORS("center", "left", "right")], 9, ANCHORS("center", "left", "right")], "text-justify": "auto"}),
     area("region-label", !answered, {minzoom: far - .2, filter: ["has", "img"]}, {"text-allow-overlap": true}, [far - .2, 0], [far, 1]),
     {id: "region-title", type: "symbol", source: "regions-pts", maxzoom: far, filter: ["has", "img"],
       layout: {...vis(!answered), "icon-image": ["get", "img"], "icon-size": LINEAR(...SCALE), "icon-offset": ["get", "off"], "icon-allow-overlap": true, "icon-padding": 1},
@@ -142,7 +142,7 @@ function styleLayers() {
     {id: "route-end", type: "circle", source: "ends", paint: {"circle-radius": ["case", ["has", "num"], 9.5, 6], "circle-color": ["case", ["has", "start"], "#fff", "#0062E0"], "circle-stroke-color": ["case", ["has", "start"], "#0062E0", "#fff"], "circle-stroke-width": ["case", ["has", "start"], 3.5, 2]}},
     {id: "route-num", type: "symbol", source: "ends", filter: ["has", "num"], layout: {"text-field": ["get", "num"], "text-font": ["Noto Sans Bold"], "text-size": 11.5, "text-allow-overlap": true, "text-ignore-placement": true}, paint: {"text-color": "#fff"}},
     {id: "sel", type: "circle", source: "sel", paint: {"circle-radius": 19, "circle-color": "rgba(0,122,255,0.18)", "circle-stroke-color": "#007AFF", "circle-stroke-width": 2.5}},
-    // the chosen place's picture, big, below its pin; a vehicle that wore its sticker shows its pin again meanwhile
+    // the chosen place's picture, big, below its pin (not on a phone: the card, which has it too, would cover half); a vehicle that wore its sticker shows its pin again meanwhile
     {id: "sel-pic", type: "symbol", source: "sel", filter: ["has", "pic"], layout: {"icon-image": ["concat", "big:", ["get", "pic"]], "icon-anchor": "top", "icon-offset": [0, 23], "icon-allow-overlap": true, "icon-ignore-placement": true}},
     {id: "sel-pin", type: "symbol", source: "sel", filter: ["has", "icon"], layout: {"icon-image": ["get", "icon"], "icon-size": LINEAR([8, 0.42], [11, 0.62], [14, 0.85], [16, 1]), "icon-allow-overlap": true, "icon-ignore-placement": true}},
     {id: "r-blips", type: "symbol", source: "result",
@@ -155,7 +155,8 @@ function styleLayers() {
 // route-shield badge (9-slice so it stretches round the ref text); redrawn per theme
 const ANCHORS = (...first) => ["literal", [...first, "top", "bottom"].flatMap(a => [a, [0, 0]]).concat("top", [[.3, .9]], "left", [[2.6, 0]])]; // where a name may sit round its point, best first
 const AFLOAT = ["literal", ["center", [0, 0], ...[1.7, 3, 4.5, 6].flatMap(d => ["bottom", [0, -d], "top", [0, d], "left", [d, 0], "right", [-d, 0]])]]; // a sea is wide, so its name may go further to keep clear of a title
-const AT_SEA = "Watson Bay"; // zoomed out on a small phone its name goes first, out over the sea, or Hamlet's would take its place
+const AT_SEA = "Watson Bay"; // zoomed out on a small phone its name goes first, and only westwards, as far out over the sea as it takes to keep clear of the lettering: anywhere else it would take Hamlet's place
+const WEST = ["literal", [...[0, -.15, -.3, -.45, -.6].map(y => [0, y]), ...[3, 4, 5, 5.5, 6, 6.5, 7, 7.5].flatMap(x => [0, .5, 1].map(y => [-x, y]))].flatMap(o => ["right", o])];
 function shieldImage() {
   const T = THEMES[theme], c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d");
   g.fillStyle = T.shield[0]; g.strokeStyle = T.shield[1]; g.lineWidth = 2; g.beginPath(); g.roundRect(2, 6, 28, 20, 8); g.fill(); g.stroke();
@@ -290,7 +291,7 @@ const pinOf = slug => [slug, slug.split(":")[0]].find(k => pins?.pins[k]) || "ot
 const pinLayers = slug => pins ? pins.pins[pinOf(slug)].map(([p, c]) => [pins.paths[p], pins.colors[c]]) : [["M12 2a10 10 0 1 0 .01 0z", "#1B1326"], ["M12 8a4 4 0 1 0 .01 0z", "#fff"]];
 const iconKey = slug => "pin-" + pinOf(slug);
 const pinSize = () => pins ? pins.size * pins.grid : 24;
-const gameIcon = slug => PICS && ICONS.split(" ").includes(slug) ? `${ART}icons/${slug}.webp` : "";
+const gameIcon = slug => PICS && ICONS.split(" ").includes(pinOf(slug)) ? `${ART}icons/${pinOf(slug).replace(":", "_")}.webp` : "";
 const iconURL = slug => { const n = pinSize(); return gameIcon(slug) || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}">${pinLayers(slug).map(([d, c]) => `<path fill="${c}" d="${d}"/>`).join("")}</svg>`); };
 function addIcons(slugs) {
   for (const s of slugs) if (!map.hasImage(iconKey(s))) map.addImage(iconKey(s), picture(pinLayers(s), 0, 0, 28 * SCREEN, 28 * SCREEN, 28 * SCREEN / pinSize()), {pixelRatio: SCREEN});
@@ -405,7 +406,7 @@ function openPopup(refs, lnglat) {
   const items = refs.map(r => LOC.get(r)).filter(Boolean); if (!items.length) return;
   popup?.remove(); heading++; const from = document.activeElement, card = narrow.matches && !side.matches, back = detent; if (card) sheet("peek");
   popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: byKeys()}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
-  map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: items.length === 1 && PICS?.[items[0].ref] ? {pic: PICS[items[0].ref], ...(items[0].cat === "vehicle" && {icon: iconKey("vehicle")})} : {}}]));
+  map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: items.length === 1 && PICS?.[items[0].ref] ? {...(!card && {pic: PICS[items[0].ref]}), ...(items[0].cat === "vehicle" && {icon: iconKey("vehicle")})} : {}}]));
   setChosen(items.length === 1 && items[0].cat === "vehicle" ? items[0].ref : null);
   popup.on("close", () => { map.getSource("sel")?.setData(FC()); setChosen(null); if (card && back === "half" && detent === "peek") sheet("half"); if (byKeys() && from?.isConnected) from.focus(); });
   const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel, the tab bar or an edge hides part of it

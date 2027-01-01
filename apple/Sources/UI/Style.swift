@@ -17,7 +17,7 @@ struct GlyphBand: View {
     var body: some View {
         ZStack {
             tone
-            BlipView(slug: slug, size: size * 1.9, bare: true)
+            BlipView(slug: slug, size: size * (PinArt.shared.map { Fanart.shared.icon($0.kind(slug)) != nil } == true ? 1.15 : 1.9), bare: true)
         }
         .clipped().accessibilityHidden(true)
     }

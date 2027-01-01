@@ -213,6 +213,13 @@ struct SettingsView: View {
                 Text("Places and roads: Open GTA 6 Map (github.com/fbritoferreira/gta6), CC BY 4.0.\nDistrict outlines and landmarks: gtadb.org. Hills: Elevation, gtadb.org, CC BY 4.0.\nGame map tiles: gtadb.org, CC BY 4.0 (images of Rockstar Games' in-game map; Rockstar owns the underlying art).\nMissables: compiled from public guides, CC BY 4.0, with sources linked on each entry.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if !Fanart.shared.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Artwork").font(.callout.weight(.semibold))
+                    Text("The postcards and their lettering, Cal Hampton and the other characters, the map icons and the pictures of vehicles, weapons and animals are © Rockstar Games / Take-Two Interactive, all rights reserved. They’re shown here without a licence, in a free and unofficial fan project, and our open licences don’t cover them.\nPostcards and characters: Rockstar’s own Artwork & Wallpapers (rockstargames.com/VI/media).\nMap icons: from GTAVIMap by jeanropke (jeanropke.github.io/GTAVIMap), on our own coloured shapes.\nVehicles, weapons and animals: pictures of the game’s models made by GTA VI Explorer, Mic Scripts (six.mics.dev).")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
         }
     }

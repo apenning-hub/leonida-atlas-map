@@ -1,4 +1,4 @@
-// The fun: Cal Hampton, the six postcards, the palms at the start and the banner for a finished list. app.js loads this only when there are pictures for it in fanart/; there are none at the moment.
+// The fun: Cal Hampton, the six postcards, the palms at the start and the banner for a finished list. app.js loads this only when fanart/ is there (Rockstar's art: see its README).
 // Everything Cal says is written here and shown in a box of its own with his name on it, so a joke never gets into an answer and nobody takes one for a fact.
 const LINES = {
   hello: ["Scanner’s on, beer’s cold. What are we looking for?", "Cal’s Charts and Navigation. Cash only, no names.", "I marked up the whole island, man. Took me three weeks and a lot of snacks.", "Coast Guard’s quiet today. Too quiet. Anyway, where to?", "Ask me anything. Except where I was Tuesday."],

@@ -15,7 +15,7 @@ self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => P
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("atlas-") && k !== CACHE) await caches.delete(k);
   const c = await caches.open(CACHE), keep = new Set(Object.keys(FILES).map(key)); for (const r of await c.keys()) if (!keep.has(r.url)) await c.delete(r);
-  const t = await caches.open(TILES); for (const r of await t.keys()) if (r.url.startsWith(ROOT + "fanart/")) await t.delete(r); // pictures the app no longer has
+  const t = await caches.open(TILES); for (const r of await t.keys()) if (/\/fanart\/pins\/[0-9a-f]{12}\.webp/.test(r.url)) await t.delete(r); // the first set of stickers, which the app no longer has
   await self.clients.claim();
 })()));
 const appFile = async (p, req) => (await (await caches.open(CACHE)).match(key(p))) || fetch(req);

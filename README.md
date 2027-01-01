@@ -94,6 +94,7 @@ That runs the files as they are. `sh tools/build_site.sh` makes `_site/`, the ve
 
 ```
 web/      the web app: MapLibre map, chat, PWA (installable, offline)
+fanart/   Rockstar Games' art: postcards, lettering, Cal, map icons, vehicles, weapons, animals (not ours, not licensed)
 apple/    SwiftUI app for iPhone, iPad and Mac (xcodegen)
 data/     places, landmarks, districts, roads, coastline, checklist, missables, roadworks
 tiles/    the map as pictures: game/ (Game map), day/ and night/ (Atlas drawn), index.json
@@ -154,12 +155,16 @@ Place names, district lines and road shields are drawn over either style by the 
 
 ### Area names and pins
 
-The areas have plain names, written by the apps. The pins are our own drawings, kept as outlines in `web/pins.json`, which both apps read. To change them, edit `tools/build_pins.py` and run it; a new category needs a drawing there, or it gets its group's.
+Six areas wear the lettering of their postcards from far out; the others, and all of them close up or with a filter on, have plain names written by the apps. Kinds of place the game has an icon for wear that icon on our own coloured shape (`fanart/icons/`, made by `tools/build_game_icons.py`). All other pins are our own drawings, kept as outlines in `web/pins.json`, which both apps read. To change them, edit `tools/build_pins.py` and run it; a new category needs a drawing there, or it gets its group's.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install skia-python
 .venv/bin/python tools/build_pins.py sheet.png          # sheet.png: every pin, large and at map size
 ```
+
+### The game's art
+
+Everything in `fanart/` is © Rockstar Games / Take-Two Interactive. Nobody gave us a licence for it, and the licences of this repository don't cover it. It comes from three places: Rockstar's own [Artwork & Wallpapers](https://www.rockstargames.com/VI/media) (postcards, lettering, Cal and the other characters), [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) by jeanropke (map icons) and [GTA VI Explorer](https://six.mics.dev) by Mic Scripts (vehicles, weapons and animals). [fanart/README.md](fanart/README.md) has the details. The apps work without the folder: delete it to share them without the game's art.
 
 ### Rebuilding the Atlas drawn tiles
 

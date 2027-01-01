@@ -45,6 +45,12 @@ xcrun simctl spawn booted "$(xcode-select -p)/Platforms/iPhoneSimulator.platform
 
 The map is a set of 1024-px picture blocks in `../tiles`, bundled as folder references (`tiles/terrain` isn't used here and stays out), in two styles (the map button, `MapStyle`): the Game map (`tiles/game`, gtadb.org's JPEG tiles of the in-game map, zoom 2 to 5 used here; shown darker in dark appearance) and Atlas drawn, the default (`tiles/day` and `tiles/night`, WebP, made by `tools/render_tiles.py` from `data/map.json` and `vector.json`, zoom 0 to 6). Without `tiles/game` the app uses Atlas drawn. District borders are drawn over the pictures on the device (`MapOverlay.swift`); names and road shields are layers over the map, the same size at every zoom (`MapLabels.swift`); from far out the pins are counted in numbered groups that keep clear of the names (`MapPins.swift`); `roads.json` is used for routes and drive times.
 
+## Rockstar's art (`../fanart`)
+
+The postcards and their lettering, Cal, the game's map icons and the stickers of vehicles, weapons and animals are Rockstar Games' art, used without a licence (`../fanart/README.md` has the sources; the app says so under Settings → About). It all stays in that one folder, and a build step copies it into the app. Delete the folder and the app still builds and works, with plain names and our own drawn pins, and without stickers, postcards and Cal.
+
+`Sources/Data/Fanart.swift` is the only way to the pictures: it says what's there, decodes off the main thread and keeps at most 64 MB. Use it as `Fanart.shared`, or `Fanart(root:)` in a test. Everything Cal says is in `Sources/Chat/Cal.swift`: always a joke, under an answer and never in it. `Tests/FanartTests.swift` checks it, with and without the folder.
+
 ## Signing
 
 `project.yml` builds without signing (`CODE_SIGNING_ALLOWED: NO`). To run on a device, set `DEVELOPMENT_TEAM` and remove the three code-signing-off settings, then change the bundle id if needed. The `com.apple.developer.kernel.increased-memory-limit` entitlement (`Config/iOS.entitlements`, iOS device builds only) needs a signing team; without one the on-device model may hit the default memory limit on phones.

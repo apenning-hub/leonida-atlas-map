@@ -9,26 +9,11 @@ struct PinArt: Decodable, Sendable {
     func has(_ slug: String) -> Bool { pins[slug] != nil }
     /// The drawing for a category: its own, or else its group's ("shop:…" uses "shop").
     func kind(_ slug: String) -> String { [slug, String(slug.prefix { $0 != ":" })].first(where: has) ?? "other" }
-    /// Icons of the game that are a badge already: they are the pin. The others stand on ours, which tells doubloons from treasure.
-    private static let badges: Set = ["bank", "drone", "fence", "flamingo", "gang", "payday", "race", "range", "safe", "safehouse", "smash", "waink"]
-    /// How much of the pin an icon fills, and how far down it sits: a shield is widest near the top.
-    private static let fit: [String: (size: CGFloat, down: CGFloat)] = ["hunting": (0.74, 0), "basejump": (0.68, 0), "weapon": (0.58, -0.04), "towatm": (0.6, -0.03)]
 
-    /// The pin, or only the drawing on it, `side` pixels wide.
+    /// The pin, or only the drawing on it, `side` pixels wide. One of the game's icons is always a whole pin, 144 pixels wide.
     func image(_ kind: String, side: CGFloat, bare: Bool = false, art: Fanart = .shared) -> CGImage? {
         guard let p = pins[kind] else { return nil }
-        if let f = art.icon(kind), let icon = art.picture(f, px: 96), let c = CGContext(data: nil, width: Int(side), height: Int(side), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
-            c.interpolationQuality = .high
-            var r = CGRect(x: 0, y: 0, width: side, height: side)
-            if bare { r = r.insetBy(dx: side * 0.16, dy: side * 0.16) } else if Self.badges.contains(kind) { r = r.insetBy(dx: side * 0.03, dy: side * 0.03) } else {
-                guard let pin = Outline.image(p.prefix(2).map { (Outline.path(paths[$0[0]], grid: grid), Outline.color(colors[$0[1]])) }, box: CGRect(x: 0, y: 0, width: size, height: size), scale: side / size) else { return nil }
-                c.draw(pin, in: r)
-                let (k, down) = Self.fit[kind] ?? (0.62, 0)
-                r = CGRect(x: side * (1 - k) / 2, y: side * ((1 - k) / 2 - down), width: side * k, height: side * k)
-            }
-            c.draw(icon, in: r)
-            return c.makeImage()
-        }
+        if let f = art.icon(kind), let icon = art.picture(f, px: 144) { return icon }
         return Outline.image(p.dropFirst(bare ? 2 : 0).map { (Outline.path(paths[$0[0]], grid: grid), Outline.color(colors[$0[1]])) }, box: CGRect(x: 0, y: 0, width: size, height: size), scale: side / size)
     }
     /// The colour it's filled with; nil for the plain cream ones.
