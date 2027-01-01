@@ -637,7 +637,7 @@ def render(job):
         for layer in sorted(set(G["span_paths"]) | set(G["bridge_layers"]) | set(G["rail_spans"])):
             bx = [x for x in G["span_paths"].get(layer, []) if x[0] in order and (low or x[3] != []) and x[1].computeTightBounds().intersects(skia.Rect(*box))]
             for k, sp, base, deck in bx:
-                if deck and not low: [c.drawPath(e, stroke(P["road"][k][1], 2 * px if z >= 5 else px, cap=skia.Paint.kButt_Cap)) for e in deck[:2]]
+                if deck and not low: [c.drawPath(e, stroke(P["road"][k][1], 2 * px if z >= 5 or k in HIGH else px, cap=skia.Paint.kButt_Cap)) for e in deck[:2]]
                 else: c.drawPath(sp, stroke(P["road"][k][1], edge(wk(k, base)), cap=skia.Paint.kButt_Cap))
             for k, sp, base, deck in bx:                 # the fill runs a little over the end, or a fine line shows across the road there
                 if deck and not low: c.drawPath(deck[2], fill(P["road"][k][0])); continue
