@@ -6,7 +6,7 @@ rm -rf _site && mkdir -p _site/data
 cp -R web/. _site/
 cp data/locations.json data/vector.json data/checklist.json data/missables.json data/roadworks.json data/roads.json _site/data/
 cp -R tiles _site/tiles   # pre-rendered map (tools/render_tiles.py)
-[ -d fanart ] && cp -R fanart _site/fanart   # Rockstar's art (fanart/README.md); the app works without it
+[ -d fanart ] && cp -R fanart _site/fanart   # pictures for the fun parts; the app works without them
 python3 - <<'PY'
 import hashlib, json, re
 from pathlib import Path
@@ -23,7 +23,7 @@ for part in ("locations", "landmarks"): d[part] = {k: [l.get(k) for l in d[part]
 # under its own name, so a browser still holding an older app.js finds locations.json as it expects it (it is not in sw.js, so nobody downloads both)
 js = (S / "app.js").read_text(encoding="utf-8"); assert js.count('data("locations"') == 1
 (S / "app.js").write_text(js.replace('data("locations"', 'data("places"'), encoding="utf-8")
-# the fan art: app.js learns which kinds of place have one of the game's icons ("" when there is no folder, so it asks for nothing), and pics.json keeps only the pictures that are here
+# the fan art: app.js learns which kinds of place have an icon there ("" when there is no folder, so it asks for nothing), and pics.json keeps only the pictures that are here
 art = S / "fanart"; icons = sorted(p.stem for p in art.glob("icons/*.webp")); pins = {p.stem: p for p in sorted(art.glob("pins/*.webp"))}
 js, n = re.subn(r'^const ICONS = "[^"]*";', f'const ICONS = "{" ".join(icons)}";', (S / "app.js").read_text(encoding="utf-8"), flags=re.M); assert n == 1, "app.js: ICONS"
 (S / "app.js").write_text(js, encoding="utf-8")

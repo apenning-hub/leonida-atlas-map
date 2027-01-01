@@ -21,8 +21,8 @@ async function loadJSON(url, onProgress) {
 const TIDX = await loadJSON("tiles/index.json").catch(() => { ROOT = "../"; return loadJSON("../tiles/index.json"); }).catch(() => { ROOT = ""; return null; });
 // the small files start downloading now; the places, the rules and the drawings (titles, pins), most of the first visit, only once the map is there (at the bottom of this file)
 const data = (n, onProgress) => { const p = loadJSON(`${ROOT}data/${n}.json`, onProgress); p.catch(() => {}); return p; };
-/* ---------- fan art: Rockstar's own pictures, every one of them in fanart/ (see its README). Without that folder the app has its own drawn titles and pins, and no Cal ---------- */
-const ICONS = "arcade bank basejump bookswap bridge card doubloon drone fence fishing flamingo gang hoop hunting kenton knife magazine meteorite mural package payday playlist race range safe safehouse smash streetart stunt towatm treasure underwater waink watch weapon"; // the kinds of place with one of the game's icons: tools/build_site.sh fills in what is in fanart/icons, nothing if there is no fanart/
+/* ---------- pictures for the fun parts, in fanart/. There are none at the moment: the app has its own drawn titles and pins, and no Cal ---------- */
+const ICONS = ""; // the kinds of place with an icon in fanart/icons: tools/build_site.sh fills them in, nothing if there is no fanart/
 const ART = new URL(ROOT + "fanart/", location.href).href;
 let PICS = null, fun = null; // place -> its picture in fanart/pins; and web/fun.js, with Cal and the postcards. Both stay null without the folder
 const picUrl = id => `${ART}pins/${id}.webp${PICS.v ? "?v=" + PICS.v : ""}`;

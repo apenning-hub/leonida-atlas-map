@@ -2,7 +2,7 @@
 // tools/build_site.sh fills FILES with every file the app needs and a hash of its content. A deploy therefore changes this script, and the
 // browser installs it: files with the same hash are kept, the others are fetched, and only when every one is right does the new version
 // take over (app.js then offers a reload). So two versions never mix, and an update costs only what changed. In a repo checkout FILES is empty.
-// The fan art (fanart/) may be missing: the app works without it. Its stickers are too many to fetch ahead, so each is kept once it has been seen.
+// The pictures in fanart/ may be missing: the app works without them. Stickers are too many to fetch ahead, so each is kept once it has been seen.
 // Model files are not handled here: WebLLM keeps its own cache. Cross-origin requests (CDNs, API calls) pass straight through.
 const FILES = {/*FILES*/}, CACHE = "atlas-files", ROOT = self.registration.scope, key = p => `${ROOT}${encodeURI(p)}?h=${FILES[p]}`;
 const hash = async r => [...new Uint8Array(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
@@ -15,6 +15,7 @@ self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => P
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("atlas-") && k !== CACHE) await caches.delete(k);
   const c = await caches.open(CACHE), keep = new Set(Object.keys(FILES).map(key)); for (const r of await c.keys()) if (!keep.has(r.url)) await c.delete(r);
+  const t = await caches.open(TILES); for (const r of await t.keys()) if (r.url.startsWith(ROOT + "fanart/")) await t.delete(r); // pictures the app no longer has
   await self.clients.claim();
 })()));
 const appFile = async (p, req) => (await (await caches.open(CACHE)).match(key(p))) || fetch(req);

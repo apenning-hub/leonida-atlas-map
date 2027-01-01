@@ -2,7 +2,7 @@ import XCTest
 import AVFoundation
 import CoreGraphics
 
-/// Rockstar's art in `fanart/`: what the app does with it, and that it does without.
+/// The pictures in `fanart/`: what the app does with it, and that it does without.
 final class FanartTests: XCTestCase {
     private static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     private static let none = Fanart(root: nil), real = Fanart(root: repo.appendingPathComponent("fanart"))

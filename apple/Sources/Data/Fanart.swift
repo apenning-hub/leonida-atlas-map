@@ -2,7 +2,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
-/// Rockstar's own art, which isn't ours and has a folder of its own, `fanart/` (see its README): postcards and their lettering, Cal, the game's map icons, stickers of cars, weapons and animals.
+/// The pictures for the fun parts, in a folder of their own, `fanart/`: postcards and their lettering, Cal, map icons, stickers of cars, weapons and animals. There are none at the moment.
 /// Everything here can be missing. Then the app has its drawn titles and pins, and no Cal.
 final class Fanart: @unchecked Sendable {
     static let shared = Fanart(root: Bundle.main.resourceURL?.appendingPathComponent("fanart", isDirectory: true))
