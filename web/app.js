@@ -62,7 +62,7 @@ if (TIDX) TIDX.has = Object.fromEntries(Object.entries(TIDX.blocks).map(([t, zs]
 const GAME = TIDX?.sets?.game && TIDX.has.game?.size ? {sea: TIDX.sea.game || "#2E8FB0", dim: TIDX.sets.game.night ?? 0.5} : null;
 let outlines = store.get("outlines") !== "off";
 const vis = on => ({visibility: on ? "visible" : "none"});
-let mapStyle = store.get("mapStyle") === "atlas" || !GAME ? "atlas" : "game";
+let mapStyle = store.get("mapStyle") === "game" && GAME ? "game" : "atlas"; // our own map unless the in-game one was chosen
 const tileSet = () => mapStyle === "game" ? "game" : theme;
 const setZmax = t => TIDX?.sets?.[t]?.zmax ?? TIDX?.zmax ?? 6;
 const dimHex = (hex, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
@@ -1137,9 +1137,11 @@ dlg.addEventListener("close", () => {
 /* ---------- the map on this device: the overview by itself, all of it when asked ---------- */
 const MB = {game: 18, day: 47, night: 40}, KEPT = "tiles-1"; // sizes of tiles/; the cache sw.js reads tiles from
 const blocks = zmax => { const t = tileSet(); return Object.entries(TIDX?.blocks[t] || {}).flatMap(([z, bs]) => +z <= zmax ? bs.map(b => tileUrl(t, z + "/" + b)) : []); };
-async function keepTiles(urls, onProgress) { // six at a time, skipping what is already here
+async function keepTiles(urls, onProgress) { // six at a time, skipping what is already here; x-save: sw.js stays out of it, or each block would be looked up among all the others
   const c = await caches.open(KEPT), have = new Set((await c.keys()).map(q => q.url)), todo = urls.filter(u => !have.has(u)); let n = urls.length - todo.length;
-  await Promise.all(Array.from({length: 6}, async () => { for (let u; (u = todo.pop());) { const q = await fetch(u); if (!q.ok) throw new Error(u + " " + q.status); await c.put(u, q); onProgress?.(++n / urls.length); } }));
+  await Promise.all(Array.from({length: 6}, async () => { for (let u; (u = todo.pop());) { const q = await fetch(u, {headers: {"x-save": "1"}}); if (!q.ok) throw new Error(u + " " + q.status); await c.put(u, q); onProgress?.(++n / urls.length); } }));
+  const now = new Set(urls), at = new Set(urls.map(u => new URL(u).pathname)); // older versions of the same blocks
+  for (const q of await c.keys()) if (!now.has(q.url) && at.has(new URL(q.url).pathname)) await c.delete(q);
 }
 async function keepOverview() { // enough to show every part of Leonida offline, if coarsely
   if (!navigator.serviceWorker?.controller || navigator.connection?.saveData) return;

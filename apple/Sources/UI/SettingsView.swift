@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var testing = false
     @State private var result: (ok: Bool, text: String)?
     @State private var confirm: MLXModel?
-    @AppStorage(MapStyle.key) private var mapStyle = MapStyle.game.rawValue
+    @AppStorage(MapStyle.key) private var mapStyle = MapStyle.atlas.rawValue
     @AppStorage(MapOverlay.outlinesKey) private var areaOutlines = true
 
     var body: some View {
@@ -19,9 +19,9 @@ struct SettingsView: View {
             Form {
                 Section {
                     Picker("Map style", selection: $mapStyle) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }
-                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .game)
+                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .atlas)
                     Toggle("Area Outlines", isOn: $areaOutlines)
-                } header: { Text("Map") } footer: { Text("Game Map is the in-game map. Atlas Drawn is our own map, drawn from open data. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
+                } header: { Text("Map") } footer: { Text("Atlas Drawn is our own map, drawn from open data. Game Map is the in-game map. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
                 Section {
                     ForEach(EngineKind.allCases) { k in engineRow(k) }
                 } header: { Text("How it answers") } footer: { Text("Distances, drive times, “nearest” and missables are always worked out on your device, whichever you pick.") }

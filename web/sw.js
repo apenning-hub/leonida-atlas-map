@@ -28,7 +28,7 @@ const tileFirst = async req => {
   catch (e) { const old = await c.match(req, {ignoreSearch: true}); if (old) return old; throw e; }
 };
 self.addEventListener("fetch", e => {
-  const req = e.request; if (req.method !== "GET" || !req.url.startsWith(ROOT) || req.headers.has("range")) return;
+  const req = e.request; if (req.method !== "GET" || !req.url.startsWith(ROOT) || req.headers.has("range") || req.headers.has("x-save")) return;
   const p = decodeURIComponent(new URL(req.url).pathname.slice(new URL(ROOT).pathname.length)) || "index.html";
   if (FILES[p]) return e.respondWith(appFile(p, req));
   if (/^(tiles\/(day|night|game)\/\d+\/\d+_\d+\.(webp|jpg)|fanart\/pins\/[^/]+\.webp|fonts\/.+\.pbf)$/.test(p)) e.respondWith(tileFirst(req));

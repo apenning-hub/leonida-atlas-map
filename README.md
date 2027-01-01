@@ -4,7 +4,7 @@ A free, open-source map companion for exploring Leonida. Ask a question like *"w
 
 - **Works on** iPhone, iPad, Mac and any web browser.
 - **10,100+ places**, 100% checklist, missables and points of no return, roadworks, routes and drive times.
-- **Two map styles**: the *Game map* (the in-game map, the default) or *Atlas drawn* (our own map, drawn from open data). Switch in Settings; both have a night look.
+- **Two map styles**: *Atlas drawn* (our own map, drawn from open data, the default) or the *Game map* (the in-game map). Switch in Settings; both have a night look.
 - **Bring your own brain**: instant offline answers, Apple Intelligence, a model you download onto your device, or your own API key (Claude, OpenAI, OpenRouter, Ollama, LM Studio).
 - **Private by default**: no accounts and no tracking. Progress and keys stay on your device.
 
@@ -147,8 +147,8 @@ Both apps show the map as 1024-px picture blocks from `tiles/{set}/{z}/{X}_{Y}`:
 
 | Style (Settings → Map style) | Tiles | What it is |
 |---|---|---|
-| **Game map** (default) | `tiles/game/`, JPEG, zoom 0 to 5 (1 px per game metre), about 18 MB | The in-game map: map tiles from [gtadb.org](https://gtadb.org), CC BY 4.0. They are images of Rockstar Games' in-game map; Rockstar owns the underlying art (see DATA_LICENSES.md). At night the same pictures are shown darker. |
-| **Atlas drawn** | `tiles/day/`, `tiles/night/`, WebP, zoom 0 to 6, about 87 MB | Our own map, pre-rendered from `data/map.json` and `data/vector.json` by `tools/render_tiles.py`. Buildings you can enter are the darker, warmer ones. Ships, race tracks, golf courses and bare ground have colours of their own. The green land has soft hill shading from `data/terrain.bin`. |
+| **Game map** | `tiles/game/`, JPEG, zoom 0 to 5 (1 px per game metre), about 18 MB | The in-game map: map tiles from [gtadb.org](https://gtadb.org), CC BY 4.0. They are images of Rockstar Games' in-game map; Rockstar owns the underlying art (see DATA_LICENSES.md). At night the same pictures are shown darker. |
+| **Atlas drawn** (default) | `tiles/day/`, `tiles/night/`, WebP, zoom 0 to 6, about 87 MB | Our own map, pre-rendered from `data/map.json` and `data/vector.json` by `tools/render_tiles.py`. Buildings you can enter are the darker, warmer ones. Ships, race tracks, golf courses and bare ground have colours of their own. The green land has soft hill shading from `data/terrain.bin`. |
 
 Place names, district lines and road shields are drawn over either style by the apps. `rev` in `tiles/index.json` is a hash of each drawn set; the web app puts it in the tile address, so a new render is picked up at once. `tools/game_tiles.py` registers `tiles/game` in the index (sea colour measured from the tiles' outer edge) and makes its two overview levels (z0, z1) from z2. To ship without the game tiles, delete `tiles/game` and the `game` entries in `tiles/index.json`; the apps fall back to Atlas drawn.
 

@@ -53,7 +53,7 @@ struct IslandDot: View {
     @State private var beat = false
     @Environment(\.colorScheme) private var scheme
     @State private var picture: CGImage?
-    @AppStorage(MapStyle.key) private var mapStyle = MapStyle.game.rawValue
+    @AppStorage(MapStyle.key) private var mapStyle = MapStyle.atlas.rawValue
     nonisolated(unsafe) private static var cache: [String: CGImage] = [:]
     var body: some View {
         let p = GameWorld.point(x: x, y: y), r = GameWorld.island, w = 78.0, h = w * r.height / r.width

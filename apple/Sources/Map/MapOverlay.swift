@@ -13,14 +13,14 @@ enum MapTheme: Int, Sendable { case light, dark
     var folder: String { self == .dark ? "night" : "day" }
 }
 
-/// Which pictures the map is made of. `game` is the in-game map (gtadb.org's tiles, `tiles/game`); `atlas` is our own
+/// Which pictures the map is made of; `atlas` unless the player chooses. `game` is the in-game map (gtadb.org's tiles, `tiles/game`); `atlas` is our own
 /// drawn map (`tiles/day` and `tiles/night`). The game map has one set of pictures, shown darker at night.
-enum MapStyle: String, Sendable, CaseIterable, Identifiable { case game, atlas
+enum MapStyle: String, Sendable, CaseIterable, Identifiable { case atlas, game
     var id: String { rawValue }
     var title: String { self == .game ? "Game Map" : "Atlas Drawn" }
     /// The UserDefaults key (Settings writes it with @AppStorage).
     static let key = "mapStyle"
-    static var saved: MapStyle { MapStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .game }
+    static var saved: MapStyle { MapStyle(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .atlas }
 }
 
 /// Colours for what is drawn over the map pictures: district borders, names and road shields. The same ones as the web map (web/app.js, THEMES).
