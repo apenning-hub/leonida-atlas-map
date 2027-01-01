@@ -846,43 +846,9 @@ function sheet(d) {
   sheet(short() ? "peek" : "half");
 })();
 
-/* ---------- drive times: the road network (data/roads.json), fetched the first time a question needs it; same sums as Roads.swift ---------- */
-const PACE = [38, 27, 19, 12], WRONG_WAY = 8; // metres a second on a highway, main road, street and track; a one-way road the wrong way is a last resort
+/* ---------- drive times: the road network (data/roads.json), fetched the first time a question needs it; the sums are in roads.js ---------- */
 let roadsP = null;
-const roads = () => roadsP ||= (async () => {
-  const f = await loadJSON(`${ROOT}data/roads.json`), n = f.points.length / 2, X = new Float64Array(n), Y = new Float64Array(n), first = new Int32Array(n + 1), m = f.edges.length / 3, to = new Int32Array(2 * m), len = new Float32Array(2 * m), cost = new Float32Array(2 * m);
-  for (let i = 0; i < n; i++) { X[i] = f.points[2 * i]; Y[i] = f.points[2 * i + 1]; }
-  for (let k = 0; k < m; k++) { first[f.edges[3 * k] + 1]++; first[f.edges[3 * k + 1] + 1]++; }
-  for (let i = 1; i <= n; i++) first[i] += first[i - 1];
-  const fill = first.slice();
-  for (let k = 0; k < m; k++) { const a = f.edges[3 * k], b = f.edges[3 * k + 1], way = f.edges[3 * k + 2], d = Math.hypot(X[a] - X[b], Y[a] - Y[b]), t = d / PACE[way % 4]; // way is 4 more than the kind when one-way, a to b
-    for (const [s, e, c] of [[a, b, t], [b, a, way > 3 ? t * WRONG_WAY : t]]) { const i = fill[s]++; to[i] = e; len[i] = d; cost[i] = c; } }
-  const group = new Int32Array(n).fill(-1); let big = 0, size = 0; // only the network that reaches everywhere counts
-  for (let s = 0, g = 0; s < n; s++) { if (group[s] >= 0) continue; const st = [s]; let c = 0; group[s] = g;
-    while (st.length) { const v = st.pop(); c++; for (let i = first[v]; i < first[v + 1]; i++) if (group[to[i]] < 0) { group[to[i]] = g; st.push(to[i]); } }
-    if (c > size) { size = c; big = g; } g++; }
-  const nearest = p => { let b = -1, d = Infinity; for (let i = 0; i < n; i++) if (group[i] === big) { const e = (X[i] - p.x) ** 2 + (Y[i] - p.y) ** 2; if (e < d) { d = e; b = i; } } return [b, Math.sqrt(d)]; };
-  function spread(s, goal = -1) { // seconds from one point to every other, or until it reaches the goal
-    const time = new Float64Array(n).fill(Infinity), back = new Int32Array(n).fill(-1), left = v => goal < 0 ? 0 : Math.hypot(X[v] - X[goal], Y[v] - Y[goal]) / PACE[0], H = [];
-    const push = v => { let i = H.push(v) - 1; for (let p; i && H[p = (i - 1) >> 1][0] > v[0]; i = p) H[i] = H[p]; H[i] = v; };
-    const pop = () => { const out = H[0], v = H.pop(); if (H.length) { let i = 0; for (let c; (c = 2 * i + 1) < H.length; i = c) { if (c + 1 < H.length && H[c + 1][0] < H[c][0]) c++; if (v[0] <= H[c][0]) break; H[i] = H[c]; } H[i] = v; } return out; };
-    time[s] = 0; push([left(s), s]);
-    while (H.length) { const [f0, v] = pop(); if (v === goal) break; if (f0 > time[v] + left(v) + 1e-6) continue;
-      for (let i = first[v]; i < first[v + 1]; i++) { const t = time[v] + cost[i], e = to[i]; if (t < time[e]) { time[e] = t; back[e] = v; push([t + left(e), e]); } } }
-    return {time, back};
-  }
-  return {
-    signs: f.shields, // where the numbered roads have their signs
-    trip(a, b) { const [s, off] = nearest(a), [t, gap] = nearest(b), {time, back} = spread(s, t); if (time[t] === Infinity) return null;
-      const nodes = [t]; while (nodes[0] !== s) nodes.unshift(back[nodes[0]]);
-      let m = off + gap; for (let i = 1; i < nodes.length; i++) m += Math.hypot(X[nodes[i]] - X[nodes[i - 1]], Y[nodes[i]] - Y[nodes[i - 1]]);
-      const via = []; for (const v of nodes) for (const q of f.shields) if (!via.includes(q.ref) && Math.hypot(X[v] - q.x, Y[v] - q.y) < 130) via.push(q.ref);
-      // an area (r: how far its middle reaches) is no address: the line starts at its edge and ends once it is in. The sums are to the middle
-      const within = (p, v) => Math.hypot(X[v] - p.x, Y[v] - p.y) < (p.r || 0), on = nodes.slice(); while (on.length > 2 && within(b, on.at(-2))) on.pop(); while (on.length > 2 && within(a, on[1])) on.shift();
-      return {m, s: time[t] + (off + gap) / 6, off, gap, via, path: [...a.r == null ? [[a.x, a.y]] : [], ...on.map(v => [X[v], Y[v]]), ...b.r != null && gap < 400 ? [] : [[b.x, b.y]]]}; },
-    times(p, all) { const [s, off] = nearest(p), {time} = spread(s); return all.map(q => { const [v, gap] = nearest(q); return time[v] + (off + gap) / 6; }); }
-  };
-})().catch(() => (roadsP = null));
+const roads = () => roadsP ||= Promise.all([import("./roads.js"), loadJSON(`${ROOT}data/roads.json`)]).then(([r, f]) => r.network(f)).catch(() => (roadsP = null));
 const roadsSoon = () => Promise.race([roads(), new Promise(r => setTimeout(r, 6000, null))]); // a slow connection gets straight lines instead of a long wait
 
 /* ---------- engines 2-4: your own key (Claude or OpenAI-compatible), or an on-device model ---------- */

@@ -32,7 +32,7 @@ if art.exists():
     pics["v"] = hashlib.sha256(b"".join(p.read_bytes() for p in pins.values())).hexdigest()[:8]
     (art / "pics.json").write_text(json.dumps(pics, separators=(",", ":")), encoding="utf-8")
 # sw.js lists the files the app needs offline with a hash of each, so an update fetches only what changed
-app = ["index.html", "app.js", "answers.js", "fun.js", "style.css", "manifest.webmanifest", "titles.json", "pins.json", "tiles/index.json", *(f"fonts/Noto Sans {w}/0-255.pbf" for w in ("Bold", "Regular")),
+app = ["index.html", "app.js", "answers.js", "roads.js", "fun.js", "style.css", "manifest.webmanifest", "titles.json", "pins.json", "tiles/index.json", *(f"fonts/Noto Sans {w}/0-255.pbf" for w in ("Bold", "Regular")),
        *(p.relative_to(S).as_posix() for d in ("vendor", "data", "icons") for p in sorted((S / d).iterdir()) if p.name not in ("icon-512.png", "preview.jpg", "locations.json")),
        *(p.relative_to(S).as_posix() for p in sorted(art.rglob("*")) if p.suffix in (".webp", ".json") and p.parent.name != "pins")]
 files = {p: hashlib.sha256((S / p).read_bytes()).hexdigest()[:12] for p in app}

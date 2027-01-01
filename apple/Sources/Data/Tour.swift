@@ -160,15 +160,15 @@ extension Roads {
             nonisolated(unsafe) let b = b
             let near = p.map { nearest($0) }
             DispatchQueue.concurrentPerform(iterations: n) { i in
-                guard near[i].0 >= 0 else { for j in 0..<n { b[i * n + j] = .greatestFiniteMagnitude / 4096 }; return }
-                let time = spread(near[i].0).time
+                guard let s = near[i] else { for j in 0..<n { b[i * n + j] = .greatestFiniteMagnitude / 4096 }; return }
+                let r = spread(s)
                 for j in 0..<n where j != i {
-                    let gap = Float(near[i].1 + near[j].1) / 6, by = near[j].0 >= 0 && time[near[j].0].isFinite ? (time[near[j].0] + gap) * Float(pace) : 1e6
+                    let by = near[j].map { Float(min(1e6, (seconds(s, r, $0) + (s.d + $0.d) / 6) * pace)) } ?? 1e6
                     b[i * n + j] = min(by, Float(hypot(p[i].x - p[j].x, p[i].y - p[j].y)) / 6)       // or just walk it
                 }
             }
         }
-        for i in 0..<n { for j in 0..<i { let m = min(out[i * n + j], out[j * n + i]); out[i * n + j] = m; out[j * n + i] = m } }
+        for i in 0..<n { for j in 0..<i { let m = (out[i * n + j] + out[j * n + i]) / 2; out[i * n + j] = m; out[j * n + i] = m } }
         return out
     }
     func leg(from a: Spot, to b: Spot, pace: Double, by: Travel) -> Trip {

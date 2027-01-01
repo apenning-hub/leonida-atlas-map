@@ -163,6 +163,9 @@ targets:
       - path: ../tools/questions.json
         group: Data
         buildPhase: resources
+      - path: ../tools/routes.json
+        group: Data
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.leonidaatlas.LeonidaAtlas.tests

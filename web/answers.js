@@ -383,7 +383,7 @@ async function drive(a, c) {
   const inside = (x, y) => y.r != null && x.name !== y.name && (x.r != null ? borders([x.area]).every(n => borders([y.area]).includes(n)) : inDistrict(x, y.area)), already = inside(a, c) ? `${b(a.name)} is in ${b(c.name)} already. From there to the middle of it is` : inside(c, a) ? `${b(c.name)} is in ${b(a.name)}. From the middle of it that's` : "";
   if (already) return {t: `${already} ${t ? `${km(t.m)} by road, ${mins(t.s)} by car` : `${km(crow(a, c))} in a straight line`}.`, d};
   if (!t) return {t: `${b(c.name)} is ${km(crow(a, c))} ${way8(a, c)} of ${b(a.name)} in a straight line. I couldn't work out the drive.`, d};
-  return {t: `${b(c.name)} is ${km(t.m)} from ${b(a.name)} by road, ${mins(t.s)} by car. Head ${way8(a, c)}${t.via.length ? `, then take ${t.via.slice(0, 3).join(", then ")}` : ""}.${t.gap > 400 ? ` The road stops ${km(t.gap)} short, so finish by boat or helicopter.` : t.gap > 60 ? ` The last ${km(t.gap)} is off-road.` : ""}`, d};
+  return {t: `${b(c.name)} is ${km(t.m)} from ${b(a.name)} by road, ${mins(t.s)} by car. Head ${way8(a, c)}${t.via.length ? `, then take ${t.via.slice(0, 3).join(", then ")}` : ""}.${t.gap > 400 ? ` The road stops ${km(t.gap)} short, so finish by boat or helicopter.` : t.gap > 60 ? ` The last ${km(t.gap)} is off-road.` : ""}${t.off > 400 ? ` The nearest road to ${b(a.name)} is ${km(t.off)} off.` : ""}`, d};
 }
 function eachNear(cats, to) {
   const rows = cats.map(t => [t, uniq(within(itemsOf(t), [])).sort((x, y) => crow(x, to) - crow(y, to))[0]]).filter(r => r[1]); Object.assign(mem, {list: rows.map(r => r[1]), at: 0, place: rows[0][1], ask: null});

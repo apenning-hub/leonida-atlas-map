@@ -4,19 +4,42 @@ final class RoadsTests: XCTestCase {
     /// A square block, 100 m a side, with its bottom edge one-way from the left corner to the right.
     func testOneWayRoadsAreDrivenTheRightWay() throws {
         let p = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), CGPoint(x: 100, y: 100), CGPoint(x: 0, y: 100)]
-        let r = Roads(points: p, edges: [0, 1, 4 + 2, 1, 2, 2, 2, 3, 2, 3, 0, 2])
+        let r = Roads(points: p, edges: [0, 1, 16 + 6, 1, 2, 6, 2, 3, 6, 3, 0, 6])
         let out = try XCTUnwrap(r.trip(from: Spot("a", p[0]), to: Spot("b", p[1]))), back = try XCTUnwrap(r.trip(from: Spot("b", p[1]), to: Spot("a", p[0])))
         XCTAssertEqual(out.metres, 100, accuracy: 1)
         XCTAssertEqual(back.metres, 300, accuracy: 1)
         XCTAssertEqual(out.kinds[2], 100, accuracy: 1)
     }
-    func testWrongWayIsALastResort() throws {
-        let p = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)]
-        XCTAssertNotNil(Roads(points: p, edges: [0, 1, 4]).trip(from: Spot("b", p[1]), to: Spot("a", p[0])))
+    func testNeverTheWrongWay() {
+        let p = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)], r = Roads(points: p, edges: [0, 1, 16])
+        XCTAssertNotNil(r.trip(from: Spot("a", p[0]), to: Spot("b", p[1]))); XCTAssertNil(r.trip(from: Spot("b", p[1]), to: Spot("a", p[0])))
+    }
+    /// A house beside a highway is reached from the street behind it: nobody climbs the barrier.
+    func testNobodyGetsOffOnAHighway() throws {
+        let p = [CGPoint(x: 0, y: 0), CGPoint(x: 300, y: 0), CGPoint(x: 0, y: 100), CGPoint(x: 300, y: 100), CGPoint(x: 0, y: 50)], r = Roads(points: p, edges: [0, 1, 0, 0, 2, 6, 2, 3, 6, 1, 3, 6])
+        XCTAssertEqual(try XCTUnwrap(r.nearest(CGPoint(x: 150, y: 20))).at.y, 100, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(r.nearest(CGPoint(x: 150, y: 5))).at.y, 0, accuracy: 0.1, "but you can be on it")
+    }
+    /// Turning costs time: of two ways as long, the one with fewer corners.
+    func testTurnsTakeTime() throws {
+        let p = [CGPoint(x: 0, y: 0), CGPoint(x: 200, y: 0), CGPoint(x: 200, y: 200), CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100), CGPoint(x: 100, y: 200)]
+        let r = Roads(points: p, edges: [0, 1, 6, 1, 2, 6, 0, 3, 6, 3, 4, 6, 4, 5, 6, 5, 2, 6])
+        XCTAssertTrue(try XCTUnwrap(r.trip(from: Spot("a", p[0]), to: Spot("b", p[2]))).path.contains(p[1]))
+    }
+    /// The same drives as the web app, in the same time (tools/routes.json, from tools/check_routes.mjs).
+    func testTheSameRoutesAsTheWeb() throws {
+        struct Row: Decodable { let g: String, a: [Double], b: [Double], s: Double, m: Double, h: Double }
+        let bundle = Bundle(for: Self.self), r = try XCTUnwrap(Roads.load(bundle.url(forResource: "roads", withExtension: "json")))
+        let rows = try JSONDecoder().decode([Row].self, from: Data(contentsOf: try XCTUnwrap(bundle.url(forResource: "routes", withExtension: "json"))))
+        XCTAssertGreaterThan(rows.count, 500)
+        for o in rows {
+            let t = try XCTUnwrap(r.trip(from: Spot("a", CGPoint(x: o.a[0], y: o.a[1])), to: Spot("b", CGPoint(x: o.b[0], y: o.b[1]))), "\(o)")
+            XCTAssertEqual(t.seconds, o.s, accuracy: 0.2, "\(o)"); XCTAssertEqual(t.metres, o.m, accuracy: 2, "\(o)"); XCTAssertEqual(t.kinds[0], o.h, accuracy: 2, "\(o)")
+        }
     }
     /// A drive with stops goes to each in turn; the line starts and ends at the edge of a district, not at its middle.
     func testADriveWithStops() throws {
-        let p = (0...10).map { CGPoint(x: $0 * 100, y: 0) }, r = Roads(points: p, edges: (0..<10).flatMap { [$0, $0 + 1, $0 % 2] })
+        let p = (0...10).map { CGPoint(x: $0 * 100, y: 0) }, r = Roads(points: p, edges: (0..<10).flatMap { [$0, $0 + 1, 2 + $0 % 2] })
         var from = Spot("a", p[0]), to = Spot("c", p[10]); from.reach = 150; to.reach = 250
         let plain = try XCTUnwrap(r.trip(from: from, to: to))
         XCTAssertEqual(plain.path.first, p[1]); XCTAssertEqual(plain.path.last, p[8]); XCTAssertEqual(plain.metres, 1000, accuracy: 1, "still measured to the middle")

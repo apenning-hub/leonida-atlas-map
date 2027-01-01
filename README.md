@@ -137,6 +137,8 @@ Code: [MIT](LICENSE). Data: see [DATA_LICENSES.md](DATA_LICENSES.md).
 
 Coordinates are WGS84 longitude/latitude in the same pseudo-projection the web map uses, so layers line up with the app's tiles. To convert from game metres: `u = (x + 16384) / 32`, `v = (16384 - y) / 32`, `lon = u * 1.40625 / 1024`, `lat = atan(sinh(-π v / 131072))` in degrees. Distances and areas in the attributes are game metres.
 
+Routes (`data/roads.json`, `web/roads.js`, `Roads.swift`) take the quickest legal way: never the wrong way down a one-way road, and time for bends, turns, giving way and joining a highway. Speeds start from the limits in the game's own road data and are set so that the far south to the far north takes about 12 to 13 minutes by highway; two magazines timed that drive at 10:53 flat out in an ordinary car and 8:00 in a fast one. The split between the smaller roads is estimated, and the Apple app then learns how you drive.
+
 Roads are OSM-style centre lines: one line down the middle of each road, ending at a shared node wherever roads join. A motorway is two lines, one per carriageway, each `oneway=yes` and drawn in its direction of travel (right-hand traffic); where the two directions touch with no median they are split down the middle. Ramps (`motorway_link`) join the carriageway they serve and are `oneway=yes` where the direction could be worked out (about three quarters of them by length; the rest, and a few short motorway stubs, are `oneway=no`). Any other road whose two carriageways are less than about 15 m apart is one two-way line; no other road has a median wide enough to be mapped as two. Where two roads cross without meeting, the upper one is `bridge=yes` with `layer=1` (or `layer=2` over another bridge), read from which road the in-game map draws on top, and the two share no node; streets never join a motorway directly, only ramps do. Roads and rails over water are bridges too. `tunnel=yes`, `layer=-1` marks the few places where a road or rail passes under something that hides it on the in-game map.
 
 ## Map styles and tiles
@@ -170,4 +172,5 @@ python3 -m venv .venv && .venv/bin/pip install skia-python pillow numpy scipy
 .venv/bin/pip install shapely && .venv/bin/python tools/export_gis.py   # refresh data/gis/
 python3 tools/build_water.py                            # boat-route grid from the coastline
 python3 tools/build_roads.py                            # the app's route network from the roads
+node tools/check_routes.mjs                            # 752 drives: legal, sensible, and the same minutes as last time (--write after a change; the Apple app's tests use the same list)
 ```
