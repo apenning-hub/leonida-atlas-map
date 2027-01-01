@@ -214,6 +214,7 @@ final class AtlasModel {
 
     /// Goes to a region, with its postcard tossed up on the way.
     func visit(_ r: Region) {
+        guard data != nil else { Task { if await waitUntilLoaded() != nil { visit(r) } }; return }      // tapped as the app opened
         show(MapLayer(title: r.name, items: [], highlight: r.sections.flatMap { data?.sectionNames(matching: $0) ?? [] }))
         selected = nil
         postcard = r

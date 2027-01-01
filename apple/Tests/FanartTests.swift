@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 import CoreGraphics
 
 /// Rockstar's art in `fanart/`: what the app does with it, and that it does without.
@@ -173,6 +174,61 @@ final class FanartTests: XCTestCase {
         try await Task.sleep(for: .seconds(0.2)); XCTAssertNil(cal.line, "hushed while he waited")
         cal.say(.done, after: 0.05); try await Task.sleep(for: .seconds(0.4)); XCTAssertNotNil(cal.line)
         cal.on = false; XCTAssertNil(cal.line); XCTAssertNil(cal.aside(for: "gun", chance: 1)); cal.say(.done); XCTAssertNil(cal.line)
+    }
+
+    /// "start" isn't about the police, nor a barber about a bar.
+    @MainActor func testJokesSuitTheQuestion() throws {
+        let was = UserDefaults.standard.object(forKey: "cal"); defer { UserDefaults.standard.set(was, forKey: "cal") }
+        let cal = Cal(art: try art()); cal.on = true
+        func said(_ q: String) -> String { Set((0..<12).compactMap { _ in cal.aside(for: q, chance: 1) }).joined() }
+        XCTAssertFalse(said("where do I start").contains("arrest")); XCTAssertTrue(said("how do I lose a wanted star").contains("arrest"))
+        XCTAssertFalse(said("nearest barber").contains("six-pack")); XCTAssertTrue(said("nearest bar").contains("six-pack"))
+    }
+
+    /// His lines, written to a file instead of played: every one has sound in it. And he stops when he's switched off, even before he has begun.
+    @MainActor func testHisVoice() async throws {
+        let was = ["cal", "calAloud"].map { ($0, UserDefaults.standard.object(forKey: $0)) }; defer { for (k, v) in was { UserDefaults.standard.set(v, forKey: k) } }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cal-\(UUID().uuidString).caf"); defer { try? FileManager.default.removeItem(at: file) }
+        let lines = Cal.all.sorted { $0.count > $1.count }
+        for s in [lines[0], lines[lines.count / 2], lines[lines.count - 1]] {
+            let rest = try await Self.write(CalVoice.line(s), to: file)
+            let sound = try AVAudioFile(forReading: file), b = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: AVAudioFrameCount(sound.length)))
+            try sound.read(into: b)
+            let loud = (0..<Int(b.frameLength)).reduce(Float(0)) { max($0, abs(b.floatChannelData![0][$1])) }, secs = Double(sound.length) / sound.fileFormat.sampleRate
+            XCTAssertTrue(rest, s); XCTAssertGreaterThan(loud, 0.05, "silence: \(s)"); XCTAssertGreaterThan(secs, Double(s.count) * 0.03, s)
+        }
+
+        let cal = Cal(art: try art()); cal.aloud = false; cal.on = true; cal.voice.volume = 0
+        func talks(within s: Double) async throws -> Bool { for _ in 0..<Int(s * 50) { if cal.voice.talking { return true }; try await Task.sleep(for: .milliseconds(20)) }; return false }
+        cal.say(.complete); let quiet = try await talks(within: 0.3); XCTAssertFalse(quiet, "only when he's asked to talk")
+        cal.aloud = true
+        guard try await talks(within: 4) else { throw XCTSkip("no sound on this machine") }
+        cal.on = false; try await Task.sleep(for: .seconds(0.3)); var still = try await talks(within: 0.7); XCTAssertFalse(still, "switched off")
+        cal.speak(lines[0]); still = try await talks(within: 0.5); XCTAssertFalse(still, "off already")
+        cal.on = true; cal.speak(lines[0]); cal.on = false; try await Task.sleep(for: .seconds(0.3)); still = try await talks(within: 1); XCTAssertFalse(still, "switched off before he began")
+        cal.on = true; cal.speak(lines[0]); cal.aloud = false; try await Task.sleep(for: .seconds(0.3)); still = try await talks(within: 1); XCTAssertFalse(still, "told not to talk")
+        // tapped again and again he only says the last one
+        cal.aloud = true; for s in lines.prefix(5) { cal.speak(s) }; cal.speak("Hey."); let began = Date.now
+        while Date.now.timeIntervalSince(began) < 6, try await talks(within: 0.6) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertLessThan(Date.now.timeIntervalSince(began), 5, "reads them all out")
+    }
+    /// Whether all of it was written.
+    @MainActor private static func write(_ u: AVSpeechUtterance, to file: URL) async throws -> Bool {
+        try? FileManager.default.removeItem(at: file)
+        final class Ear: NSObject, AVSpeechSynthesizerDelegate {
+            let ended = XCTestExpectation(description: "spoken")
+            func speechSynthesizer(_ m: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { ended.fulfill() }
+        }
+        let mouth = AVSpeechSynthesizer(), ear = Ear(); ear.ended.assertForOverFulfill = false; mouth.delegate = ear
+        nonisolated(unsafe) var out: AVAudioFile?
+        mouth.write(u) { b in
+            guard let b = b as? AVAudioPCMBuffer, b.frameLength > 0 else { return }
+            if out == nil { out = try? AVAudioFile(forWriting: file, settings: b.format.settings, commonFormat: b.format.commonFormat, interleaved: b.format.isInterleaved) }
+            try? out?.write(from: b)
+        }
+        let all = await XCTWaiter().fulfillment(of: [ear.ended], timeout: 20) == .completed
+        out = nil       // closes the file
+        return all
     }
 
     /// What a language model is told has nothing of Cal in it either.

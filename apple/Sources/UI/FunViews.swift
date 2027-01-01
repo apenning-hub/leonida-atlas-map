@@ -1,3 +1,4 @@
+import Accessibility
 import SwiftUI
 
 // MARK: Cal
@@ -50,7 +51,8 @@ struct CalSail: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .contentShape(Rectangle()).onTapGesture(perform: hush)
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityLabel("Cal: " + line).accessibilityHint("Sends Cal away")
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityLabel("Cal, joking: " + line).accessibilityHint("Sends Cal away")
+        .onAppear { AccessibilityNotification.Announcement("Cal, joking: " + line).post() }
     }
 }
 
@@ -70,7 +72,7 @@ struct CalCard: View {
                 Spacer(minLength: 2)
                 Text("Only joking. Tap for more.").font(.caption).foregroundStyle(.black.opacity(0.65)).multilineTextAlignment(.leading)
             }
-            .frame(minHeight: small ? 100 : 164, alignment: .top)
+            .frame(minHeight: small ? 92 : 164, alignment: .top)
             .foregroundStyle(.black).padding(small ? 12 : 16).padding(.trailing, small ? 128 : 190)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(alignment: .bottomTrailing) {
@@ -81,7 +83,7 @@ struct CalCard: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .buttonStyle(PressStyle()).onAppear { if text.isEmpty { text = cal.greeting() } }
-        .accessibilityLabel("Cal Hampton: " + text).accessibilityHint("Tells you a theory")
+        .accessibilityLabel("Cal Hampton, joking: " + text).accessibilityHint("Tells you a theory")
     }
 }
 
@@ -194,6 +196,7 @@ struct AreaName: View {
     @State private var name = ""
     @State private var on = false
     private let script = Fanart.shared.hasArt       // the way the games write it
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         ZStack {
             if on {
@@ -204,7 +207,7 @@ struct AreaName: View {
                 }
                 .font(script ? .custom("SnellRoundhand-Black", fixedSize: 42) : .system(size: 30, weight: .bold, design: .rounded)).lineLimit(1).fixedSize().padding(8)
                 }
-                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                .transition(.asymmetric(insertion: still ? .opacity : .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }
         }
         .allowsHitTesting(false).accessibilityHidden(true)
@@ -238,17 +241,17 @@ struct PassedBanner: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: [.clear, .black.opacity(0.85), .black.opacity(0.85), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(height: 150).scaleEffect(y: open ? 1 : 0.02)
-            let art = Fanart.shared.hasArt, tall: CGFloat = room < 560 ? 168 : 290, beside = art ? tall * 0.72 : 0
+                .frame(height: 150).scaleEffect(y: open || still ? 1 : 0.02).opacity(open ? 1 : 0)
+            let art = Fanart.shared.hasArt, tight = room < 560, tall: CGFloat = tight ? 168 : 290, beside = art ? tall * (tight ? 0.8 : 0.72) : 0     // on a phone the words keep clear of the couple and of the map's buttons
             if art { FanartView(file: "art/couple", px: 800).frame(width: tall * 0.9, height: tall).frame(maxWidth: .infinity, alignment: .leading).frame(width: min(room, 760)).offset(x: open || still ? 0 : -170, y: 75 - tall / 2).opacity(open ? 1 : 0) }
             VStack(spacing: 2) {
                 Text(passed.title).font(.system(size: 58, weight: .black)).tracking(-2).foregroundStyle(Tone.pink).lineLimit(1).minimumScaleFactor(0.5).scaleEffect(open || still ? 1 : 1.6)
-                Text(passed.note).font(.title3.weight(.semibold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                Text(passed.note).font(.title3.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 20).padding(.leading, beside).frame(maxWidth: art ? min(room, 760) : nil).opacity(open ? 1 : 0)
+            .padding(.leading, 20 + beside).padding(.trailing, art && tight ? 66 : 20).frame(maxWidth: art ? min(room, 760) : nil).opacity(open ? 1 : 0)
             Burst(trigger: burst, count: 60).scaleEffect(2.6)
         }
         .allowsHitTesting(false).accessibilityElement(children: .combine)
-        .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.3)) { open = true }; burst += 1; Haptic.tap() }
+        .onAppear { withAnimation(.spring(duration: 0.5, bounce: 0.3)) { open = true }; burst += 1; Haptic.tap(); AccessibilityNotification.Announcement(passed.title + ". " + passed.note).post() }
     }
 }

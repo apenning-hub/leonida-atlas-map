@@ -13,7 +13,7 @@ final class Cal {
     /// What he's saying over the map right now.
     private(set) var line: String?
     @ObservationIgnored private var decks: [String: [String]] = [:]
-    @ObservationIgnored private lazy var voice = CalVoice()
+    @ObservationIgnored private(set) lazy var voice = CalVoice()
     @ObservationIgnored private var due: Task<Void, Never>?
     @ObservationIgnored private let art: Fanart
     init(art: Fanart = .shared) { self.art = art }
@@ -80,8 +80,8 @@ final class Cal {
         ([" gun", " ammu", " weapon", " rifle", " pistol", " shotgun"], ["Pay cash. They’ve got a list, man.", "And wear a hat. Two hats.", "I only bring a fishing knife, and look how relaxed I am."]),
         ([" boat", " jet ski", " marina", " dock", " fish", " shark", " dive", " underwater"], ["Now you’re talking my language. Take sunscreen.", "Watch for the Coast Guard. I’ll be listening to them listening to you.", "Bring back something we can grill."]),
         ([" car ", " cars", " vehicle", " bike", " truck", " fast"], ["If it’s got a tracker, we never spoke.", "Boats are better. But sure, wheels, fine.", "Just don’t park it at my sister’s."]),
-        ([" police", " cop", " sheriff", " wanted", " star"], ["I’ve got the scanner on. Keep your head down.", "They can’t arrest you in a canoe. Look it up."]),
-        ([" food", " bar", " beer", " eat", " restaurant", " drink", " liquor"], ["Get me a six-pack while you’re there. I’ll owe you. I already owe you.", "Don’t drink the tap water there. I’ve seen the paperwork."]),
+        ([" police", " cop", " sheriff", " wanted", " star ", " stars "], ["I’ve got the scanner on. Keep your head down.", "They can’t arrest you in a canoe. Look it up."]),
+        ([" food", " bar ", " bars ", " beer", " eat ", " eating ", " restaurant", " drink", " liquor"], ["Get me a six-pack while you’re there. I’ll owe you. I already owe you.", "Don’t drink the tap water there. I’ve seen the paperwork."]),
         ([" cloth", " shop", " buy", " store"], ["You want a shirt with flowers on it. Trust me.", "Keep the receipt. Then burn the receipt."]),
         ([" animal", " gator", " alligator", " bird", " wildlife", " hunt"], ["Don’t look it in the eye. Or do. I forget which.", "It’s more scared of you than… no, it isn’t."]),
         ([" jason", " lucia", " safehouse", " house", " home"], ["Door’s open. The door’s always open. I should fix that door.", "I moved the coffee table again. You’ll hate it."]),
@@ -92,19 +92,38 @@ final class Cal {
 
 /// His voice: the one built into the system, a little low and in no hurry.
 @MainActor
-private final class CalVoice {
-    private let mouth: AVSpeechSynthesizer = {
+final class CalVoice: NSObject, AVSpeechSynthesizerDelegate {
+    var volume: Float = 1
+    var talking: Bool { mouth.isSpeaking }
+    /// What he should be saying. Stopping does nothing to a line that hasn't begun yet, so one he's been told to leave is stopped as it begins.
+    private var now: AVSpeechUtterance?
+    private lazy var mouth: AVSpeechSynthesizer = {
         let m = AVSpeechSynthesizer()
         #if os(iOS)
         m.usesApplicationAudioSession = false       // the system turns the music down for him, and up again
         #endif
+        m.delegate = self
         return m
     }()
-    func speak(_ s: String) {
-        mouth.stopSpeaking(at: .immediate)
+    static func line(_ s: String) -> AVSpeechUtterance {
         let u = AVSpeechUtterance(string: s)
         u.voice = AVSpeechSynthesisVoice(language: "en-US"); u.pitchMultiplier = 0.82; u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
+        return u
+    }
+    func speak(_ s: String) {
+        mouth.stopSpeaking(at: .immediate)
+        let u = Self.line(s)
+        u.volume = volume
+        now = u
         mouth.speak(u)
     }
-    func hush() { mouth.stopSpeaking(at: .immediate) }
+    func hush() { if now == nil { return }; now = nil; mouth.stopSpeaking(at: .immediate) }
+
+    nonisolated func speechSynthesizer(_ m: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
+        let begun = ObjectIdentifier(u)
+        Task { @MainActor in
+            if let n = now, ObjectIdentifier(n) == begun { return }
+            if let n = now { speak(n.speechString) } else { mouth.stopSpeaking(at: .immediate) }        // stopping took the line waiting behind it too
+        }
+    }
 }

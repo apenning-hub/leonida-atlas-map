@@ -13,7 +13,7 @@ struct ChatView: View {
                     if chat.messages.isEmpty { emptyState }
                     ForEach(chat.messages) { m in
                         MessageRow(message: m, name: { atlas.data?.itemByRef[$0]?.name }).id(m.id).transition(.asymmetric(insertion: .scale(scale: 0.85, anchor: m.role == .user ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .opacity))
-                        if let a = m.aside, !m.streaming { CalAside(text: a).transition(.scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity)) }
+                        if let a = m.aside, !m.streaming, atlas.cal.here { CalAside(text: a).transition(.scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity)) }
                         if let n = m.note, !m.streaming { Label(n, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
                         if !m.streaming, let t = m.trip { TripCard(atlas: atlas, trip: t).background(.quaternary, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity)) }
                         if !m.streaming, !m.cards.isEmpty { CardStrip(atlas: atlas, message: m).transition(.move(edge: .trailing).combined(with: .opacity)) }
@@ -69,13 +69,16 @@ struct ChatView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if atlas.cal.here { CalCard(cal: atlas.cal, small: atlas.low || atlas.phone) }
-            if Fanart.shared.hasArt { PostcardRow(atlas: atlas) }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Ask anything about Leonida").font(.title3.bold())
-                Text("The answer lands on the map. Try one:").foregroundStyle(.secondary)
+            // a small screen has room for Cal and a question or two: no heading, and the postcards come last. On a phone with very large text so does he
+            let small = atlas.low || atlas.phone, last = atlas.phone && type.isAccessibilitySize, cal = CalCard(cal: atlas.cal, small: small)
+            if atlas.cal.here, !last { cal }
+            if !(small && atlas.cal.here || last) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ask anything about Leonida").font(.title3.bold())
+                    Text("The answer lands on the map. Try one:").foregroundStyle(.secondary)
+                }
+                .padding(.bottom, 4)
             }
-            .padding(.bottom, 4)
             ForEach(ChatModel.suggestions, id: \.self) { s in
                 Button { chat.send(s) } label: {
                     HStack { Text(s).multilineTextAlignment(.leading); Spacer(); Image(systemName: "arrow.up.circle").foregroundStyle(.secondary) }
@@ -85,6 +88,8 @@ struct ChatView: View {
                 }
                 .buttonStyle(PressStyle())
             }
+            if atlas.cal.here, last { cal }
+            if Fanart.shared.hasArt { PostcardRow(atlas: atlas) }
         }
     }
 }
