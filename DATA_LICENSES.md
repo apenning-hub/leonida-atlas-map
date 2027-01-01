@@ -4,7 +4,7 @@ The code in this repository is MIT licensed (see `LICENSE`). The data in `data/`
 
 | File | What | Source | Licence |
 |---|---|---|---|
-| `data/locations.json` → `locations`, `categories` | 10,102 places with positions and short descriptions | [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) by fbritoferreira | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `data/locations.json` → `locations`, `categories` | 10,102 places with positions and short descriptions; 206 of the descriptions are rewritten in our own words | [Open GTA 6 Map](https://github.com/fbritoferreira/gta6) by fbritoferreira | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `data/locations.json` → `landmarks`, `sections` | Landmarks and 103 district outlines | [gtadb.org](https://gtadb.org) | CC BY 4.0, per gtadb's [LICENSE-DATA](https://github.com/rolux/gtadb.org/blob/main/LICENSE-DATA) (its FAQ says "public domain, unless otherwise stated", and LICENSE-DATA states otherwise for landmarks.json). Credit: "GTA VI Landmarks Data (CC BY 4.0) — https://map.gtadb.org" |
 | `data/vector.json` | Coastline (see below), region names, route shields | Open GTA 6 Map, coastline re-derived (see below) | CC BY 4.0 |
 | `data/map.json` | Roads (OSM classes), buildings, parks, sand, urban ground, water depth bands and rail lines the map is drawn from | Open GTA 6 Map, corrected and completed (see below) | CC BY 4.0 |
