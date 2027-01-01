@@ -68,7 +68,7 @@ final class AppleBackend: ChatBackend {
             return final
         } catch {
             sessionStorage = nil     // fresh session next time (also covers context overflow)
-            throw error is ChatTrouble ? error : ChatTrouble("Apple Intelligence couldn’t answer that (\(error.localizedDescription)).")
+            throw error is ChatTrouble ? error : ChatTrouble("Something went wrong on its side.")
         }
         #else
         throw ChatTrouble(Self.availability.message)

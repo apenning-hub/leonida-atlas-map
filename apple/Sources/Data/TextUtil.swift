@@ -69,3 +69,17 @@ enum TextUtil {
         s.count <= n ? s : String(s.prefix(n - 1)) + "…"
     }
 }
+
+// What's typed in the box that both searches and asks.
+extension TextUtil {
+    /// Whether what's typed reads like a question, so asking it comes before the places it may name. The same rule as on the web (web/app.js, reads).
+    static func reads(_ q: String) -> Bool {
+        let w = words(q)
+        return q.trimmingCharacters(in: .whitespaces).hasSuffix("?") || w.count > 4 || w.count > 1 && asking.contains(w[0])
+    }
+    private static func words(_ q: String) -> [String] { q.lowercased().replacing(/[’']/, with: "").split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+    private static let asking: Set<String> = ["who", "what", "where", "when", "which", "why", "how", "is", "are", "am", "can", "could", "do", "does", "did", "will", "should", "nearest", "closest", "show", "plan", "find", "list", "take", "drive", "route", "from", "tell", "give", "whats", "wheres", "hows", "i", "im", "id", "ive"]
+    private static let filler: Set<String> = ["near", "we", "my", "me", "the", "a", "an", "to", "for", "of", "in", "all", "any", "some", "there", "get", "buy", "go"]
+    /// A question without its question words: what it's about.
+    static func subject(_ q: String) -> String { words(q).filter { !asking.contains($0) && !filler.contains($0) }.joined(separator: " ") }
+}

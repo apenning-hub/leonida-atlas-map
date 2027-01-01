@@ -18,7 +18,7 @@ struct MissablesView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.bottom, 8)
                 let groups = m.groups(chapter: chapter, who: who), rows = groups.flatMap(\.rows)
-                List {
+                PanelList {
                     Section {
                         let left = rows.filter { !atlas.found.contains($0.tick) }.count
                         ButtonRow {
@@ -51,7 +51,7 @@ struct MissablesView: View {
                     }
                     if let c = m.credit { Section { Text(c).font(.caption).foregroundStyle(.secondary) } }
                 }
-                .panelList().id("\(chapter) \(who)")        // from the top again
+                .id("\(chapter) \(who)")        // from the top again
             }
         }
     }
@@ -100,9 +100,9 @@ struct MissablesView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Button { withAnimation(.snappy) { open.toggle() } } label: {
                         HStack(spacing: 4) { Text(urls.count == 1 ? "Source" : "\(urls.count) sources"); Image(systemName: "chevron.right").imageScale(.small).rotationEffect(.degrees(open ? 90 : 0)) }
-                            .foregroundStyle(.secondary).padding(.vertical, 6).contentShape(Rectangle())
+                            .foregroundStyle(.secondary).padding(.vertical, 6).roomy(9)
                     }
-                    .buttonStyle(.plain).accessibilityValue(open ? "Shown" : "Hidden")
+                    .buttonStyle(.plain).accessibilityLabel("\(urls.count == 1 ? "Source" : "\(urls.count) sources"): \(entry.name)").accessibilityValue(open ? "Shown" : "Hidden")
                     if open { ForEach(urls, id: \.self) { u in Link(u.host()?.replacingOccurrences(of: "www.", with: "") ?? "Source", destination: u).lineLimit(1).padding(.vertical, 6).contentShape(Rectangle()) } }
                 }
                 .font(.caption).buttonStyle(.borderless)

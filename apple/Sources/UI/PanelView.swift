@@ -1,85 +1,151 @@
 import SwiftUI
 
+/// The panel: the one box for searching and asking at the top, then the page that's open, or what the box has found.
 struct PanelView: View {
     @Bindable var atlas: AtlasModel
-    var bare = false            // no title: typing on a phone, where every line counts
+    var plan: ScreenPlan
+    /// On a touch screen the results are up from the first tap in the box, with suggestions. On a Mac the box may have the cursor all along, so it takes typing.
+    private var finding: Bool {
+        #if os(macOS)
+        !atlas.boxText.trimmingCharacters(in: .whitespaces).isEmpty
+        #else
+        atlas.searching
+        #endif
+    }
     var body: some View {
         VStack(spacing: 0) {
-            if bare { Color.clear.frame(height: atlas.low ? 10 : 2) } else { HStack {
-                if let c = atlas.openCategory, atlas.mode != .ask, atlas.mode != .search, atlas.mode != .missables {
-                    Button { atlas.openCategory = nil } label: { Label(atlas.mode.title, systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    Spacer()
-                    RouteMenu(atlas: atlas, category: c)
-                    Button("Show on Map") { atlas.showOnMap(c.slug) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                } else if atlas.openList != nil, atlas.mode == .checklist {
-                    Button { atlas.openList = nil } label: { Label("100%", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
-                    Spacer()
-                } else {
-                    Text(atlas.mode == .ask ? "Leonida Atlas" : atlas.mode == .checklist ? "100% Checklist" : atlas.mode == .missables ? "Missables" : atlas.mode.title).titleStyle(small: atlas.low).contentTransition(.numericText())
-                    Spacer()
-                    if atlas.mode == .ask {
-                        Button { atlas.chat.messages = []; atlas.chat.resetEngines() } label: { Image(systemName: "square.and.pencil").buttonSymbol() }
-                            .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("New chat").tip("New chat").disabled(atlas.chat.messages.isEmpty)
-                    }
-                    Button { atlas.showSettings = true } label: { Image(systemName: "gearshape").buttonSymbol() }
-                        .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("Settings").tip("Settings")
-                }
-            }
-            .frame(minHeight: 34)
-            .padding(.horizontal, atlas.low ? 16 : 20).padding(.top, atlas.low ? 8 : atlas.phone ? 0 : 16).padding(.bottom, atlas.low ? 4 : 8)
-            .transition(.identity) }        // a fade would leave it behind the field for as long as the keyboard is up
+            header
             if let e = atlas.loadError {
                 ContentUnavailableView("Couldn’t Load the Map", systemImage: "exclamationmark.triangle", description: Text(e))
+            } else if finding {
+                SearchView(atlas: atlas)
             } else {
+                back
                 Group { switch atlas.mode {
                 case .ask: ChatView(chat: atlas.chat, atlas: atlas)
                 case .filters: if let c = atlas.openCategory { CategoryList(atlas: atlas, category: c) } else { FiltersView(atlas: atlas) }
                 case .checklist: if let c = atlas.openCategory { CategoryList(atlas: atlas, category: c) } else if let l = atlas.openList { TickList(atlas: atlas, list: l) } else { ChecklistView(atlas: atlas) }
-                case .collect: if let c = atlas.openCategory { CategoryList(atlas: atlas, category: c) } else { CollectView(atlas: atlas) }
                 case .missables: MissablesView(atlas: atlas)
-                case .search: SearchView(atlas: atlas)
                 } }
                 .id(atlas.mode).transition(.blurReplace)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
-}
 
-struct SearchField: View {
-    var prompt: String
-    @Binding var text: String
-    var autofocus = false
-    var cancel: (() -> Void)?
-    var submit: () -> Void = {}
-    @FocusState private var focused: Bool
-    var body: some View {
-        HStack(spacing: 12) {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(prompt, text: $text).textFieldStyle(.plain).focused($focused).autocorrectionDisabled().submitLabel(.search).onSubmit(submit).accessibilityLabel(prompt)
-                #if os(iOS)
-                .keyboardType(.asciiCapable)        // without the bar of suggestions, which knows none of these names and takes a line of results
+    private var header: some View {
+        VStack(spacing: 12) {
+            if plan.tabsInPanel {
+                HStack(spacing: 8) {
+                    Text("Leonida Atlas").titleStyle(small: atlas.low)
+                    Spacer()
+                    round("sidebar.left", "Hide the sidebar") { withAnimation(.snappy) { atlas.panelOpen = false } }
+                    settings
+                }
+                .besideWindowButtons()
+            }
+            HStack(spacing: 8) {
+                SearchField(atlas: atlas)
+                if !atlas.searching || plan.tabsInPanel {
+                    if atlas.mode == .ask, !atlas.chat.messages.isEmpty { round("square.and.pencil", "New chat") { withAnimation(.snappy) { atlas.newChat() } }.disabled(atlas.chat.busy) }
+                    if !plan.tabsInPanel { settings }
+                }
+            }
+            .besideWindowButtons(plan.sideways)
+            if plan.tabsInPanel, !(plan.low && plan.typing) { AtlasTabBar(atlas: atlas) }
+        }
+        .padding(.horizontal, atlas.low || atlas.phone ? 14 : 18).padding(.top, plan.tabsInPanel ? atlas.low ? 12 : 16 : plan.sideways ? 10 : 0).padding(.bottom, 10)
+    }
+    private var settings: some View { round("gearshape", "Settings") { atlas.showSettings = true } }
+    private func round(_ symbol: String, _ name: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                #if os(macOS)
+                .frame(width: 32, height: 32)
+                #else
+                .frame(width: 44, height: 44)
                 #endif
-            if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(14) }.buttonStyle(.plain).accessibilityLabel("Clear") }
+                .background(Theme.field, in: Circle()).contentShape(Circle())
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-            if let cancel { Button("Cancel", action: cancel).buttonStyle(.plain).foregroundStyle(Color.accentColor).lineLimit(1).fixedSize() }
+        .buttonStyle(.plain).accessibilityLabel(name).tip(name)
+    }
+
+    /// The way back from a list, and what to do with it.
+    @ViewBuilder private var back: some View {
+        if atlas.mode == .filters || atlas.mode == .checklist, atlas.openCategory != nil || atlas.openList != nil {
+            HStack {
+                Button { withAnimation(.snappy) { atlas.openCategory = nil; atlas.openList = nil } } label: { Label(atlas.mode.title, systemImage: "chevron.left").finger(.leading) }.accessibilityLabel("Back to \(atlas.mode.title)").buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                Spacer()
+                if let c = atlas.openCategory {
+                    RouteMenu(atlas: atlas, category: c)
+                    Button("Show on Map") { atlas.showOnMap(c.slug) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 6)
         }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)       // bigger still and there'd be no room for what's found
-        .padding(.horizontal, 20).padding(.bottom, 8)
-        .onAppear { if autofocus { focused = true } }
     }
 }
 
-extension View {
-    /// Grouped list that lets the glass panel show through.
-    func panelList() -> some View {
+private extension View {
+    /// An iPad app in a window has the window's own buttons in its top corner: what stands there moves over.
+    @ViewBuilder func besideWindowButtons(_ on: Bool = true) -> some View {
         #if os(iOS)
-        listStyle(.insetGrouped).scrollContentBackground(.hidden).contentMargins(.top, 6, for: .scrollContent).listSectionSpacing(.compact).scrollDismissesKeyboard(.immediately)
+        if on { containerCornerOffset(.leading, sizeToFit: true) } else { self }
         #else
-        listStyle(.inset).alternatingRowBackgrounds(.disabled).scrollContentBackground(.hidden)
+        self
+        #endif
+    }
+}
+
+/// The one box: what's typed finds places, kinds and areas as you go, and can be asked as a question.
+struct SearchField: View {
+    @Bindable var atlas: AtlasModel
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField("Search or ask", text: $atlas.boxText, prompt: Text("Search or ask").foregroundStyle(Theme.quiet)).textFieldStyle(.plain).font(.body).focused($focused).autocorrectionDisabled().submitLabel(.go).onSubmit(go)
+                    .accessibilityLabel("Search places or ask a question")
+                    #if os(macOS)
+                    .onExitCommand { atlas.endSearch(); focused = false }
+                    #endif
+                if !atlas.boxText.isEmpty { Button { atlas.boxText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(14) }.buttonStyle(.plain).accessibilityLabel("Clear") }
+            }
+            .padding(.horizontal, 13)
+            #if os(macOS)
+            .frame(height: 36)
+            #else
+            .frame(minHeight: 44)
+            #endif
+            .background(Theme.field, in: Capsule()).contentShape(Capsule()).onTapGesture { focused = true }
+            #if os(iOS)
+            if atlas.searching { Button("Cancel") { focused = false; withAnimation(.snappy) { atlas.endSearch() } }.buttonStyle(.plain).foregroundStyle(Color.accentColor).lineLimit(1).fixedSize().finger() }
+            #endif
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)       // bigger still and there'd be no room for what's found
+        .onChange(of: focused) { _, f in if f { atlas.chat.prewarm(); withAnimation(.snappy) { atlas.searching = true } } }
+        .onChange(of: atlas.searching) { _, on in if !on { focused = false } }
+        .onChange(of: atlas.typeNow) { focused = true }
+        .onAppear { if atlas.typeNow > 0, atlas.searching { focused = true } }
+    }
+    /// Return asks a question, and goes to the first thing found for anything else.
+    private func go() {
+        let t = atlas.boxText.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        withAnimation(.snappy) { if !TextUtil.reads(t), let h = atlas.search(t).first { atlas.pick(h) } else { atlas.ask(t) } }
+    }
+}
+
+/// Grouped list on the panel: the page shows the glass through, and its rows are as light as the questions in Ask.
+struct PanelList<C: View>: View {
+    @ViewBuilder var rows: C
+    var body: some View {
+        #if os(iOS)
+        List { Group { rows }.listRowBackground(Theme.cell) }
+            .listStyle(.insetGrouped).scrollContentBackground(.hidden).contentMargins(.top, 6, for: .scrollContent).listSectionSpacing(.compact).scrollDismissesKeyboard(.immediately)
+        #else
+        List { rows }.listStyle(.inset).alternatingRowBackgrounds(.disabled).scrollContentBackground(.hidden)
         #endif
     }
 }
@@ -99,23 +165,21 @@ struct AreaPicker: View {
 
 struct FiltersView: View {
     @Bindable var atlas: AtlasModel
-    @State private var find = ""
 
     private func cats(_ g: String) -> [Category] {
-        (atlas.data?.categories ?? []).filter { atlas.data?.itemsByCat[$0.slug] != nil && atlas.data?.group($0.slug) == g && (find.isEmpty || $0.name.localizedCaseInsensitiveContains(find)) && atlas.listed($0.slug, finding: !find.isEmpty) }
+        (atlas.data?.categories ?? []).filter { atlas.data?.itemsByCat[$0.slug] != nil && atlas.data?.group($0.slug) == g && atlas.listed($0.slug, finding: false) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if !atlas.phone { SearchField(prompt: "Find a Category", text: $find) }        // a phone has little room, and Search finds kinds of place too
-            List {
+            PanelList {
                 Section {
                     let area = AreaPicker(atlas: atlas).labelsHidden().fixedSize()
                         #if os(iOS)
                         .padding(.horizontal, -10)        // the menu brings its own margin
                         #endif
-                    let hide = HStack { Text("Hide Found").lineLimit(1).fixedSize(); Toggle("Hide Found", isOn: $atlas.hideFound).toggleStyle(.switch).labelsHidden().fixedSize() }
+                    let hide = HStack { Text("Hide Found").lineLimit(1).fixedSize().accessibilityHidden(true); Toggle("Hide Found", isOn: $atlas.hideFound).toggleStyle(.switch).labelsHidden().fixedSize() }
                     ViewThatFits(in: .horizontal) {        // one under the other where the area's name is too long for the line
                         HStack(spacing: 0) { area; Spacer(minLength: 6); hide }
                         VStack(alignment: .leading, spacing: 4) { area; hide }.spread()
@@ -124,7 +188,7 @@ struct FiltersView: View {
                     if atlas.filtering {
                         ButtonRow {
                             if atlas.shown.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.shown) } } label: { HStack(spacing: 8) { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill"); Text("Start a Run") }.contentShape(Rectangle()) }.padding(.trailing, 20) }
-                            Button("Clear the Map") { atlas.cats = []; atlas.area = ""; atlas.clear() }
+                            Button("Clear the Map") { atlas.clearAll() }
                         }
                         .buttonStyle(.plain).foregroundStyle(Color.accentColor)
                     }
@@ -139,13 +203,12 @@ struct FiltersView: View {
                             Side {
                                 Text(Checklist.title(g)).spread()
                                 Button { if all { atlas.cats.subtract(cs.map(\.slug)) } else { atlas.cats.formUnion(cs.map(\.slug)) } } label: { Text(all ? "Hide All" : "Show All").roomy() }
-                                    .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                                    .accessibilityLabel("\(all ? "Hide All" : "Show All"): \(Checklist.title(g))").buttonStyle(.plain).foregroundStyle(Color.accentColor)
                             }
                         }
                     }
                 }
             }
-            .panelList()
         }
     }
 
@@ -183,9 +246,13 @@ struct ChecklistView: View {
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Which 100%", selection: $atlas.hard) { Text("Official 100%").tag(false); Text("Hard 100%").tag(true) }
-                .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.bottom, 8)
-            List {
+            Picker("Which 100%", selection: Binding(get: { atlas.collecting ? 2 : atlas.hard ? 1 : 0 }, set: { atlas.collecting = $0 == 2; if $0 < 2 { atlas.hard = $0 == 1 } })) { Text("Official 100%").tag(0); Text("Hard 100%").tag(1); Text("Collect").tag(2) }
+                .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 18).padding(.bottom, 8)
+            if atlas.collecting { CollectView(atlas: atlas) } else { list }
+        }
+    }
+    private var list: some View {
+            PanelList {
                 Section {
                     summary
                     if atlas.hard { AreaPicker(atlas: atlas) }
@@ -212,8 +279,6 @@ struct ChecklistView: View {
                     }
                 }
             }
-            .panelList()
-        }
     }
 
     private var summary: some View {
@@ -244,7 +309,7 @@ struct ChecklistView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(name)
                         if let note { Text(note).font(.callout).foregroundStyle(.secondary) }
-                        ProgressView(value: Double(found), total: Double(max(total, 1))).controlSize(.mini)
+                        ProgressView(value: Double(found), total: Double(max(total, 1))).controlSize(.mini).accessibilityHidden(true)
                     }
                     Text("\(found)/\(total)").foregroundStyle(found == total ? Theme.good : .secondary).monospacedDigit()
                 }
@@ -270,8 +335,8 @@ struct LineRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(line.name).foregroundStyle(done ? .secondary : .primary)
                 if let n = line.note { Text(n).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                if line.map != nil { Button("Show on Map") { atlas.showOnMap(line) }.buttonStyle(.plain).font(.callout).foregroundStyle(Color.accentColor) }
-                ProgressView(value: Double(min(v, need)), total: Double(need)).controlSize(.mini).tint(done ? .green : .accentColor)
+                if line.map != nil { Button { atlas.showOnMap(line) } label: { Text("Show on Map").roomy() }.accessibilityLabel("Show on Map: \(line.name)").buttonStyle(.plain).font(.callout).foregroundStyle(Color.accentColor) }
+                ProgressView(value: Double(min(v, need)), total: Double(need)).controlSize(.mini).tint(done ? .green : .accentColor).accessibilityHidden(true)       // the numbers beside it say the same
             }
             HStack(spacing: 10) {
             TextField("0", value: Binding(get: { v }, set: { atlas.setTyped(line, $0) }), format: .number)
@@ -296,11 +361,11 @@ struct TickList: View {
         let refs = list.groups.flatMap(\.items).map(\.ref)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading) {
-                Text(list.name).font(.title2.bold())
+                Text(list.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Text("\(refs.filter(atlas.found.contains).count) of \(refs.count) done").foregroundStyle(.secondary)
             }
             .padding(.horizontal, 20).padding(.bottom, 8)
-            List {
+            PanelList {
                 ForEach(list.groups) { g in
                     Section {
                         ForEach(g.items) { i in
@@ -317,11 +382,10 @@ struct TickList: View {
                         }
                     } header: {
                         let gr = g.items.map(\.ref), all = gr.allSatisfy(atlas.found.contains)
-                        Side { Text(g.name).spread(); Button(all ? "Untick All" : "Tick All") { atlas.setFound(gr, !all) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+                        Side { Text(g.name).spread(); Button(all ? "Untick All" : "Tick All") { atlas.setFound(gr, !all) }.accessibilityLabel("\(all ? "Untick All" : "Tick All"): \(g.name)").buttonStyle(.plain).foregroundStyle(Color.accentColor) }
                     }
                 }
             }
-            .panelList()
         }
     }
 }
@@ -339,12 +403,12 @@ struct CategoryList: View {
             HStack(spacing: 12) {
                 BlipView(slug: category.slug, size: 34)
                 VStack(alignment: .leading) {
-                    Text(category.name).font(.title2.bold())
+                    Text(category.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text(ticks ? "\(atlas.counts[category.slug]?.found ?? 0) of \(items.count) found" : "\(items.count) places").foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 8)
-            List {
+            PanelList {
                 ForEach(groups, id: \.0) { name, its in
                     Section {
                         ForEach(its) { i in
@@ -366,7 +430,6 @@ struct CategoryList: View {
                     }
                 }
             }
-            .panelList()
         }
     }
 }
@@ -388,40 +451,28 @@ struct FoundButton: View {
 
 // MARK: Search
 
+/// What the box has found so far, and asking it.
 struct SearchView: View {
-    @Bindable var atlas: AtlasModel
-    @State private var q = ""
+    var atlas: AtlasModel
     @Environment(\.dynamicTypeSize) private var type
-    /// The keyboard covers the tab bar, so there has to be a way out next to the field. On a Mac the other tabs stay in view.
-    private var cancel: (() -> Void)? {
-        #if os(iOS)
-        { withAnimation(.snappy) { atlas.leaveSearch() } }
-        #else
-        nil
-        #endif
-    }
     var body: some View {
-        VStack(spacing: 0) {
-            let t = q.trimmingCharacters(in: .whitespaces), hits = atlas.search(t)
-            SearchField(prompt: "Places, Categories, Areas", text: $q, autofocus: true, cancel: cancel) { if !atlas.phone, !t.isEmpty, let h = hits.first { atlas.pick(h) } }
-            if hits.isEmpty, !t.isEmpty, atlas.data != nil {
-                let ask = { withAnimation(.snappy) { atlas.ask(t) } }
-                ViewThatFits(in: .vertical) {
-                    ContentUnavailableView { Label("No Results for “\(t)”", systemImage: "magnifyingglass") } description: { Text("Nothing on the map is called that.") } actions: { Button("Ask About It Instead", action: ask).buttonStyle(.borderedProminent).buttonBorderShape(.capsule) }
-                        .fixedSize(horizontal: false, vertical: true)
-                    ScrollView { row("Ask About “\(t)”", "Nothing on the map is called that", ask) { Image(systemName: Mode.ask.symbol).foregroundStyle(Color.accentColor) }.padding(.horizontal, 20) }
-                }
-                .frame(maxHeight: .infinity, alignment: atlas.low ? .top : .center)
-            } else {
-                // no headings over the results: there's little room over a phone's keyboard, and each line says what it is
-                List {
-                    if t.isEmpty { Text("Suggestions").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader).plainRow() }
-                    ForEach(hits) { h in hit(h).plainRow() }
-                }
-                .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately).environment(\.defaultMinListRowHeight, 40)
-                .id(t)        // from the top again
+        let t = atlas.boxText.trimmingCharacters(in: .whitespaces), asks = TextUtil.reads(t), about = asks ? atlas.about(t) : [], hits = about.isEmpty ? atlas.search(t) : about
+        // no headings over the results: there's little room over a phone's keyboard, and each line says what it is
+        List {
+            if t.isEmpty { Text("Suggestions").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader).plainRow() }
+            if asks { ask(t).plainRow() }
+            ForEach(hits) { h in hit(h).plainRow() }
+            if !t.isEmpty, !asks {
+                if hits.isEmpty, atlas.data != nil { Text("Nothing on the map is called that.").font(.callout).foregroundStyle(.secondary).plainRow() }
+                ask(t).plainRow()
             }
         }
+        .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately).environment(\.defaultMinListRowHeight, 44)
+        .id(t)        // from the top again
+    }
+
+    private func ask(_ t: String) -> some View {
+        row(t, "Ask this") { withAnimation(.snappy) { atlas.ask(t) } } icon: { Image(systemName: Mode.ask.symbol).foregroundStyle(Color.accentColor) }
     }
 
     @ViewBuilder private func hit(_ h: AtlasData.Hit) -> some View {

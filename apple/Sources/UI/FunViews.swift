@@ -67,16 +67,16 @@ struct CalCard: View {
     var body: some View {
         Button { text = cal.theory(); cal.speak(text); poked += 1; Haptic.tap() } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Cal Hampton").font(.headline)
+                Text(small ? "Cal Hampton, joking" : "Cal Hampton").font(small ? .subheadline.bold() : .headline)
                 Typed(text: text).font(.callout).multilineTextAlignment(.leading)
-                Spacer(minLength: 2)
-                Text("Only joking. Tap for more.").font(.caption).foregroundStyle(.black.opacity(0.65)).multilineTextAlignment(.leading)
+                if !small { Spacer(minLength: 2)
+                Text("Only joking. Tap for more.").font(.caption).foregroundStyle(.black.opacity(0.65)).multilineTextAlignment(.leading) }
             }
-            .frame(minHeight: small ? 92 : 164, alignment: .top)
+            .frame(minHeight: small ? 60 : 164, alignment: .top)
             .foregroundStyle(.black).padding(small ? 12 : 16).padding(.trailing, small ? 128 : 190)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(alignment: .bottomTrailing) {
-                FanartView(file: "art/cal", px: 900).frame(width: small ? 127 : 205, height: small ? 116 : 188).modifier(Bob()).offset(x: 8, y: 8)
+                FanartView(file: "art/cal", px: 900).frame(width: small ? 109 : 205, height: small ? 100 : 188).modifier(Bob()).offset(x: 8, y: 8)
                     .keyframeAnimator(initialValue: 1.0, trigger: still ? 0 : poked) { v, s in v.scaleEffect(s, anchor: .bottomTrailing) } keyframes: { _ in SpringKeyframe(1.07, duration: 0.15); SpringKeyframe(1, duration: 0.4, spring: .bouncy) }
             }
             .background(Tone.yellow).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

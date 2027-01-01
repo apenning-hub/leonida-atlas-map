@@ -127,8 +127,7 @@ async function web(parts) {
     for (let i = 0; !(await ev(`!!window.atlas?.draw`)); i++) { if (i > 150) throw new Error("the app didn't start"); await sleep(100); }
     // note what each answer draws: "result" holds the pins
     await ev(`{const s = atlas.map.getSource("result"), set = s.setData.bind(s); window.drew = null; s.setData = d => { window.drew = d.features.flatMap(f => f.properties.refs ? f.properties.refs.split(",") : []); return set(d); }; atlas.map.fitBounds = atlas.map.flyTo = () => atlas.map;}`);
-    return Object.assign(q => ev(`(async () => { window.drew = null; const t = document.getElementById("q"), t0 = performance.now(); t.value = ${JSON.stringify(q)}; document.getElementById("form").requestSubmit();
-      const tick = new MessageChannel(); while (document.getElementById("send").disabled) await new Promise(r => { tick.port1.onmessage = r; tick.port2.postMessage(0); });
+    return Object.assign(q => ev(`(async () => { window.drew = null; const t0 = performance.now(); await atlas.ask(${JSON.stringify(q)});
       return {a: [...document.querySelectorAll(".msg.bot")].pop()?.innerText || "", refs: window.drew || [], ms: Math.round(performance.now() - t0)}; })()`), {ev});
   }
   async function chip(url) { // the filters kept from last time: the chip on the map counts them on load, and again when the area changes

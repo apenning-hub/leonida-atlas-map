@@ -109,6 +109,7 @@ targets:
         PRODUCT_NAME: LeonidaAtlas
         ENABLE_PREVIEWS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         # Needs a signing team to take effect; lets the on-device model use more than the default memory limit.

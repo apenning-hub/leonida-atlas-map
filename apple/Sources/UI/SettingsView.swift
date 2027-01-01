@@ -11,30 +11,18 @@ struct SettingsView: View {
     @State private var testing = false
     @State private var result: (ok: Bool, text: String)?
     @State private var confirm: MLXModel?
-    @AppStorage(MapStyle.key) private var mapStyle = MapStyle.atlas.rawValue
-    @AppStorage(MapOverlay.outlinesKey) private var areaOutlines = true
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Map style", selection: $mapStyle) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }
-                    MapKey(style: MapStyle(rawValue: mapStyle) ?? .atlas)
-                    Toggle("Area Outlines", isOn: $areaOutlines)
-                } header: { Text("Map") } footer: { Text("Atlas Drawn is our own map, drawn from open data. Game Map is the in-game map. On both, buildings you can enter stand out in a darker or warmer colour. Both follow light and dark appearance. Area Outlines shows the borders of counties and neighbourhoods as fine dots.") }
-                Section {
-                    ForEach(EngineKind.allCases) { k in engineRow(k) }
-                } header: { Text("How it answers") } footer: { Text("Distances, drive times, “nearest” and missables are always worked out on your device, whichever you pick.") }
-
-                switch s.kind {
-                case .quick: EmptyView()
-                case .apple: appleSection
-                case .anthropic: anthropicSection
-                case .openai: openaiSection
-                case .local: localSection
-                }
+                    NavigationLink { page("Answers") { answers } } label: { LabeledContent("Answers", value: s.kind.title) }
+                } footer: { Text("Who answers when you ask. \(EngineKind.quick.title) needs no setup.") }
                 if Fanart.shared.hasArt { calSection }
-                aboutSection
+                Section {
+                    Button("Show the Welcome Again") { dismiss(); atlas.showWelcome = true }
+                    NavigationLink("About and Credits") { page("About") { aboutSection } }
+                } footer: { Text("Map style and area outlines are under the map button, at the top right of the map.") }
             }
             .formStyle(.grouped)
             .navigationTitle("Settings")
@@ -46,7 +34,7 @@ struct SettingsView: View {
             .onChange(of: s.kind) { _, _ in result = nil; atlas.chat.resetEngines() }
         }
         #if os(macOS)
-        .frame(width: 580, height: 720)
+        .frame(width: 540, height: 560)
         #endif
         .confirmationDialog(confirm.map { "Download \($0.name)?" } ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible, presenting: confirm) { m in
             Button("Download \(m.sizeText)") { s.localModel = m.id; mlx.download(m) }
@@ -56,7 +44,28 @@ struct SettingsView: View {
         }
     }
 
+    private func page<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        Form { c() }.formStyle(.grouped).navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+
     // MARK: engines
+
+    @ViewBuilder private var answers: some View {
+        Section {
+            ForEach(EngineKind.allCases) { k in engineRow(k) }
+        } footer: { Text("Distances, drive times, “nearest” and missables are always worked out on your device, whichever you pick.") }
+        switch s.kind {
+        case .quick: EmptyView()
+        case .apple: appleSection
+        case .anthropic: anthropicSection
+        case .openai: openaiSection
+        case .local: localSection
+        }
+    }
 
     private func engineRow(_ k: EngineKind) -> some View {
         let picked = s.kind == k
@@ -197,14 +206,13 @@ struct SettingsView: View {
     // MARK: about
 
     private var aboutSection: some View {
-        Section("About") {
+        Section {
             Text("Unofficial fan project. Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive.").font(.callout)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Data credits").font(.callout.weight(.semibold))
                 Text("Places and roads: Open GTA 6 Map (github.com/fbritoferreira/gta6), CC BY 4.0.\nDistrict outlines and landmarks: gtadb.org. Hills: Elevation, gtadb.org, CC BY 4.0.\nGame map tiles: gtadb.org, CC BY 4.0 (images of Rockstar Games' in-game map; Rockstar owns the underlying art).\nMissables: compiled from public guides, CC BY 4.0, with sources linked on each entry.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Button("Show the Welcome Again") { dismiss(); atlas.showWelcome = true }
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
         }
     }
@@ -217,8 +225,8 @@ struct WelcomeView: View {
     @ScaledMetric private var column: CGFloat = 200        // side by side on a phone on its side, unless the text is too big for that
 
     private let ways: [(symbol: String, title: String, text: String)] = [
-        (Mode.filters.symbol, "Pick what to see", "The map starts empty. Choose shops, collectibles and more in Filters. Darker buildings are ones you can enter."),
-        (Mode.ask.symbol, "Or just ask", "“Where are the gun shops?” “What can I miss before Tourist Trap?” The answer lands on the map."),
+        ("magnifyingglass", "Search or just ask", "“Where are the gun shops?” “What can I miss before Tourist Trap?” The answer lands on the map."),
+        (Mode.filters.symbol, "Pick what to see", "Choose shops, collectibles and more in Filters. Darker buildings are ones you can enter."),
         (Mode.checklist.symbol, "Tick things off", "Tap a pin and mark it Found. Your 100% and missables are kept on this device."),
     ]
 

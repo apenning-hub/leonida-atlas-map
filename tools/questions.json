@@ -430,7 +430,7 @@
 {"g":"miss","q":"when should i do the rum jobs","say":"rum.*Tourist Trap","not":"^Yes"},
 {"g":"app","q":"what can this app do","say":["{*} places","100%"],"none":true},
 {"g":"app","q":"how do i tick things off","say":["Found","Missables"],"none":true},
-{"g":"app","q":"how do i switch to the other map","say":"Settings","none":true},
+{"g":"app","q":"how do i switch to the other map","say":"map button","none":true},
 {"g":"app","q":"can i go inside buildings","say":["Yes","darker or warmer","enter"],"min":100},
 {"g":"app","q":"does this work offline","say":"offline","none":true},
 {"g":"start","q":"where does the story start","say":["Prologue","Gone Fishing","Key Lento"],"has":["Jason's House"],"max":1},

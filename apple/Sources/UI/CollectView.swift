@@ -20,7 +20,7 @@ struct CollectView: View {
                 }
             }
             .buttonBorderShape(.capsule).padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 10)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : atlas.low || atlas.phone ? 140 : 180), spacing: 14, alignment: .top)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 135), spacing: 14, alignment: .top)], spacing: 18) {
                 ForEach(cats) { c in
                     Button { withAnimation(.snappy) { if picked != nil { pick(c.slug) } else { atlas.openCategory = c } } } label: {
                         let n = atlas.counts[c.slug] ?? (0, atlas.data?.itemsByCat[c.slug]?.count ?? 0)

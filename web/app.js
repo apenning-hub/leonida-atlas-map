@@ -44,7 +44,7 @@ const uv = (u, v) => [u * 1.40625 / 1024, Math.atan(Math.sinh(-Math.PI * v / 131
 const ll = (x, y) => uv((x + 16384) / 32, (16384 - y) / 32);
 const HOME = [ll(-10400, -9000), ll(3600, 9300)];
 
-/* ---------- themes: colours of the labels drawn over the map, and of the map key in Settings (key: [fill, edge], the ones tools/render_tiles.py draws with) ---------- */
+/* ---------- themes: colours of the labels drawn over the map, and of the map key under the map button (key: [fill, edge], the ones tools/render_tiles.py draws with) ---------- */
 const THEMES = {
   day: {sea: "#8CC2DC", border: "#77716A", label: "#2B2B2B", region: "#2F2F2F", water: "#12455F", halo: "rgba(255,255,255,0.9)", shield: ["#FFFFFF", "#6B6B6B"], shieldText: "#222",
     key: {ground: "#E7E3DA", enter: ["#CFB992", "#A9936C"], other: ["#D3CFC6", "#BFB9AD"], highway: ["#F7C766", "#D49A2E"], main: ["#FFF0C4", "#C9B587"], street: ["#FFFFFF", "#C6BFB0"], race: ["#F0EBD0", "#8E8A6C"], rail: ["#B3BCCB", "#8B95A6"], path: ["#A88A5E"]}},
@@ -52,7 +52,7 @@ const THEMES = {
     key: {ground: "#2D3137", enter: ["#665A46", "#85765A"], other: ["#3D434C", "#4B525C"], highway: ["#BE9240", "#4A3A18"], main: ["#8A8264", "#1A1C1F"], street: ["#585D65", "#1A1C1F"], race: ["#6B7A66", "#17191B"], rail: ["#6E88B4", "#2C3A50"], path: ["#7A6950"]}},
 };
 const GAMEKEY = {ground: "#BCC0C8", enter: ["#94A4BC"], other: ["#ACB8CC"], highway: ["#DAD6C2"], street: ["#D0D0D8"]};
-let theme = store.get("theme"); if (!THEMES[theme]) theme = matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day"; // the device's own setting until the moon button is used
+let theme = store.get("theme"); if (!THEMES[theme]) theme = matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "day"; // the device's own setting until Day or Night is chosen under the map button
 document.documentElement.dataset.map = theme;
 
 /* ---------- map style: "game" is the in-game map (gtadb.org's tiles, tiles/game), "atlas" is our own drawn map (tiles/day, tiles/night) ----------
@@ -206,7 +206,7 @@ function setAnswered(on) { // whether every area has its plain name
   map.setFilter("region-plain", plainOnes());
 }
 let spots = []; // every pin's place
-// the map key in Settings, in the colours of the map being shown
+// the map key, in the colours of the map being shown
 const KEYNAMES = {enter: "Building you can enter", other: "Other building", highway: "Highway", main: "Main road", street: "Street", race: "Race track", rail: "Railway", path: "Path or track"};
 function mapKey() {
   const K = mapStyle === "game" ? GAMEKEY : THEMES[theme].key;
@@ -225,7 +225,6 @@ function applyTheme() {
   mountBase(); mapKey();
   document.documentElement.dataset.map = theme;
   document.querySelectorAll("#styleseg button").forEach(b => b.setAttribute("aria-selected", b.dataset.style === mapStyle));
-  document.querySelectorAll("[data-theme]").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === theme));
   $('meta[name="theme-color"]').content = seaColor(); keepOverview();
 }
 
@@ -257,12 +256,13 @@ function mountBase(again = told) { // the two styles end at different zooms, so 
 /* ---------- map ---------- */
 const FC = (features = []) => ({type: "FeatureCollection", features});
 // room to move past the coast; more of it to the south when the sheet covers the lower half, so all of Leonida fits above it
-const narrow = matchMedia("(max-width:899px)"), limits = () => narrow.matches ? [ll(-46000, -62000), ll(26000, 22000)] : [ll(-38000, -20000), ll(18000, 22000)];
+const narrow = matchMedia("(max-width:819px),(max-height:499px)"), limits = () => narrow.matches ? [ll(-46000, -62000), ll(26000, 22000)] : [ll(-38000, -20000), ll(18000, 22000)];
+const half = () => Math.max(360, innerHeight * .46); // how high the sheet stands at its middle height
 const short = () => innerHeight < 500; // no room for the sheet and the map: it starts tucked away
-const side = matchMedia("(min-width:560px) and (max-width:899px) and (max-height:499px)"); // a phone on its side: the sheet stands beside the map
+const side = matchMedia("(min-width:560px) and (max-height:499px)"); // a phone on its side: the sheet stands beside the map
 const beside = () => narrow.matches ? side.matches && detent !== "peek" : panelOpen();
 const newMap = () => new maplibregl.Map({
-  container: "map", bounds: HOME, fitBoundsOptions: {padding: narrow.matches ? side.matches ? {top: 6, left: 20, right: 20, bottom: 84} : {top: short() ? 6 : 20, left: 20, right: 20, bottom: short() ? 166 : innerHeight * .52 + 12} : {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30}}, minZoom: 7.6, maxZoom: 15.3,
+  container: "map", bounds: HOME, fitBoundsOptions: {padding: narrow.matches ? side.matches ? {top: 6, left: 20, right: 20, bottom: 84} : {top: 8, left: 12, right: 12, bottom: short() ? 166 : half() + 8} : {left: $("#panel").offsetWidth + 30, top: 30, right: 70, bottom: 30}}, minZoom: 7.6, maxZoom: 15.3,
   maxBounds: limits(), renderWorldCopies: false, attributionControl: false, refreshExpiredTiles: false,
   dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 120, maxTileCacheSize: 400, locale: {"Map.Title": "Map of Leonida"},
   style: {version: 8, glyphs: BASE + "fonts/{fontstack}/{range}.pbf", sources: TIDX ? {base: baseSource()} : {}, layers: styleLayers().filter(l => l.id === "bg" || TIDX && l.id === "base")},
@@ -403,12 +403,13 @@ function popupFor(items) {
 }
 function openPopup(refs, lnglat) {
   const items = refs.map(r => LOC.get(r)).filter(Boolean); if (!items.length) return;
-  popup?.remove(); const from = document.activeElement;
+  popup?.remove(); heading++; const from = document.activeElement, card = narrow.matches && !side.matches, back = detent; if (card) sheet("peek");
   popup = new maplibregl.Popup({maxWidth: "310px", offset: 16, focusAfterOpen: byKeys()}).setLngLat(lnglat || ll(items[0].x, items[0].y)).setHTML(popupFor(items)).addTo(map);
   map.getSource("sel")?.setData(FC([{type: "Feature", geometry: {type: "Point", coordinates: lnglat || ll(items[0].x, items[0].y)}, properties: items.length === 1 && PICS?.[items[0].ref] ? {pic: PICS[items[0].ref], ...(items[0].cat === "vehicle" && {icon: iconKey("vehicle")})} : {}}]));
   setChosen(items.length === 1 && items[0].cat === "vehicle" ? items[0].ref : null);
-  popup.on("close", () => { map.getSource("sel")?.setData(FC()); setChosen(null); if (byKeys() && from?.isConnected) from.focus(); });
+  popup.on("close", () => { map.getSource("sel")?.setData(FC()); setChosen(null); if (card && back === "half" && detent === "peek") sheet("half"); if (byKeys() && from?.isConnected) from.focus(); });
   const b = popup.getElement().getBoundingClientRect(), P = $("#panel").getBoundingClientRect(), over = (lo, hi, a, z) => a < lo ? a - lo : z > hi ? Math.min(z - hi, a - lo) : 0; // slide the map if the panel, the tab bar or an edge hides part of it
+  if (card) { const c = popup.getElement(), top = innerHeight - peekRoom() - 8 - c.offsetHeight, at = map.project(lnglat || ll(items[0].x, items[0].y)), px = over(24, innerWidth - 68, at.x, at.x), py = over(70, top - 14, at.y - 20, at.y + 20); if (px || py) map.panBy([px, py], {duration: 250}); return; }
   const dx = over(beside() ? P.right + 10 : 10, innerWidth - 10, b.left, b.right), pin = map.project(lnglat || ll(items[0].x, items[0].y)).y, dy = over(10, Math.min(narrow.matches && !side.matches ? P.top : innerHeight, $(".tabbar").getBoundingClientRect().top) - 10, Math.min(b.top, pin - 16), Math.max(b.bottom, pin + 16)); // the pin too, not just its card
   if (dx || dy) map.panBy([dx, dy], {duration: 250});
 }
@@ -429,6 +430,10 @@ function padding() { // keep answers clear of the panel/sheet and the map button
   return {top: 70, left: panelOpen() ? Math.min(W * .6, $("#panel").offsetWidth + 40) : 40, right: 70, bottom: 110};
 }
 // to one point, in the middle of what the panel leaves free. An offset, as padding would stick to the map; and flyTo drops both when motion is reduced
+// A place's card opens once the map has come to rest, for the last place asked for only. Never inside "moveend" itself: a move cut short ends while the next one is starting,
+// and as the card may slide the map too, the map would be running two moves at once.
+let heading = 0;
+function onArrival(show) { const me = ++heading, land = () => { if (me === heading) map.isMoving() ? map.once("moveend", () => setTimeout(land)) : show(); }; land(); } // with reduced motion the map is already there
 function flyTo(center, ms) { const p = padding(), o = {center, zoom: Math.max(map.getZoom(), 14.2), duration: ms, offset: [(p.left - p.right) / 2, (p.top - p.bottom) / 2]}; matchMedia("(prefers-reduced-motion: reduce)").matches ? map.easeTo(o) : map.flyTo(o); }
 let resultTitle = "", resultCount = 0, resultItems = [], keepFound = true, onMap = false; // onMap: an answer's places or a route
 const plainNames = () => setAnswered(onMap || F.cats.size > 0); // lettering would lie over the pins, a filter's as much as an answer's
@@ -453,10 +458,10 @@ function draw({title, refs = [], categories = [], within = [], highlight = [], c
   map.getSource("ends")?.setData(FC(ends)); map.getSource("result")?.setData(FC(feats)); onMap = feats.length > 1 || !!path; plainNames();
   resultTitle = title || ""; resultItems = items; keepFound = !!path || stops || items.length === 1 || items.every(l => FOUND.has(l.ref)); filterResult(); renderBar();
   const pts = feats.map(f => f.geometry.coordinates); (path ? [{points: path}] : polys).forEach(s => s.points.forEach(p => pts.push(ll(p[0], p[1]))));
-  popup?.remove();
+  popup?.remove(); heading++;
   if (pts.length === 1) flyTo(pts[0], 1100);
   else if (pts.length) { const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14.5, duration: 1100}); }
-  if (feats.length === 1 && !path) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); map.isMoving() ? map.once("moveend", show) : show(); } // with reduced motion the map is already there
+  if (feats.length === 1 && !path) { const show = () => openPopup(feats[0].properties.refs.split(","), feats[0].geometry.coordinates); onArrival(show); }
   return {drawn: items.length, markers: feats.length, missing_refs: refs.filter(r => !LOC.has(r))};
 }
 function clearResult() { draw({}); map.getSource("sel")?.setData(FC()); }
@@ -537,7 +542,7 @@ function renderFilterCounts() {
     const mb = r.querySelector(".minibar i"); if (mb) mb.style.setProperty("--p", `${pct(d, k)}%`);
     const v = r.querySelector(".vis"); if (v) { v.setAttribute("aria-pressed", F.cats.has(s)); r.classList.toggle("on", F.cats.has(s)); } });
   document.querySelectorAll("[data-area]").forEach(sel => sel.value = F.district);
-  document.querySelectorAll("#fgroups .fgroup").forEach(g => { const rows = [...g.querySelectorAll(".frow")]; g.querySelector(".gall").textContent = rows.every(r => F.cats.has(r.dataset.slug)) ? "Hide All" : "Show All"; });
+  document.querySelectorAll("#fgroups .fgroup").forEach(g => { const rows = [...g.querySelectorAll(".frow")]; const b = g.querySelector(".gall"); b.textContent = rows.every(r => F.cats.has(r.dataset.slug)) ? "Hide All" : "Show All"; b.setAttribute("aria-label", b.textContent + ": " + g.querySelector(".sechead span").textContent); });
 }
 /* ---------- 100%: the game's own 35 lines (official), or everything there is (hard) ---------- */
 let hard = store.get("hard") === "1";
@@ -580,9 +585,9 @@ function renderHundred(got, tot) {
 }
 function buildHundred() {
   const groups = [...new Set(CK.lines.map(l => l.group))];
-  $("#lines").innerHTML = groups.map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span></p><ul class="list inset">${CK.lines.filter(l => l.group === g).map(l =>
-    `<li class="line" data-line="${l.id}"><input type="checkbox" class="check green" aria-label="${esc(l.name)} complete"><span class="tx"><b>${esc(l.name)}</b>${l.note ? `<small>${esc(l.note)}</small>` : ""}${l.map ? `<button type="button" class="onmap">Show on Map</button>` : ""}<span class="minibar"><i></i></span></span><span class="num${l.unit === "$" ? " money" : ""}"><input type="number" inputmode="numeric" min="0" placeholder="0" aria-label="${esc(l.name)} so far"><span></span></span></li>`).join("")}</ul></section>`).join("");
-  $("#clists").innerHTML = `<section class="fgroup"><p class="sechead"><span>Missions, Challenges and Trophies</span></p><ul class="list inset">${CK.lists.map(L => `<li class="clist tap" data-list="${L.id}"><span class="tx"><b>${esc(L.name)}</b>${L.spoiler ? "<small>Names may spoil the story</small>" : ""}<span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(L.name)}">${CHEV}</button></li>`).join("")}</ul></section>`;
+  $("#lines").innerHTML = groups.map(g => `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">${g}</span></p><ul class="list inset">${CK.lines.filter(l => l.group === g).map(l =>
+    `<li class="line" data-line="${l.id}"><input type="checkbox" class="check green" aria-label="${esc(l.name)} complete"><span class="tx"><b>${esc(l.name)}</b>${l.note ? `<small>${esc(l.note)}</small>` : ""}${l.map ? `<button type="button" class="onmap" aria-label="Show on Map: ${esc(l.name)}">Show on Map</button>` : ""}<span class="minibar"><i></i></span></span><span class="num${l.unit === "$" ? " money" : ""}"><input type="number" inputmode="numeric" min="0" placeholder="0" aria-label="${esc(l.name)} so far"><span></span></span></li>`).join("")}</ul></section>`).join("");
+  $("#clists").innerHTML = `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">Missions, Challenges and Trophies</span></p><ul class="list inset">${CK.lists.map(L => `<li class="clist tap" data-list="${L.id}"><span class="tx"><b>${esc(L.name)}</b>${L.spoiler ? "<small>Names may spoil the story</small>" : ""}<span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(L.name)}">${CHEV}</button></li>`).join("")}</ul></section>`;
   document.querySelectorAll("[data-hard]").forEach(b => b.onclick = () => { hard = b.dataset.hard === "1"; store.set("hard", hard ? "1" : null); renderFilterCounts(); });
   const of = e => CK.lines.find(l => l.id === e.target.closest(".line")?.dataset.line);
   $("#lines").addEventListener("change", e => { const l = of(e); if (!l) return;
@@ -595,18 +600,18 @@ function renderCheckList(id) {
   const L = CK.lists.find(x => x.id === id); listSlug = "list:" + id;
   const all = L.groups.flatMap(g => g.items), n = all.filter(i => FOUND.has(i.ref)).length;
   $("#flist").innerHTML = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg aria-hidden="true" viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>100%</button></div><div class="lt"><div><h3>${esc(L.name)}</h3><p>${n} of ${all.length} found</p></div></div></header>` +
-    L.groups.map(g => `<section data-cgroup><p class="sechead"><span>${esc(g.name)}</span><button type="button" class="tickall">Tick All</button></p><ul class="list inset items">${g.items.map(i =>
+    L.groups.map(g => `<section data-cgroup><p class="sechead"><span role="heading" aria-level="3">${esc(g.name)}</span><button type="button" class="tickall" aria-label="Tick All: ${esc(g.name)}">Tick All</button></p><ul class="list inset items">${g.items.map(i =>
       `<li class="it${FOUND.has(i.ref) ? " got" : ""}" data-ref="${i.ref}"><input type="checkbox" class="check fd" aria-label="${esc(i.name)} done"${FOUND.has(i.ref) ? " checked" : ""}><button type="button" class="go"><b>${esc(i.name)}</b></button></li>`).join("")}</ul></section>`).join("");
-  $("#flist").scrollTop = 0; showView("list");
+  headOnTop(); showView("list"); intoList();
 }
 function buildFilterPanel() {
   const cats = [...D.categories, {slug: "landmarks", name: "Landmarks and named places"}];
   const by = new Map(); for (const c of cats) { const g = groupOf(c.slug); (by.get(g) || by.set(g, []).get(g)).push(c); }
   const order = GROUP_ORDER.filter(g => by.has(g));
   const rows = (g, body) => by.get(g).sort((a, b) => a.name.localeCompare(b.name)).map(body).join("");
-  $("#fgroups").innerHTML = order.map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span><button class="gall" type="button">Show All</button></p><ul class="list inset">${rows(g, c =>
+  $("#fgroups").innerHTML = order.map(g => `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">${g}</span><button class="gall" type="button">Show All</button></p><ul class="list inset">${rows(g, c =>
     `<li class="frow tap" data-slug="${esc(c.slug)}"><button class="vis" type="button" aria-pressed="false" aria-label="Show ${esc(c.name)} on the map">${EYE}</button><img class="ic" src="${iconURL(c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(c.name)}</b></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(c.name)}">${CHEV}</button></li>`)}</ul></section>`).join("");
-  $("#pgroups").innerHTML = order.filter(g => isCounted(by.get(g)[0].slug)).map(g => `<section class="fgroup"><p class="sechead"><span>${g}</span></p><ul class="list inset">${rows(g, c =>
+  $("#pgroups").innerHTML = order.filter(g => isCounted(by.get(g)[0].slug)).map(g => `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">${g}</span></p><ul class="list inset">${rows(g, c =>
     `<li class="frow tap" data-slug="${esc(c.slug)}"><img class="ic" src="${iconURL(c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(c.name)}</b><span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(c.name)}">${CHEV}</button></li>`)}</ul></section>`).join("");
   const opts = [...new Set([...D.sections.map(s => s.name), ...D.sections.map(s => s.municipality).filter(Boolean)])].sort();
   for (const sel of document.querySelectorAll("[data-area]")) sel.innerHTML = `<option value="">Everywhere</option>` + opts.map(o => `<option${o === F.district ? " selected" : ""}>${esc(o)}</option>`).join("");
@@ -625,11 +630,10 @@ function buildFilterPanel() {
     sheet("peek"); };
   $("#fclear").onclick = () => { F.cats.clear(); F.district = ""; applyFilters(); };
   $("#hidefound").checked = F.hideFound; $("#hidefound").onchange = e => { F.hideFound = e.target.checked; applyFilters(); };
-  $("#ffilter").oninput = e => { const q = norm(e.target.value); $("#fgroups").classList.toggle("finding", !!q);
-    document.querySelectorAll("#fgroups .frow").forEach(r => r.hidden = q && !norm(r.textContent).includes(q));
-    document.querySelectorAll("#fgroups .fgroup").forEach(g => g.hidden = ![...g.querySelectorAll(".frow")].some(r => !r.hidden)); };
 }
 /* every item of one category: the index */
+// the list scrolls under its own name, which stays
+function headOnTop() { const F = $("#flist"), s = document.createElement("div"); s.className = "scroll"; s.append(...[...F.childNodes].filter(n => !n.classList?.contains("lhead"))); F.append(s); }
 let listSlug = null;
 function renderList(slug) {
   listSlug = slug; const c = CAT.get(slug) || {name: "Landmarks and named places"}, track = isCounted(slug);
@@ -637,21 +641,24 @@ function renderList(slug) {
     .sort((a, b) => (a.district || "~").localeCompare(b.district || "~") || a.name.localeCompare(b.name, undefined, {numeric: true}));
   const done = items.filter(l => FOUND.has(l.ref)).length;
   let html = `<header class="lhead"><div class="lnav"><button type="button" class="back"><svg aria-hidden="true" viewBox="0 0 12 20" width="12" height="20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${currentTab === "progress" ? "100%" : "Filters"}</button>
-    <button type="button" class="pillbtn${F.cats.has(slug) ? " on" : ""}" id="lshow">${F.cats.has(slug) ? "On Map" : "Show on Map"}</button></div>
+    <button type="button" class="pillbtn${F.cats.has(slug) ? " on" : ""}" id="lshow" aria-pressed="${F.cats.has(slug)}" aria-label="Show on Map: ${esc(c.name)}">${F.cats.has(slug) ? "On Map" : "Show on Map"}</button></div>
     <div class="lt"><img src="${iconURL(slug)}" alt="" width="34" height="34"><div><h3>${esc(c.name)}</h3><p id="lcount">${track ? `${done} of ${items.length} found` : `${items.length} places`}${F.district ? " · " + esc(F.district) : ""}</p></div></div></header>`;
   const groups = new Map(); for (const l of items) { const k = l.district || "Elsewhere"; (groups.get(k) || groups.set(k, []).get(k)).push(l); }
   for (const [d, ls] of groups) {
-    html += `<p class="sechead"><span>${esc(d)}</span><span${track ? ` class="n"` : ""}>${track ? `${ls.filter(l => FOUND.has(l.ref)).length}/${ls.length}` : ls.length}</span></p><ul class="list inset items">` + ls.map(l =>
+    html += `<p class="sechead"><span role="heading" aria-level="3">${esc(d)}</span><span${track ? ` class="n"` : ""}>${track ? `${ls.filter(l => FOUND.has(l.ref)).length}/${ls.length}` : ls.length}</span></p><ul class="list inset items">` + ls.map(l =>
       `<li class="it${FOUND.has(l.ref) ? " got" : ""}" data-ref="${esc(l.ref)}">${track ? `<input type="checkbox" class="check fd" aria-label="${esc(l.name)} found"${FOUND.has(l.ref) ? " checked" : ""}>` : ""}<button type="button" class="go"><b>${esc(l.name)}</b>${l.desc ? `<small>${esc(l.desc.slice(0, 120))}${l.desc.length > 120 ? "…" : ""}</small>` : ""}</button></li>`).join("") + `</ul>`;
   }
-  $("#flist").innerHTML = html; $("#flist").scrollTop = 0;
-  showView("list");
+  $("#flist").innerHTML = html; headOnTop();
+  showView("list"); intoList();
 }
-function closeList() { listSlug = null; setTab(currentTab); }
+// with the keyboard: into the list as it opens, and back to the row it came from as it closes
+let listFrom = null;
+function intoList() { const at = document.activeElement; if (at?.closest("#filterview,#progressview")) listFrom = at; if (byKeys()) $("#flist .back").focus(); }
+function closeList() { listSlug = null; setTab(currentTab); if (byKeys()) listFrom?.focus(); }
 $("#flist").addEventListener("click", e => {
   if (e.target.closest(".back")) return closeList();
   if (e.target.closest("#lshow")) { F.cats.has(listSlug) ? F.cats.delete(listSlug) : F.cats.add(listSlug); applyFilters();
-    const b = $("#lshow"), on = F.cats.has(listSlug); b.classList.toggle("on", on); b.textContent = on ? "On Map" : "Show on Map";
+    const b = $("#lshow"), on = F.cats.has(listSlug); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.textContent = on ? "On Map" : "Show on Map";
     if (on) { fitItems([...LOC.values()].filter(l => (l.cat || "landmarks") === listSlug && (!F.district || inDistrict(l, F.district)))); sheet("peek"); } return; }
   const ta = e.target.closest(".tickall"); if (ta) { const refs = [...ta.closest("[data-cgroup]").querySelectorAll(".it")].map(x => x.dataset.ref); return setFoundAll(refs, !refs.every(r => FOUND.has(r))); }
   const it = e.target.closest(".it"); if (!it) return;
@@ -662,7 +669,7 @@ $("#flist").addEventListener("click", e => {
 
 function fitDistrict(name, more) { // one name, or several
   const names = [name].flat(), secs = D.sections.filter(s => names.includes(s.name) || names.includes(s.municipality)); if (!secs.length) return;
-  const b = new maplibregl.LngLatBounds(); secs.forEach(s => s.points.forEach(p => b.extend(ll(p[0], p[1]))));
+  heading++; const b = new maplibregl.LngLatBounds(); secs.forEach(s => s.points.forEach(p => b.extend(ll(p[0], p[1]))));
   map.fitBounds(b, {padding: padding(), duration: 900, maxZoom: 14, ...more});
 }
 
@@ -684,14 +691,15 @@ function renderMiss() {
   let h = `<p class="secfoot" style="margin-top:10px">${done} of ${rows.length} handled. ${mchap ? "Other chapters may give away the story." : "May give away the story."}</p>`;
   for (const ch of [...chs, null]) {
     const list = rows.filter(m => (m.chapter ?? null) === ch), nr = MS.noReturn.filter(n => n.chapter === ch); if (!list.length && !nr.length) continue;
-    h += `<section class="fgroup"><p class="sechead"><span>${ch == null ? "Any time" : "Chapter " + ch}</span></p>` + nr.map(n => `<div class="card nr"><b>Before you start ${esc(n.mission)}</b><span>${locks(n, list)}</span>${n.note ? `<small>${esc(n.note)}</small>` : ""}</div>`).join("") +
+    h += `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">${ch == null ? "Any time" : "Chapter " + ch}</span></p>` + nr.map(n => `<div class="card nr"><b>Before you start ${esc(n.mission)}</b><span>${locks(n, list)}</span>${n.note ? `<small>${esc(n.note)}</small>` : ""}</div>`).join("") +
       (list.length ? `<ul class="list inset items">${list.map(missRow).join("")}</ul>` : "") + `</section>`;
   }
   if (!rows.length) h += `<p class="empty">Nothing for ${esc(mchar)} yet.</p>`;
-  if (MS.sets?.length) h += `<section class="fgroup"><p class="sechead"><span>Collections</span></p><ul class="list inset items">${MS.sets.map(x => `<li class="it mset" data-sid="${esc(x.id)}"><div class="mbody"><button type="button" class="go"><b>${esc(x.name)}${x.total ? ` · ${x.total}` : ""}</b>${x.note ? `<small>${esc(x.note)}</small>` : ""}${x.reward ? `<small>Reward: ${esc(x.reward)}</small>` : ""}</button>${x.sources?.length ? `<div class="src">${msrc(x.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
-  const tips = MS.tips?.filter(t => inChapter(t, mchap)) || []; if (tips.length) h += `<section class="fgroup"><p class="sechead"><span>Tips</span></p><ul class="list inset items">${tips.map(t => `<li><div class="mbody"><span class="mtip">${esc(t.text)}</span>${t.sources?.length ? `<div class="src">${msrc(t.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
+  if (MS.sets?.length) h += `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">Collections</span></p><ul class="list inset items">${MS.sets.map(x => `<li class="it mset" data-sid="${esc(x.id)}"><div class="mbody"><button type="button" class="go"><b>${esc(x.name)}${x.total ? ` · ${x.total}` : ""}</b>${x.note ? `<small>${esc(x.note)}</small>` : ""}${x.reward ? `<small>Reward: ${esc(x.reward)}</small>` : ""}</button>${x.sources?.length ? `<div class="src">${msrc(x.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
+  const tips = MS.tips?.filter(t => inChapter(t, mchap)) || []; if (tips.length) h += `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">Tips</span></p><ul class="list inset items">${tips.map(t => `<li><div class="mbody"><span class="mtip">${esc(t.text)}</span>${t.sources?.length ? `<div class="src">${msrc(t.sources)}</div>` : ""}</div></li>`).join("")}</ul></section>`;
   h += `<p class="secfoot">${esc(MS.credit || "")}</p>`;
-  const sc = $("#missview .scroll").scrollTop; $("#mlist").innerHTML = h; $("#missview .scroll").scrollTop = sc;
+  const sc = $("#missview .scroll").scrollTop, at = document.activeElement.closest?.("#mlist .mfd")?.closest(".mrow").dataset.mid; $("#mlist").innerHTML = h; $("#missview .scroll").scrollTop = sc;
+  if (at) [...document.querySelectorAll("#mlist .mrow")].find(r => r.dataset.mid === at)?.querySelector(".mfd").focus({preventScroll: true}); // ticking one draws the list again: the keyboard stays on it
   document.querySelectorAll("#mchar button").forEach(b => b.setAttribute("aria-selected", b.dataset.char === mchar));
 }
 function buildMissables() {
@@ -733,7 +741,12 @@ function notice(id, text, sub = "", button = "", fn = null) {
 let loadedBytes = 0, gaveUp = false;
 function progress(n = loadedBytes) { if (gaveUp) return; loadedBytes = n; const mb = n ? `${(n / 1048576).toFixed(1)} MB` : ""; if ($("#loading").classList.contains("done")) notice("nLoad", "Loading places…", mb); }
 
-/* ---------- search (results replace the panel content while typing, like Apple Maps) ---------- */
+/* ---------- search or ask: one box. Results replace the panel's content while typing, and the last line (the first, when it reads like a question) asks it instead ---------- */
+const QUESTION = /^(?:who|what|where|when|which|why|how|is|are|am|can|could|do|does|did|will|should|nearest|closest|show|plan|find|list|take|drive|route|from|tell|give|whats|wheres|hows|i|im|id|ive|we|my)\b/;
+const reads = q => { const n = q.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim(), w = n.split(" ").length; return /\?\s*$/.test(q) || w > 1 && QUESTION.test(n) || w > 4; };
+const ASKING = new Set("who what where when which why how is are am can could do does did will should nearest closest near show plan find list take drive route from tell give whats wheres hows i im id ive we my me the a an to for of in all any some there get buy go".split(" "));
+// for a question: what it is about, to see at once
+const findAll = q => { let out = D ? searchAll(q) : []; if (D && !out.length && reads(q)) out = searchAll(norm(q).split(" ").filter(w => !ASKING.has(w)).join(" ")).filter(h => h.kind !== "place").slice(0, 4); if (q) out[reads(q) ? "unshift" : "push"]({kind: "ask", q}); return out; };
 let hits = [], hi = 0, prevTab = "ask";
 const COMMON = ["shop:ammu-nation", "shop:clothes-shop", "shop:mod-shop", "safehouse", "loot", "flamingo", "card", "package", "stunt", "shop:gas-station", "civic:hospital", "shop:atm"]; // shown before anything is typed
 function searchAll(q) {
@@ -745,17 +758,21 @@ function searchAll(q) {
   T.find_places({query: q, limit: 40}).results.map(r => LOC.get(r.ref)).filter(all).forEach((l, i) => out.push({kind: "place", s: 30 - i * .5, l}));
   return out.sort((a, b) => b.s - a.s).slice(0, 30);
 }
+const SPARK = `<svg aria-hidden="true" class="ic" viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="13" fill="var(--bluefill)"/><path fill="#fff" d="M11.500 5.500c.7 4.200 2.400 5.900 6.500 6.700-4.100.8-5.800 2.500-6.500 6.700-.7-4.200-2.400-5.900-6.500-6.700 4.100-.8 5.800-2.500 6.500-6.700ZM18.500 15.500c.3 1.700 1 2.400 2.700 2.700-1.700.3-2.400 1-2.700 2.700-.3-1.700-1-2.400-2.700-2.700 1.700-.3 2.400-1 2.700-2.700Z"/></svg>`;
 const PIN = `<svg aria-hidden="true" class="ic" viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="13" fill="var(--fill2)"/><path d="M8 8h10v10H8z" fill="none" stroke="var(--label2)" stroke-width="1.8" stroke-dasharray="3 2"/></svg>`;
+// what a screen reader hears about the list under the box: open only while it is on the screen
+function sayHits() { const inp = $("#search"), up = !$("#resultsview").hidden && hits.length > 0; inp.setAttribute("aria-expanded", up); up && hi >= 0 ? inp.setAttribute("aria-activedescendant", "hit" + hi) : inp.removeAttribute("aria-activedescendant"); }
 function renderHits() {
   const ul = $("#results"), q = $("#search").value.trim();
   if (!q && D) hits = COMMON.map(c => ({kind: "cat", c: CAT.get(c)})).filter(h => h.c);
-  $("#hitshead").hidden = !!q || !D; $("#noresults").hidden = !q || !D || hits.length > 0; $("#askit").dataset.ask = q;
+  $("#hitshead").hidden = !!q || !D; $("#noresults").hidden = !q || !D || reads(q) || hits.some(h => h.kind !== "ask"); $("#searchClear").hidden = !$("#search").value;
   ul.hidden = !hits.length;
   ul.style.setProperty("--sep-left", "54px");
-  const inp = $("#search"); inp.setAttribute("aria-expanded", hits.length > 0); hits.length ? inp.setAttribute("aria-activedescendant", "hit" + hi) : inp.removeAttribute("aria-activedescendant");
+  sayHits();
   ul.innerHTML = hits.map((h, i) => {
     const sel = ` id="hit${i}" aria-selected="${i === hi}"`;
     if (h.kind === "cat") return `<li class="tap" role="option" data-i="${i}"${sel}><img class="ic" src="${iconURL(h.c.slug)}" alt="" width="26" height="26"><span class="tx"><b>${esc(h.c.name)}</b><small>${F.cats.has(h.c.slug) ? "Shown on map · tap to hide" : `Category · ${(countCache?.get(h.c.slug) || h.c.count || 0).toLocaleString()} places`}</small></span>${CHEV}</li>`;
+    if (h.kind === "ask") return `<li class="tap" role="option" data-i="${i}"${sel}>${SPARK}<span class="tx"><b>${esc(h.q)}</b><small>Ask this</small></span></li>`;
     if (h.kind === "district") return `<li class="tap" role="option" data-i="${i}"${sel}>${PIN}<span class="tx"><b>${esc(h.d)}</b><small>Area</small></span>${CHEV}</li>`;
     return `<li class="tap" role="option" data-i="${i}"${sel}><img class="ic" src="${iconURL(h.l.cat || "landmarks")}" alt="" width="26" height="26"><span class="tx"><b>${esc(h.l.name)}</b><small>${esc(catName(h.l))}${h.l.district ? " · " + esc(h.l.district) : ""}</small></span></li>`;
   }).join("");
@@ -765,22 +782,23 @@ function searchMode(on) {
   if (on) { if (!$("#resultsview").hidden) return; prevTab = currentTab; openPanel(); if (!$("#search").value.trim()) { hi = -1; renderHits(); } showView("results"); sheet("full"); }
   else setTab(prevTab);
 }
-$("#searchBtn").onclick = () => { openPanel(); $("#search").focus(); searchMode(true); };
 function pick(h) {
-  if (!h) return;
-  $("#search").blur(); searchMode(false); sheet("peek");
+  if (!h) return; if (h.kind === "ask") return ask(h.q);
+  $("#search").blur(); searchMode(false); $("#search").value = ""; $("#searchClear").hidden = true; sheet("peek");
   if (h.kind === "cat") { F.cats.has(h.c.slug) ? F.cats.delete(h.c.slug) : F.cats.add(h.c.slug); applyFilters(); if (F.cats.has(h.c.slug)) fitItems([...LOC.values()].filter(l => (l.cat || "landmarks") === h.c.slug && (!F.district || inDistrict(l, F.district)))); }
   else if (h.kind === "district") draw({title: h.d, highlight: D.sections.filter(s => s.name === h.d || s.municipality === h.d).map(s => s.name)});
   else draw({title: h.l.name, refs: [h.l.ref]});
 }
-function fitItems(items) { const pts = items.filter(l => l.x != null).map(l => ll(l.x, l.y)); if (!pts.length) return; const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14, duration: 900}); }
-let st = 0;
+function fitItems(items) { const pts = items.filter(l => l.x != null).map(l => ll(l.x, l.y)); if (!pts.length) return; heading++; const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p)); map.fitBounds(b, {padding: padding(), maxZoom: 14, duration: 900}); }
+let st = 0; const look = () => { const q = $("#search").value.trim(); clearTimeout(st); hits = findAll(q); hi = q ? 0 : -1; renderHits(); };
+dataReady.then(() => { if (!$("#resultsview").hidden) look(); }); // typed before the places were here
+$("#searchClear").onclick = () => { $("#search").value = ""; look(); $("#search").focus(); };
 $("#search").addEventListener("focus", () => { if (!byKeys()) searchMode(true); }); // tabbing past the field leaves the panel as it is; typing opens the results
-$("#search").addEventListener("input", e => { searchMode(true); clearTimeout(st); st = setTimeout(() => { if (!D) return; hits = searchAll(e.target.value); hi = e.target.value.trim() ? 0 : -1; renderHits(); }, 60); });
+$("#search").addEventListener("input", e => { searchMode(true); clearTimeout(st); $("#searchClear").hidden = !e.target.value; st = setTimeout(() => look(), 60); });
 $("#search").addEventListener("keydown", e => {
   if (e.key === "ArrowDown") { hi = Math.max(0, Math.min(hits.length - 1, hi + 1)); renderHits(); $("#hit" + hi)?.scrollIntoView({block: "nearest"}); e.preventDefault(); }
   else if (e.key === "ArrowUp") { hi = Math.max(0, hi - 1); renderHits(); $("#hit" + hi)?.scrollIntoView({block: "nearest"}); e.preventDefault(); }
-  else if (e.key === "Enter") { pick(hits[hi]); e.preventDefault(); }
+  else if (e.key === "Enter" && !e.isComposing) { const at = hi; look(); hi = Math.min(Math.max(at, 0), hits.length - 1); if (e.target.value.trim() || at >= 0) pick(hits[hi]); e.preventDefault(); } // what is in the box now, even if the list is a moment behind
   else if (e.key === "Escape") { $("#searchCancel").click(); }
 });
 $("#searchCancel").onclick = () => { $("#search").value = ""; hits = []; renderHits(); $("#search").blur(); searchMode(false); sheet("half"); };
@@ -801,13 +819,14 @@ document.addEventListener("keydown", e => {
 let detent = "half";
 function sheetY(d) {
   const P = $("#panel"), H = P.offsetHeight, head = $(".phead").offsetHeight + 18 + (side.matches ? 0 : 84);
-  return d === "full" ? 0 : d === "peek" ? Math.max(0, H - head) : side.matches ? 0 : Math.max(0, H - Math.round(innerHeight * .52));
+  return d === "full" ? 0 : d === "peek" ? Math.max(0, H - head) : side.matches ? 0 : Math.max(0, H - Math.round(half()));
 }
 let atHome = false; map.once("load", () => atHome = true); map.on("movestart", e => atHome = !!e.home); // all of Leonida is showing, untouched
+const peekRoom = () => $("#panel").offsetHeight - sheetY("peek"); // how much of the screen the tucked-away sheet takes
 function sheet(d) {
   const was = detent; if (d) detent = d; if (side.matches && detent === "full") detent = "half"; // beside the map it is open or tucked away
   const P = $("#panel"); if (!narrow.matches) { P.style.removeProperty("--sheet-y"); return; }
-  P.style.setProperty("--sheet-y", sheetY(detent) + "px"); P.dataset.detent = detent;
+  P.style.setProperty("--sheet-y", sheetY(detent) + "px"); P.dataset.detent = detent; document.documentElement.style.setProperty("--peek", peekRoom() + "px");
   P.style.setProperty("--sheet-pad", sheetY(detent) + (side.matches ? 0 : 86) + "px"); // keep the bottom of each view above the tab bar at every detent
   if (side.matches && atHome && was !== detent) goHome(300); // the panel opens over the left of the map: move Leonida clear of it
 }
@@ -981,17 +1000,17 @@ function linkUp(el, refs) {
 }
 function goTo(ref) { // from a name in the text to its pin
   const l = LOC.get(ref); if (!l) return; if (detent === "full") sheet("half");
-  const show = () => openPopup([ref]); flyTo(ll(l.x, l.y), 900); map.isMoving() ? map.once("moveend", show) : show();
+  const show = () => openPopup([ref]); flyTo(ll(l.x, l.y), 900); onArrival(show);
 }
-function add(cls) { $("#empty")?.remove(); const d = document.createElement("div"); d.className = "msg " + cls; $("#log").appendChild(d); $("#log").scrollTop = 1e9; return d; }
+function chatting(on) { $("#empty").hidden = on; $("#newChat").hidden = !on; }
+function add(cls) { chatting(true); const d = document.createElement("div"); d.className = "msg " + cls; $("#log").appendChild(d); $("#log").scrollTop = 1e9; return d; }
 let busy = false;
-async function ask() {
-  const q = $("#q").value.trim(); if (!q || busy) return;
-  setTab("ask"); $("#q").blur();
-  busy = true; $("#send").disabled = true; $("#q").value = ""; autosize();
+async function ask(say) {
+  const q = String(say || "").trim(); if (!q || busy) return;
+  const box = $("#search"); box.value = ""; box.blur(); hits = []; renderHits(); setTab("ask"); busy = true;
   add("you").textContent = q;
   const bot = add("bot"); const status = t => { bot.innerHTML = `<p class="tool">${esc(t)}</p>`; $("#log").scrollTop = 1e9; };
-  if (!D) { status("Loading places…"); if (!(await dataReady)) { bot.innerHTML = `<p class="err">The places couldn’t load, so there is nothing to answer from. Check your connection and reload.</p>`; busy = false; $("#send").disabled = false; return; } }
+  if (!D) { status("Loading places…"); if (!(await dataReady)) { bot.innerHTML = `<p class="err">The places couldn’t load, so there is nothing to answer from. Check your connection and reload.</p>`; busy = false; return; } }
   status(engine === "quick" ? "Looking…" : "Thinking…");
   let text = null, via = engine;
   try {
@@ -1008,16 +1027,18 @@ async function ask() {
   let refs = null; if (!text) { via = "quick"; const r = await quick(q); text = r.t; refs = r.d?.refs || []; if (r.d || detent === "peek") sheet("half"); if (r.d) draw(r.d); } // the panel first, so the map is framed in what it leaves free
   bot.innerHTML = md(text) + (via !== engine ? `<p class="via">${esc(NAMES[via])}</p>` : ""); if (refs) linkUp(bot, refs);
   fun?.aside(q, $("#log")); // Cal, in a box of his own after the answer
-  busy = false; $("#send").disabled = false;
+  if (/^(Nearest to where|Where are you starting)/.test(bot.innerText)) replies(bot);
+  busy = false;
   { const L = $("#log"), y = [...L.querySelectorAll(".msg.you")].pop(); L.scrollTop += y.getBoundingClientRect().top - L.getBoundingClientRect().top - 12; } // read answers from the question down
   if (resultCount || detent === "peek") sheet("half");
 }
-function autosize() { const t = $("#q"); t.style.height = "38px"; t.style.height = Math.min(120, t.scrollHeight + 1) + "px"; t.style.overflowY = t.scrollHeight > 119 ? "auto" : "hidden"; }
-$("#q").addEventListener("input", autosize);
-$("#form").addEventListener("submit", e => { e.preventDefault(); ask(); });
-$("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
-$("#q").addEventListener("focus", () => sheet("full"));
-document.addEventListener("click", e => { if (e.target.closest(".lnk")) e.preventDefault(); const a = e.target.closest("[data-ask]"); if (a) { $("#search").value = ""; $("#q").value = a.dataset.ask; ask(); }
+// an answer that needs to know where you are offers places to start from, first the one in the middle of the map
+function replies(bot) {
+  const c = map.getCenter(), near = [...LOC.values()].reduce((a, l) => { if (l.x == null || !l.district) return a; const p = ll(l.x, l.y), d = Math.hypot(p[0] - c.lng, p[1] - c.lat); return d < a[0] ? [d, l.district] : a; }, [1e9, ""])[1];
+  const d = document.createElement("div"); d.className = "replies"; d.innerHTML = [...new Set([map.getZoom() > 10 && near, "Vice Beach", "Hamlet", "Port Gellhorn"].filter(Boolean))].slice(0, 3).map(a => `<button type="button" class="pillbtn" data-ask="I’m in ${esc(a)}">I’m in ${esc(a)}</button>`).join(""); bot.append(d);
+}
+$("#newChat").onclick = () => { if (busy) return; document.querySelectorAll("#log .msg").forEach(m => m.remove()); claudeMsgs = []; oaMsgs = []; chatting(false); $("#log").scrollTop = 0; };
+document.addEventListener("click", e => { if (e.target.closest(".lnk")) e.preventDefault(); const a = e.target.closest("[data-ask]"); if (a) ask(a.dataset.ask);
   const g = e.target.closest("[data-go]"); if (g) goTo(g.dataset.go);
   const f = e.target.closest("[data-found]"); if (f) { const on = !FOUND.has(f.dataset.found); setFound(f.dataset.found, on); f.classList.toggle("on", on); f.setAttribute("aria-pressed", on); f.textContent = on ? "Found ✓" : "Mark Found"; } });
 const chips = ["What can I miss in Chapter 1?", "Nearest Ammu-Nation to Vice Beach", "What's left for 100%?", "Plan a route for the 1010 murals", "Show yellow boxes in Hamlet", "Show hospitals in Vice City", "Which districts have the most flamingos?"];
@@ -1027,7 +1048,7 @@ $("#chips").innerHTML = chips.map(c => `<li class="tap"><button type="button" cl
 let currentTab = "ask";
 const TABS = ["ask", "filters", "progress", "missables"];
 const VIEWS = {ask: "#askview", filters: "#filterview", progress: "#progressview", missables: "#missview", results: "#resultsview", list: "#listview"};
-function showView(v) { for (const [k, sel] of Object.entries(VIEWS)) $(sel).hidden = k !== v; }
+function showView(v) { for (const [k, sel] of Object.entries(VIEWS)) $(sel).hidden = k !== v; sayHits(); }
 function openPanel(on = true) { $(".app").classList.toggle("nopanel", !on); }
 function setTab(t) {
   currentTab = t; listSlug = null; $("#searchCancel").hidden = true;
@@ -1035,14 +1056,18 @@ function setTab(t) {
   $(".tabs").style.setProperty("--i", TABS.indexOf(t));
   showView(t); openPanel();
 }
-// tap the tab you're on to go back to its first page, then to tuck the panel away and see the whole map; Ask, with nothing asked yet, goes to the question box
+// tap the tab you're on to go back to its first page, then, on a phone, to tuck the sheet away and see the whole map
 document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
   const t = b.dataset.tab, atRoot = !$(VIEWS[t]).hidden;
-  $("#search").value = ""; hits = [];
-  if (t === "ask" && atRoot && $("#empty") && (narrow.matches || panelOpen())) return $("#q").focus();
-  if (t === currentTab && atRoot) { if (narrow.matches) return sheet(detent === "peek" ? "half" : "peek"); return openPanel(!panelOpen()); }
+  $("#search").value = ""; $("#searchClear").hidden = true; hits = [];
+  if (t === currentTab && atRoot) { if (narrow.matches) sheet(detent === "peek" ? "half" : "peek"); return; }
   setTab(t); if (detent === "peek") sheet("half");
 });
+// the tabs: at the top of the sidebar, above what they change; on a phone in a bar of their own, in reach of a thumb
+const placeTabs = () => narrow.matches ? $("#panel").after($("#tabbar")) : $(".phead").append($("#tabbar"));
+placeTabs(); narrow.addEventListener("change", placeTabs);
+$("#panelHide").onclick = () => { openPanel(false); if (atHome) goHome(400); if (byKeys()) $("#panelShow").focus(); };
+$("#panelShow").onclick = () => { openPanel(); if (atHome) goHome(400); if (byKeys()) $("#panelHide").focus(); };
 // hide the bar while the on-screen keyboard is up
 const isText = el => el?.matches?.("textarea,input:not([type=checkbox]):not([type=radio])");
 document.addEventListener("focusin", e => { if (isText(e.target) && e.target.closest(".panel")) $(".app").classList.add("typing"); });
@@ -1053,12 +1078,12 @@ document.addEventListener("focusout", () => setTimeout(() => { if (!isText(docum
   R.onpointerdown = e => { R.setPointerCapture(e.pointerId); R.onpointermove = m => { w = m.clientX - $("#panel").getBoundingClientRect().left; set(w); }; };
   R.onpointerup = R.onpointercancel = () => { R.onpointermove = null; if (w) store.set("panelW", Math.round(w)); };
   R.ondblclick = () => { document.documentElement.style.removeProperty("--panel-w"); store.set("panelW", null); w = 0; }; }
-const SUN = `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>`;
-const MOON = `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>`;
-function themeIcon() { $("#themeBtn").innerHTML = theme === "night" ? SUN : MOON; $("#themeBtn").setAttribute("aria-label", theme === "night" ? "Day map" : "Night map"); }
-$("#themeBtn").onclick = () => { theme = theme === "night" ? "day" : "night"; store.set("theme", theme); applyTheme(); themeIcon(); };
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => { if (store.get("theme")) return; theme = e.matches ? "night" : "day"; applyTheme(); themeIcon(); });
-themeIcon();
+// map options: day, night, or whatever the device is set to
+const mapDlg = $("#mapopts"); $("#mapBtn").onclick = () => { lights(); mapDlg.showModal(); };
+const lights = () => document.querySelectorAll("#themeseg button").forEach(b => b.setAttribute("aria-selected", b.dataset.light === (store.get("theme") || "")));
+const dark = matchMedia("(prefers-color-scheme: dark)"), device = () => dark.matches ? "night" : "day";
+document.querySelectorAll("#themeseg button").forEach(b => b.onclick = () => { store.set("theme", b.dataset.light || null); theme = b.dataset.light || device(); applyTheme(); lights(); });
+dark.addEventListener("change", () => { if (store.get("theme")) return; theme = device(); applyTheme(); });
 document.querySelectorAll("#styleseg button").forEach(b => { b.disabled = b.dataset.style === "game" && !GAME; b.onclick = () => setMapStyle(b.dataset.style); });
 function setOutlines(on) {
   outlines = on; store.set("outlines", on ? null : "off");
@@ -1067,10 +1092,14 @@ function setOutlines(on) {
 mapKey();
 { const t = document.getElementById("outlinesToggle"); if (t) { t.checked = outlines; t.onchange = () => setOutlines(t.checked); } }
 function setMapStyle(v) { mapStyle = v === "atlas" || !GAME ? "atlas" : "game"; store.set("mapStyle", mapStyle); applyTheme(); mapSaved(); }
-function goHome(ms) { map.fitBounds(HOME, {padding: {...padding(), ...(side.matches && {top: 6, bottom: 84})}, duration: ms}, {home: true}); }
+function goHome(ms) { heading++; map.fitBounds(HOME, {padding: {...padding(), ...(side.matches ? {top: 6, bottom: 84} : narrow.matches && {top: 8, left: 12, right: 12, bottom: innerHeight - $("#panel").offsetTop - sheetY(detent) + 8})}, duration: ms}, {home: true}); }
 $("#home").onclick = () => goHome(900);
 
 /* settings */
+function page(name) { document.querySelectorAll("#settings .page").forEach(p => p.hidden = p.dataset.page !== name); $("#setTitle").textContent = name; $("#setBack").hidden = name === "Settings"; dlg.scrollTop = 0;
+  $("#engineNow").textContent = NAMES[dlg.querySelector('input[name="engine"]:checked')?.value || engine]; }
+$("#settings").addEventListener("click", e => { const g = e.target.closest("[data-open]"); if (g) { page(g.dataset.open); $("#setBack").focus({preventScroll: true}); } });
+$("#setBack").onclick = () => { const was = $("#setTitle").textContent; page("Settings"); $(`#settings [data-open="${was}"]`)?.focus({preventScroll: true}); };
 const dlg = $("#settings"), paneOf = e => dlg.querySelector(`.engpane[data-pane="${e}"]`);
 const showPanes = e => dlg.querySelectorAll(".engpane").forEach(p => p.hidden = p.dataset.pane !== e);
 function wlStatus(msg) {
@@ -1104,10 +1133,10 @@ const openSettings = () => {
   dlg.querySelector(`input[value="${engine}"]`).checked = true; showPanes(engine);
   $("#apiKey").value = store.get("anthropicKey") || ""; $("#claudeModel").value = claudeModel();
   const o = oaCfg(); $("#oaBase").value = o.base; $("#oaKey").value = o.key; $("#oaModel").value = o.model; $("#oaPreset").value = [...$("#oaPreset").options].some(x => x.value === o.base) ? o.base : "";
-  wlSelect.value = wlPick().id; wlStatus(); mapSaved(); say("progRes", ""); dlg.showModal();
+  wlSelect.value = wlPick().id; wlStatus(); mapSaved(); say("progRes", ""); page("Settings"); dlg.showModal();
 };
 $("#settingsBtn").onclick = openSettings;
-for (const d of [dlg, $("#welcome")]) d.addEventListener("click", e => { if (e.target === d) d.close(); }); // a click beside the sheet closes it
+for (const d of [dlg, mapDlg, $("#welcome")]) d.addEventListener("click", e => { if (e.target === d) d.close(); }); // a click beside the sheet closes it
 { const b2 = $("#settingsBtn").cloneNode(true); b2.id = "settingsBtn2"; b2.onclick = openSettings; $(".searchrow").appendChild(b2); }
 dlg.addEventListener("close", () => {
   const k = $("#apiKey").value.trim(); if (k !== (store.get("anthropicKey") || "")) { store.set("anthropicKey", k || null); anthropic = null; claudeMsgs = []; }
@@ -1256,10 +1285,10 @@ try {
   });
 
   buildFilterPanel(); buildHundred(); buildMissables(); foundChanged();
-  window.atlas = {map, tool: runTool, engines: {get engine() { return engine; }}, ll, F, applyFilters, draw, searchAll, pick, get resultCount() { return resultCount; }, setTheme(t) { theme = t; applyTheme(); }, setStyle: setMapStyle};
+  window.atlas = {map, ask, tool: runTool, engines: {get engine() { return engine; }}, ll, F, applyFilters, draw, searchAll, pick, get resultCount() { return resultCount; }, setTheme(t) { theme = t; applyTheme(); }, setStyle: setMapStyle};
   notice("nLoad", ""); booted(true);
   if (!$("#resultsview").hidden) $("#search").dispatchEvent(new Event("input")); // opened while loading
-  const h = decodeURIComponent(location.hash.replace(/^#q=/, "")); if (location.hash.startsWith("#q=") && h) { $("#q").value = h.replace(/-/g, " "); ask(); }
+  const h = decodeURIComponent(location.hash.replace(/^#q=/, "")); if (location.hash.startsWith("#q=") && h) ask(h.replace(/-/g, " "));
 } catch (e) {
   console.error(e); booted(false); gaveUp = true; document.querySelectorAll(".wait").forEach(p => p.textContent = "Couldn’t load this.");
   if (TIDX) mapReady.then(() => notice("nLoad", "Couldn’t load the places", "", "Try Again", () => location.reload())); else fatal("Couldn’t load Leonida. Check your connection, then try again.");

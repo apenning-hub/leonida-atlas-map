@@ -14,16 +14,15 @@ struct MapLayer: Equatable {
 
 /// The modes on the tab bar.
 enum Mode: String, CaseIterable, Identifiable {
-    case ask, filters, checklist, collect, missables, search
-    static let tabs: [Mode] = [.ask, .filters, .checklist, .collect, .missables]
+    case ask, filters, checklist, missables
     var id: String { rawValue }
     var title: String {
-        switch self { case .ask: "Ask"; case .filters: "Filters"; case .checklist: "100%"; case .collect: "Collect"; case .missables: "Missables"; case .search: "Search" }
+        switch self { case .ask: "Ask"; case .filters: "Filters"; case .checklist: "100%"; case .missables: "Missables" }
     }
     var symbol: String {
         switch self {
         case .ask: "sparkles"; case .filters: "line.3.horizontal.decrease"; case .checklist: "checkmark.circle"
-        case .collect: "square.grid.2x2.fill"; case .missables: "exclamationmark.triangle"; case .search: "magnifyingglass"
+        case .missables: "exclamationmark.triangle"
         }
     }
 }
@@ -60,6 +59,8 @@ final class AtlasModel {
     private(set) var typed: [String: Int] = UserDefaults.standard.dictionary(forKey: "lineCounts") as? [String: Int] ?? [:]
     var hard = UserDefaults.standard.bool(forKey: "hard100") { didSet { UserDefaults.standard.set(hard, forKey: "hard100") } }
     var openList: Hundred.List?
+    /// The third page under 100%: everything there is to collect, as tiles.
+    var collecting = UserDefaults.standard.bool(forKey: "collecting") { didSet { UserDefaults.standard.set(collecting, forKey: "collecting") } }
     private(set) var shown: [MapItem] = []
     private(set) var shownID = UUID()
     /// slug -> (found, total) inside the chosen area
@@ -81,7 +82,7 @@ final class AtlasModel {
     private(set) var way: (layer: UUID, path: [CGPoint])?
     /// The drive on show, and the one being raced.
     var trip: Trip?
-    @ObservationIgnored private var quick: QuickAnswers?
+    private var quick: QuickAnswers? // watched, so results typed before it has loaded put themselves right
     @ObservationIgnored private(set) var quickReady = false
     var race: Race?
     /// How you drive next to the guess: races tune it.
@@ -137,6 +138,7 @@ final class AtlasModel {
             } }
             if let q = args.string(forKey: "ask") { chat.send(q) }
             if let r = args.string(forKey: "pick"), let i = d.itemByRef[r] { select(i) }
+            if let q = args.string(forKey: "find") { startTyping(); boxText = q; searching = true }
         } catch {
             loadError = error.localizedDescription
         }
@@ -175,6 +177,7 @@ final class AtlasModel {
         #if os(iOS)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         #endif
+        endSearch()
         if phone { panelOpen = false }
         switch h {
         case .kind(let c): showOnMap(c.slug)
@@ -182,13 +185,21 @@ final class AtlasModel {
         case .place(let i): show(i)
         }
     }
-    /// What was open before Search, to go back to.
-    @ObservationIgnored private var before = (mode: Mode.ask, open: true)
-    func leaveSearch() { mode = before.mode; panelOpen = before.open }
+    /// What's in the one box for searching and asking, and whether its results are up instead of the page.
+    var boxText = ""
+    var searching = false
+    func endSearch() { boxText = ""; searching = false }
+    /// Goes up when the box should be ready to type in.
+    private(set) var typeNow = 0
+    func startTyping() { if phone { selected = nil }; panelOpen = true; typeNow += 1 }
     /// Asks in the chat, from anywhere in the app.
-    func ask(_ q: String) { mode = .ask; panelOpen = true; if phone { selected = nil }; chat.send(q) }
-    /// Goes up when the question box should be ready to type in.
-    private(set) var askNow = 0
+    func ask(_ q: String) { endSearch(); openCategory = nil; openList = nil; mode = .ask; panelOpen = true; if phone { selected = nil }; chat.send(q) }
+
+    /// What a question is about, when no place is called all of it: kinds of place and areas to go straight to.
+    func about(_ q: String) -> [AtlasData.Hit] {
+        let rest = TextUtil.subject(q)
+        return rest.isEmpty ? [] : Array(search(rest).filter { if case .place = $0 { false } else { true } }.prefix(4))
+    }
 
     // MARK: missables
 
@@ -286,7 +297,7 @@ final class AtlasModel {
         let cs = kinds.compactMap { data?.categoryBySlug[$0] }
         speedrun(cs.enumerated().map { $0 == 0 ? $1.name : $1.name.prefix(1).lowercased() + $1.name.dropFirst() }.joined(separator: " + "), cs.flatMap { items(in: $0.slug) }, by: by)
     }
-    /// What can go in a route: everything in the Collect tab that has places on the map.
+    /// What can go in a route: everything on the Collect page that has places on the map.
     var chainable: [Category] { Checklist.collect.compactMap { data?.categoryBySlug[$0] }.filter { (data?.itemsByCat[$0.slug]?.count ?? 0) > 0 } }
     /// How many of these are still to get.
     func left(_ kinds: some Sequence<String>) -> Int { kinds.reduce(0) { $0 + items(in: $1).lazy.filter { !self.found.contains($0.ref) }.count } }
@@ -374,16 +385,23 @@ final class AtlasModel {
 
     func showLandmark(_ b: Bearing) { if let s = selected { mapCommand = MapCommand(kind: .both(s, b.from)) } }
 
+    func newChat() { chat.messages = []; chat.resetEngines() }
+    /// Puts you in the middle of the map, or goes to where you are.
+    func goToMe() { selected = nil; if let me { mapCommand = MapCommand(kind: .point(me)) } else { withAnimation(.snappy) { me = mapCentre() } } }
+    /// Everything off the map, filters too.
+    func clearAll() { cats = []; area = ""; clear() }
+
     func clear() { plan?.cancel(); planning = nil; run = nil; trip = nil; race = nil; layer = .empty; selected = nil }
 
-    /// Tab bar tap: switch mode; tapping the current mode pops its list, then tucks the panel away. Ask, with nothing asked yet, goes to the question box.
-    func select(_ m: Mode) {
-        if m == .search, mode != .search { before = (mode, panelShown) }
+    /// Tab bar tap: switch mode; tapping the current mode pops its list, then (`tucks`) puts the panel away, where the tabs stand apart from it.
+    func select(_ m: Mode, tucks: Bool = true) {
+        let was = searching
+        endSearch()
         if panelOpen, !panelShown {       // a card is in the way: back to the panel
             selected = nil
             if m != mode { openCategory = nil; openList = nil; mode = m }
         } else if m == mode, panelOpen {
-            if openCategory != nil || openList != nil { openCategory = nil; openList = nil } else if m == .ask, chat.messages.isEmpty { askNow += 1 } else { panelOpen = false }
+            if openCategory != nil || openList != nil { openCategory = nil; openList = nil } else if tucks, !was { panelOpen = false }
         } else {
             if m != mode { openCategory = nil; openList = nil }
             mode = m; panelOpen = true

@@ -852,7 +852,7 @@ final class GameMapView: PlatformView {
 
     /// The opening shot: start high above Leonida and settle onto it.
     func arrive() {
-        fit(GameWorld.island, animated: false)
+        fit(GameWorld.island, animated: false, slack: slack)
         guard !MapStats.on, !still else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
             let end = camera
@@ -877,18 +877,20 @@ final class GameMapView: PlatformView {
         }
     }
 
-    func home(animated: Bool = true) { fit(GameWorld.island, animated: animated) }
+    /// How much closer to the map's buttons the whole island may come: they fit in its corners.
+    var slack = EdgeInsets()
+    func home(animated: Bool = true) { fit(GameWorld.island, animated: animated, slack: slack) }
 
     func fit(items: [MapItem], rings: [[[Double]]]) {
         let pts = items.map { GameWorld.point(x: $0.x, y: $0.y) } + rings.joined().compactMap { $0.count >= 2 ? GameWorld.point(x: $0[0], y: $0[1]) : nil }
         fit(pts.isEmpty ? GameWorld.island : bounding(pts), pad: 0.06)
     }
 
-    private func fit(_ r: CGRect, pad: CGFloat = 0, animated: Bool = true, floor least: CGFloat = 900) {
+    private func fit(_ r: CGRect, pad: CGFloat = 0, animated: Bool = true, floor least: CGFloat = 900, slack: EdgeInsets = EdgeInsets()) {
         var r = r.insetBy(dx: -r.width * pad, dy: -r.height * pad)
         r = r.insetBy(dx: -max(0, least - r.width) / 2, dy: -max(0, least - r.height) / 2)
         let framed = r
-        let target = { [unowned self] in MapCamera.fitting(framed, in: bounds.size, top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing) }
+        let target = { [unowned self] in MapCamera.fitting(framed, in: bounds.size, top: max(0, insets.top - slack.top), left: max(0, insets.leading - slack.leading), bottom: max(0, insets.bottom - slack.bottom), right: max(0, insets.trailing - slack.trailing)) }
         aim = target; watched = nil
         if bounds.width > 50, bounds.height > 50 {
             fittedFor = bounds.size
@@ -1143,6 +1145,7 @@ struct AtlasMapView: PlatformRepresentable {
     var faded: Set<String>      // refs already found
     var selected: String?
     var insets: EdgeInsets      // map area covered by the panel and tab bar
+    var slack = EdgeInsets()
     var command: MapCommand
     var sections: [DistrictSection]
     var landmarks: [RawLandmark]
@@ -1180,6 +1183,7 @@ struct AtlasMapView: PlatformRepresentable {
 
     @MainActor private func update(_ m: GameMapView, _ c: Coordinator) {
         m.onSelect = onSelect
+        m.slack = slack
         m.setInsets(insets)
         if c.shownID != shownID { c.shownID = shownID; m.setItems(shown); m.setStops(layer.numbered ? layer.items.map(\.ref) : []) }
         m.setLettered(!filtered && shown.count < 2 && trip == nil && route.isEmpty && tour.id.isEmpty)

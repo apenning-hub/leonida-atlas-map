@@ -3,7 +3,6 @@ import SwiftUI
 struct ChatView: View {
     @Bindable var chat: ChatModel
     var atlas: AtlasModel
-    @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -16,8 +15,10 @@ struct ChatView: View {
                         if let a = m.aside, !m.streaming, atlas.cal.here { CalAside(text: a).transition(.scale(scale: 0.85, anchor: .bottomLeading).combined(with: .opacity)) }
                         if let n = m.note, !m.streaming { Label(n, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6) }
                         if !m.streaming, let t = m.trip { TripCard(atlas: atlas, trip: t).background(.quaternary, in: RoundedRectangle(cornerRadius: 20, style: .continuous)).transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity)) }
+                        let asks = m.chips.first?.hasPrefix("I’m in") == true        // it needs an answer before the cards are worth a look
+                        if !m.streaming, asks, m.id == chat.messages.last?.id { Chips(chips: m.chips) { chat.send($0) }.transition(.move(edge: .trailing).combined(with: .opacity)) }
                         if !m.streaming, !m.cards.isEmpty { CardStrip(atlas: atlas, message: m).transition(.move(edge: .trailing).combined(with: .opacity)) }
-                        if !m.streaming, !m.chips.isEmpty, m.id == chat.messages.last?.id { Chips(chips: m.chips) { chat.send($0) }.transition(.move(edge: .trailing).combined(with: .opacity)) }
+                        if !m.streaming, !asks, !m.chips.isEmpty, m.id == chat.messages.last?.id { Chips(chips: m.chips) { chat.send($0) }.transition(.move(edge: .trailing).combined(with: .opacity)) }
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
@@ -36,60 +37,27 @@ struct ChatView: View {
                 return .handled
             })
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
-        .onChange(of: focused) { _, f in if f { chat.prewarm() } }
-        .onChange(of: atlas.askNow) { focused = true }
-    }
-
-    private var inputBar: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !(type.isAccessibilitySize && atlas.phone) { Button { atlas.showSettings = true } label: {
-                Label(chat.modeNote, systemImage: chat.settings.kind.symbol).font(Theme.note).foregroundStyle(Theme.quiet).lineLimit(1).roomy()
-            }
-            .buttonStyle(.plain).padding(.horizontal, 6).accessibilityHint("Opens Settings to change how it answers") }
-            HStack(spacing: 8) {
-                TextField("Ask About Leonida", text: $chat.input)
-                    .textFieldStyle(.plain).accessibilityLabel("Ask About Leonida").font(Theme.message)
-                    .focused($focused)
-                    .padding(.horizontal, 14).padding(.vertical, 11)
-                    .background(.background.opacity(0.9), in: Capsule())
-                    .onSubmit { chat.submit() }
-                    .submitLabel(.send)
-                Button { chat.submit() } label: { Image(systemName: "arrow.up").fontWeight(.bold).padding(8) }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
-                    .accessibilityLabel("Send")
-                    .disabled(chat.busy || chat.input.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        }
-        .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 12)
-        // what scrolls under the field fades out, so the two never read as one
-        .background { Rectangle().fill(.regularMaterial).mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 16); Color.black } }.ignoresSafeArea() }
     }
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // a small screen has room for Cal and a question or two: no heading, and the postcards come last. On a phone with very large text so does he
+            // Cal is a strip on a small screen, so the questions are in view. On a phone with very large text he comes last
             let small = atlas.low || atlas.phone, last = atlas.phone && type.isAccessibilitySize, cal = CalCard(cal: atlas.cal, small: small)
             if atlas.cal.here, !last { cal }
-            if !(small && atlas.cal.here || last) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Ask anything about Leonida").font(.title3.bold())
-                    Text("The answer lands on the map. Try one:").foregroundStyle(.secondary)
+            Text("Try asking").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 14).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(ChatModel.suggestions, id: \.self) { s in
+                    Button { chat.send(s) } label: {
+                        Text(s).multilineTextAlignment(.leading).foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    if s != ChatModel.suggestions.last { Divider().padding(.leading, 14) }
                 }
-                .padding(.bottom, 4)
             }
-            ForEach(ChatModel.suggestions, id: \.self) { s in
-                Button { chat.send(s) } label: {
-                    HStack { Text(s).multilineTextAlignment(.leading); Spacer(); Image(systemName: "arrow.up.circle").foregroundStyle(.secondary) }
-                        .foregroundStyle(Color.accentColor).padding(.horizontal, 14).frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-            }
+            .background(Theme.cell, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             if atlas.cal.here, last { cal }
-            if Fanart.shared.hasArt { PostcardRow(atlas: atlas) }
+            if Fanart.shared.hasArt { PostcardRow(atlas: atlas).padding(.top, 4) }
         }
     }
 }

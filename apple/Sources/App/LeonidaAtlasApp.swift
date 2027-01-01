@@ -9,6 +9,7 @@ struct LeonidaAtlasApp: App {
         WindowGroup {
             ContentView()
         }
+        .commands { AtlasCommands() }
         #if os(macOS)
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1400, height: 900)

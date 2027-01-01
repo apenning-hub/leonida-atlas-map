@@ -4,16 +4,20 @@ struct MapArea: View {
     @Bindable var atlas: AtlasModel
     var plan: ScreenPlan
     var insets: EdgeInsets            // covered, from the edges of the screen
+    var slack = EdgeInsets()          // how much of that the whole island can do without
     var panelWidth: CGFloat
     @Binding var card: CGFloat        // how high the card over the tab bar is
     @Binding var high: CGFloat        // how high the card at the top of the map is
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
+    @AppStorage(MapStyle.key) private var style = MapStyle.atlas.rawValue
+    @AppStorage(MapOverlay.outlinesKey) private var outlines = true
+    @State private var key = false
     static let credit = "Places: Open GTA 6 Map · Map tiles, districts: gtadb.org · CC BY 4.0"
 
     var body: some View {
         ZStack {
-            AtlasMapView(layer: atlas.layer, shown: atlas.shown, filtered: !atlas.cats.isEmpty, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, command: atlas.mapCommand,
+            AtlasMapView(layer: atlas.layer, shown: atlas.shown, filtered: !atlas.cats.isEmpty, shownID: atlas.shownID, faded: atlas.found, selected: atlas.selected?.ref, insets: insets, slack: slack, command: atlas.mapCommand,
                          sections: atlas.data?.sections ?? [], landmarks: atlas.data?.landmarks ?? [],
                          me: atlas.me, route: atlas.run?.tour != nil ? [] : atlas.run.map { Array($0.stops[min($0.at, $0.stops.count)...]) } ?? [], guide: guide, tour: atlas.run.flatMap { r in r.tour.map { t in (t.id.uuidString + "\(r.at)", { t.path(from: r.at) }) } } ?? road, trip: atlas.trip, circling: atlas.circling,
                          onSelect: { item in DispatchQueue.main.async { withAnimation(.snappy) { atlas.selected = item } } },
@@ -23,11 +27,15 @@ struct MapArea: View {
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
+                    if plan.tabsInPanel, !atlas.panelOpen {
+                        Button { withAnimation(.snappy) { atlas.panelOpen = true } } label: { Image(systemName: "sidebar.left").frame(width: 32, height: 32) }
+                            .buttonStyle(.glass).buttonBorderShape(.circle).accessibilityLabel("Show the sidebar").tip("Show the sidebar")
+                    }
                     if !atlas.layer.title.isEmpty, !(plan.sideways && (beside || plan.typing || card > plan.size.height - 64)), !(plan.phone && atlas.selected != nil && atlas.layer.items.count == 1) { pill }
                     Spacer(minLength: 56)
                 }
                 .frame(minHeight: plan.sideways ? 0 : 40, alignment: .top)
-                if atlas.circling { Text("Draw around an area to grab everything in it").font(.callout.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9).glassEffect(.regular, in: Capsule()).padding(.trailing, plan.phone ? 56 : 0).transition(.scale.combined(with: .opacity)) }
+                if atlas.circling { HStack(spacing: 14) { Text("Draw around an area to grab everything in it").fixedSize(horizontal: false, vertical: true); Button("Cancel") { atlas.circling = false }.buttonStyle(.plain).foregroundStyle(Color.accentColor).roomy() }.font(.callout.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 11).glassEffect(.regular, in: Capsule()).padding(.trailing, plan.phone ? 56 : 0).transition(.scale.combined(with: .opacity)) }
                 if !plan.stacked { VStack(spacing: 0) { place }.padding(.trailing, plan.sideways ? 0 : 54).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 } }
                 Spacer(minLength: 0)
                 #if os(macOS)
@@ -40,7 +48,7 @@ struct MapArea: View {
                 #endif
                 if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil) {
                     Text(Self.credit).font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 8).padding(.vertical, 3).background(.regularMaterial, in: Capsule())
-                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, atlas.low ? 58 : -9)       // under the tab bar
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, -9)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +62,7 @@ struct MapArea: View {
                 .frame(maxWidth: plan.sideways ? ScreenPlan.card : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: plan.sideways ? .bottomLeading : .bottom)
                 .padding(.leading, panelWidth).padding(.horizontal, plan.phone ? 8 : 12).padding(.bottom, plan.sideways ? ScreenPlan.gap : plan.overPanel(atlas.panelShown))
-            if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil), card == 0 || plan.size.width - panelWidth > 1000 { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 92) }
+            if plan.wide, !plan.phone, !(atlas.low && atlas.run != nil), card == 0 || plan.size.width - panelWidth > 1000 { AreaName(atlas: atlas).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 60).padding(.bottom, 32) }
             if let a = atlas.chat.caption, atlas.run == nil, atlas.race == nil, !(plan.phone && (plan.sideways || type.isAccessibilitySize) && atlas.trip != nil) { Caption(text: a) { atlas.chat.caption = nil }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.leading, panelWidth + (plan.phone ? 12 : 0)).padding(.trailing, plan.phone ? 66 : 0).padding(.top, !atlas.layer.title.isEmpty && plan.size.width - panelWidth < 1000 ? 62 : 14).transition(.move(edge: .top).combined(with: .opacity)) }
             if let l = atlas.cal.line, atlas.race == nil {
                 CalSail(line: l, small: plan.phone || plan.low || plan.size.width - panelWidth < 560) { atlas.cal.hush() }.id(l)
@@ -116,28 +124,44 @@ struct MapArea: View {
         return [s] + close.map(\.from)
     }
 
+    /// The map's own buttons, in one piece: what it looks like, all of it, and you.
     private var tools: some View {
-        GlassEffectContainer(spacing: 8) {
-            VStack(spacing: 8) {
-                tool("arrow.up.left.and.arrow.down.right", "Show All of Leonida") { atlas.mapCommand = MapCommand(kind: .home) }
-                tool(atlas.me == nil ? "figure.stand" : "figure.wave", atlas.me == nil ? "Put Me on the Map" : "Go to Me") {
-                    if let m = atlas.me { atlas.selected = nil; atlas.mapCommand = MapCommand(kind: .point(m)) } else { atlas.selected = nil; withAnimation(.snappy) { atlas.me = atlas.mapCentre() } }
-                }
-                tool("lasso", "Circle an Area", on: atlas.circling) { atlas.circling.toggle() }
-            }
+        VStack(spacing: 0) {
+            Menu {
+                Picker("Map Style", selection: $style) { ForEach(MapStyle.allCases) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.inline)
+                Toggle("Area Outlines", systemImage: "point.topleft.down.to.point.bottomright.filled.curvepath", isOn: $outlines)
+                Button("What the Colours Mean", systemImage: "info.circle") { key = true }
+                Divider()
+                Button("Circle an Area", systemImage: "lasso") { atlas.circling = true }
+            } label: { symbol("map") }
+            .menuIndicator(.hidden).buttonStyle(.plain).accessibilityLabel("Map options").tip("Map options")
+            .popover(isPresented: $key, arrowEdge: .trailing) { MapKey(style: MapStyle(rawValue: style) ?? .atlas).padding(18).frame(width: 340).presentationCompactAdaptation(.popover) }
+            Divider().frame(width: 28)
+            tool("arrow.up.left.and.arrow.down.right", "Show All of Leonida") { atlas.mapCommand = MapCommand(kind: .home) }
+            Divider().frame(width: 28)
+            tool(atlas.me == nil ? "figure.stand" : "figure.wave", atlas.me == nil ? "Put Me on the Map" : "Go to Me") { atlas.goToMe() }
         }
+        .fixedSize().glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)        // a bigger symbol would burst out of its button
     }
-    private func tool(_ symbol: String, _ name: String, on: Bool = false, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Image(systemName: symbol).contentTransition(.symbolEffect(.replace)).foregroundStyle(on ? Tone.pink : .primary).frame(width: 32, height: 32) }
-            .buttonStyle(.glass).buttonBorderShape(.circle).dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityLabel(name).tip(name)        // a bigger symbol would burst out of its circle
+    private func tool(_ name: String, _ label: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { symbol(name) }.buttonStyle(.plain).accessibilityLabel(label).tip(label)
+    }
+    private func symbol(_ name: String) -> some View {
+        #if os(macOS)
+        let side: CGFloat = 38
+        #else
+        let side: CGFloat = 46
+        #endif
+        return Image(systemName: name).font(.system(size: 17, weight: .medium)).contentTransition(.symbolEffect(.replace)).foregroundStyle(Color.primary).frame(width: side, height: side).contentShape(Rectangle())
     }
 
     private var pill: some View {
         HStack(spacing: 8) {
             Text(atlas.layer.title).fontWeight(.semibold).lineLimit(1)
-            if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill") }.buttonStyle(.plain).accessibilityLabel("Start a run").tip("Start a run through these") }
+            if atlas.run == nil, atlas.layer.items.count > 1 { Button { withAnimation(.snappy) { atlas.startRun(atlas.layer.items) } } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill").roomy(13) }.buttonStyle(.plain).accessibilityLabel("Start a run").tip("Start a run through these") }
             if !atlas.layer.items.isEmpty { Text(atlas.layerCount.formatted()).foregroundStyle(.secondary) }
-            Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(13) }.buttonStyle(.plain).accessibilityLabel("Clear")
+            Button { atlas.clear() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).roomy(13) }.buttonStyle(.plain).accessibilityLabel("Clear \(atlas.layer.title)")
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 9)
@@ -200,7 +224,7 @@ struct Callout: View {
 
     private var details: some View {
             VStack(alignment: .leading, spacing: 6) {
-                Text(item.name).font(.title3.bold()).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(item.name).font(.title3.bold()).accessibilityAddTraits(.isHeader).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text([item.catName, item.whereabouts, item.approximate ? "approximate spot" : "", item.community ? "reported by players" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !item.desc.isEmpty {
                     Text(item.desc).font(.callout).lineLimit(whole ? nil : atlas.phone && atlas.low ? 3 : 5).fixedSize(horizontal: false, vertical: true)

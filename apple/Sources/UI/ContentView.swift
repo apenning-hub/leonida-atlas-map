@@ -24,7 +24,7 @@ struct ContentView: View {
             let w = whole ?? Whole(size: g.size, safe: g.safeAreaInsets)
             let p = ScreenPlan(size: w.size, keyboard: w.size.height - g.size.height, touch: Self.touch)
             ZStack {
-                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), panelWidth: p.wide && atlas.panelShown ? side(calm(p)) + 12 : 0, card: $card, high: $high)
+                MapArea(atlas: atlas, plan: p, insets: insets(p, w.safe), slack: p.slack, panelWidth: p.wide && atlas.panelShown ? side(calm(p)) + 12 : 0, card: $card, high: $high)
                     .ignoresSafeArea(.keyboard)
                 if Self.touch { statusFade(w.safe.top) }
                 if p.wide { sidebar(p) } else { sheet(p) }
@@ -40,10 +40,14 @@ struct ContentView: View {
         .background {
             Color.clear.onGeometryChange(for: Whole.self) { Whole(size: $0.size, safe: $0.safeAreaInsets) } action: { whole = $0 }.ignoresSafeArea(.keyboard)
         }
+        .focusedSceneValue(\.atlas, atlas)
         #if os(macOS)
         .frame(minWidth: 820, minHeight: 600)
         #endif
         .task { await atlas.load() }
+        #if targetEnvironment(simulator)
+        .task { await Turn.asked() }
+        #endif
         .sheet(isPresented: Binding(get: { atlas.showWelcome }, set: { atlas.showWelcome = $0 })) { WelcomeView(atlas: atlas) }
         .sheet(isPresented: Binding(get: { atlas.showSettings }, set: { atlas.showSettings = $0 })) { SettingsView(atlas: atlas) }
     }
@@ -55,8 +59,6 @@ struct ContentView: View {
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 
-    /// Typing leaves little room, and in Search what matters is how many results fit.
-    private func bare(_ p: ScreenPlan) -> Bool { p.typing && (p.low || p.phone && atlas.mode == .search) }
     private func side(_ p: ScreenPlan) -> CGFloat { p.sidebar(normal: panelWidth, low: lowWidth) }
 
     /// How much of the map the panel takes at its side, or a card on a phone on its side.
@@ -78,7 +80,7 @@ struct ContentView: View {
     private func sidebar(_ p: ScreenPlan) -> some View {
         HStack(spacing: 0) {
             if atlas.panelShown {
-                PanelView(atlas: atlas, bare: bare(p))
+                PanelView(atlas: atlas, plan: p)
                     .frame(width: side(p))
                     .frame(maxHeight: .infinity)
                     .background(Theme.panel)
@@ -89,7 +91,7 @@ struct ContentView: View {
                     .accessibilityElement(children: .contain).accessibilitySortPriority(3)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            VStack { Spacer(); if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: beside(p) > 0 ? beside(p) + 16 : 0)).padding(.bottom, p.low ? 6 : 24) } }
+            VStack { Spacer(); if !p.typing, !p.tabsInPanel { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.allCases.count, beside: beside(p) > 0 ? beside(p) + 16 : 0)).padding(.bottom, 6) } }
                 .frame(maxWidth: .infinity)
                 .padding(.leading, !atlas.panelShown && beside(p) > 0 ? beside(p) + 16 : 0)
         }
@@ -111,7 +113,7 @@ struct ContentView: View {
     }
     private func resize(to w: Double, from drag: DragGesture.Value?) {
         if drag != nil, dragStart == nil { dragStart = atlas.low ? lowWidth : panelWidth }
-        if atlas.low { lowWidth = min(max(w, 310), 510) } else { panelWidth = min(max(w, 360), 680) }
+        if atlas.low { lowWidth = min(max(w, 310), 510) } else { panelWidth = min(max(w, 340), 680) }
     }
 
     private func sheet(_ p: ScreenPlan) -> some View {
@@ -120,7 +122,7 @@ struct ContentView: View {
             if atlas.panelShown {
                 VStack(spacing: 0) {
                     grabber(p.typing)
-                    PanelView(atlas: atlas, bare: bare(p))
+                    PanelView(atlas: atlas, plan: p)
                 }
                 .frame(maxWidth: 760).frame(height: p.sheet(tall: tall, bigText: type.isAccessibilitySize))
                 .background(Theme.panel)
@@ -130,7 +132,7 @@ struct ContentView: View {
                 .accessibilityElement(children: .contain).accessibilitySortPriority(3)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.tabs.count, beside: 0)).padding(.bottom, 8).transition(.opacity) }
+            if !p.typing { AtlasTabBar(atlas: atlas, tab: p.tab(Mode.allCases.count, beside: 0)).padding(.bottom, 8).transition(.opacity) }
         }
         .animation(.snappy(duration: 0.25), value: p.typing)
     }

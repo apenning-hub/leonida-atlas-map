@@ -74,8 +74,8 @@ final class ScreenPlanTests: XCTestCase {
     func testTabBarFitsBesideACardOnItsSide() {
         for s in [iPhoneSide, CGSize(width: 667, height: 375)] {
             let p = ScreenPlan(size: s); XCTAssertTrue(p.sideways)
-            let tab = p.tab(5, beside: ScreenPlan.card + 16)
-            XCTAssertLessThanOrEqual(ScreenPlan.card + 16 + 5 * tab + 78, s.width); XCTAssertGreaterThanOrEqual(tab, 44, "still a finger wide")
+            let tab = p.tab(4, beside: ScreenPlan.card + 16)
+            XCTAssertLessThanOrEqual(ScreenPlan.card + 16 + 4 * tab + 8, s.width); XCTAssertGreaterThanOrEqual(tab, 44, "still a finger wide")
         }
         XCTAssertFalse(ScreenPlan(size: iPhone).sideways); XCTAssertFalse(ScreenPlan(size: miniSide).sideways)
     }
@@ -83,10 +83,24 @@ final class ScreenPlanTests: XCTestCase {
     func testTabBarFits() {
         for w in [320.0, 375, 390, 402, 440] {
             let p = ScreenPlan(size: CGSize(width: w, height: 700))
-            XCTAssertLessThanOrEqual(5 * p.tab(5, beside: 0) + 8 + 10 + 60 + 2 * ScreenPlan.gap, w + 0.01)
+            XCTAssertLessThanOrEqual(4 * p.tab(4, beside: 0) + 8 + 2 * ScreenPlan.gap, w + 0.01)
         }
         let p = ScreenPlan(size: iPhoneSide), side = p.sidebar(normal: 460, low: 350)
-        XCTAssertLessThanOrEqual(side + 5 * p.tab(5, beside: side + 16) + 78, iPhoneSide.width)
+        XCTAssertLessThanOrEqual(side + 4 * p.tab(4, beside: side + 16) + 8, iPhoneSide.width)
+    }
+
+    /// The map is what it's about: it keeps more than half of any screen with the panel beside it.
+    func testTheMapHasTheBiggerHalf() {
+        for s in [CGSize(width: 834, height: 1150), miniSide, big, CGSize(width: 820, height: 600), CGSize(width: 1400, height: 900)] {
+            XCTAssertLessThan(ScreenPlan(size: s, touch: s.height != 600 && s.height != 900).sidebar(normal: 680, low: 510), s.width / 2, "\(s)")
+        }
+        XCTAssertTrue(ScreenPlan(size: big).tabsInPanel); XCTAssertFalse(ScreenPlan(size: iPhoneSide).tabsInPanel); XCTAssertFalse(ScreenPlan(size: mini).tabsInPanel)
+    }
+
+    /// A question is asked before it's searched for; a name isn't.
+    func testWhatReadsLikeAQuestion() {
+        for q in ["where are the gun shops", "nearest hospital", "what’s left?", "murals?", "How far is Hamlet"] { XCTAssertTrue(TextUtil.reads(q), q) }
+        for q in ["gun", "ammu-nation", "Key Lento", "vice beach hospital", "route", ""] { XCTAssertFalse(TextUtil.reads(q), q) }
     }
 
     /// On a phone on its side the keyboard leaves about 170 points: the panel takes all but the map's buttons, and its results get the lot.
