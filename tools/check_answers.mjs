@@ -1,6 +1,6 @@
 // Quick answers check: asks every question in tools/questions.json in the real web app (headless Chrome) and compares
 // the answer and its pins with what data/ says. No dependencies; takes about ten seconds.
-// The numbers in the panel are checked the same way, so that both apps count alike: each kind of place in each area, both sorts of 100%, and the missables of each chapter.
+// The numbers in the panel are checked the same way, so that both apps count alike: each kind of place in each area, both sorts of 100%, and the missables of each chapter; and the web app's Collect page against the Apple app's list.
 //   node tools/check_answers.mjs            failures only (exit code 1 if any)
 //   node tools/check_answers.mjs -v         every answer;  -g typo  one group (-g '!typo'  all but that one; -g numbers  only the panel);  -o out.json  save the answers
 //   node tools/check_answers.mjs -a in.json check saved answers instead (the Mac app writes them: see apple/README.md)
@@ -100,6 +100,23 @@ const PANEL = `(() => { // the same numbers, read off the web app's panel
   }
   out.Collections = "" + $$("#mlist .mset").length;
   return out; })()`;
+// Collect, in the web app's 100% tab: the Apple app's kinds in its order, each with what's found of how many, everywhere and in one area; its lists tick the same saved places as the rest of the app, and the keyboard gets there and back
+const KINDS = [...readFileSync(join(ROOT, "apple/Sources/Data/Models.swift"), "utf8").match(/static let collect = \[([^\]]+)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]).filter(c => pick(c).length);
+const tiles = (area = "", more = []) => KINDS.map(c => { const ls = [...LOC.values()].filter(l => l.cat === c && (!area || inArea(l, area))); return `${L.categories.find(x => x.slug === c).name} ${ls.filter(l => FOUND.includes(l.ref) || more.includes(l.ref)).length.toLocaleString("en")} of ${ls.length.toLocaleString("en")}`; });
+const COLLECT = `(() => {
+  const bad = [], $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], area = $("[data-area]"), go = a => { area.value = a; area.onchange({target: area}); }, saved = () => localStorage.getItem("found"), before = saved();
+  const same = (when, want) => { const got = $$(".ctile").map(b => b.innerText.replace(/\\s+/g, " ").trim()); if (got.length !== want.length) bad.push("Collect " + when + ": " + got.length + " tiles, should be " + want.length); want.forEach((w, i) => { if (got[i] !== w) bad.push("Collect " + when + ": tile " + (i + 1) + " says “" + got[i] + "”, should be “" + w + "”"); }); };
+  const need = (ok, what) => { if (!ok) bad.push("Collect: " + what); }, key = k => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
+  const h = $("#hidefound"); h.checked = false; h.onchange({target: h}); $('[data-tab="progress"]').click(); $('[data-hard="1"]').click(); $('[data-hard="1"]').focus(); key("ArrowRight");
+  need(document.activeElement === $('[data-hard="2"]') && $$('#hardseg [aria-selected="true"]').length === 1 && $('[data-hard="2"]').ariaSelected === "true", "the right arrow doesn't choose it");
+  need(!["#overall", "#lines", "#clists", "#pgroups", "#showleft"].some(s => $(s).checkVisibility()), "a 100% list shows too"); need($$(".ctile").every(b => b.checkVisibility() && b.querySelector("svg path, img")), "a tile is hidden or has no drawing");
+  same("everywhere", ${JSON.stringify(tiles())}); go("Hamlet"); same("in Hamlet", ${JSON.stringify(tiles("Hamlet"))}); go("");
+  const t = $('.ctile[data-slug="card"]'); t.focus(); key("Enter"); t.click(); need($("#flist h3")?.textContent === "${L.categories.find(c => c.slug === "card").name}" && document.activeElement === $("#flist .back"), "a tile doesn't open its list");
+  const box = $('#flist [data-ref="${pick("card")[0].ref}"] .fd'); box.click(); need(JSON.parse(saved()).length === ${FOUND.length + 1}, "a tick isn't saved beside the others");
+  $("#flist .back").click(); need(document.activeElement === t, "Back doesn't return to the tile"); same("after a tick", ${JSON.stringify(tiles("", [pick("card")[0].ref]))});
+  t.click(); $('#flist [data-ref="${pick("card")[0].ref}"] .fd').click(); need(saved() === before, "taking the tick off changes the other ticks"); $('[data-tab="progress"]').click();
+  $('[data-hard="0"]').click(); need($("#overall").checkVisibility() && !$("#collect").checkVisibility(), "Official 100% doesn't come back");
+  return bad; })()`;
 // what the data says of itself: every place stands in the district it names, and there are as many of each kind as it says
 const muddled = () => [...LOC.values()].flatMap(l => { const s = L.sections.find(s => s.name === l.district); return s ? inside(s.points, l.x, l.y) ? [] : [`${l.ref} ${l.name} isn't in ${l.district}`] : l.cat === "landmark" ? [] : [`${l.ref} ${l.name}: no district is called “${l.district}”`]; })
   .concat(L.categories.flatMap(c => { const n = L.locations.filter(l => l.cat === c.slug).length; return n === c.count ? [] : [`${c.name}: says ${c.count}, there are ${n}`]; }));
@@ -142,7 +159,7 @@ async function web(parts) {
       const got = await ev(`(() => { ${does}; return [...document.querySelectorAll("#pills .pill")].map(p => p.innerText.replace(/\\s+/g, " ").trim()).join(", ") + (JSON.stringify(atlas.map.getFilter("r-blips") || "").includes("${FOUND[0]}") ? ", hidden" : ""); })()`);
       if (got !== want) bad.push(`Hide Found: after ${does} the map says “${got}”, should be “${want}”`);
     }
-    return {said, bad};
+    return {said, bad: [...bad, ...await ev(COLLECT)]};
   }
   try {
     const api = p => fetch(`http://127.0.0.1:${CDP}/json${p}`).then(r => r.json()); let up; for (let i = 0; i < 80 && !up; i++) { await sleep(150); up = await api("/version").catch(() => null); }

@@ -284,6 +284,13 @@ button{font:inherit;color:inherit}
 /* ---------- 100% ---------- */
 #hardseg{margin-bottom:12px}
 #progressview:not(.hard) .hardonly{display:none!important}
+#progressview:not(.collecting) #collect,#progressview.collecting .scroll>:not(#hardseg,#collect){display:none!important}
+#collect{list-style:none;margin:16px 16px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:18px 14px}
+.ctile{display:block;width:100%;padding:0;border:0;border-radius:18px;background:none;color:var(--label);text-align:left;cursor:pointer;transition:transform .2s}.ctile:active{transform:scale(.97)}
+.ctile .art{display:grid;place-items:center;height:112px;border-radius:18px;overflow:hidden}.ctile svg{width:110px;height:110px}.ctile img{width:75px;height:75px;object-fit:contain}
+.ctile b{display:block;margin-top:6px;font:600 16px/1.25 var(--font)}.ctile .minibar{max-width:none}.ctile.done .minibar i{background:var(--green)}
+.ctile small{display:block;margin-top:6px;font:12px/1.3 var(--font);color:var(--label2);font-variant-numeric:tabular-nums}
+@media (max-width:819px),(max-height:499px){.ctile .art{height:88px}.ctile svg{width:84px;height:84px}.ctile img{width:57px;height:57px}}
 .line{--sep-left:56px;gap:12px}
 .line .tx{padding:9px 0}
 .line .tx b{font-size:16px}

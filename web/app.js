@@ -535,7 +535,7 @@ function renderFilterCounts() {
     n.set(c, (n.get(c) || 0) + 1); const done = FOUND.has(l.ref); if (done) f.set(c, (f.get(c) || 0) + 1);
     if (isCounted(c)) { tot++; if (done) got++; } }
   countCache = F.hideFound ? new Map([...n].map(([c, k]) => [c, k - (f.get(c) || 0)])) : n;
-  renderHundred(got, tot);
+  renderHundred(got, tot); renderCollect(n, f);
   document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = isCounted(s);
     r.querySelector(".acc").textContent = track ? `${d.toLocaleString()}/${k.toLocaleString()}` : k.toLocaleString();
     r.classList.toggle("zero", !k); r.classList.toggle("nohere", !!F.district && !k && !F.cats.has(s)); r.classList.toggle("done", track && k > 0 && d === k);
@@ -545,7 +545,7 @@ function renderFilterCounts() {
   document.querySelectorAll("#fgroups .fgroup").forEach(g => { const rows = [...g.querySelectorAll(".frow")]; const b = g.querySelector(".gall"); b.textContent = rows.every(r => F.cats.has(r.dataset.slug)) ? "Hide All" : "Show All"; b.setAttribute("aria-label", b.textContent + ": " + g.querySelector(".sechead span").textContent); });
 }
 /* ---------- 100%: the game's own 35 lines (official), or everything there is (hard) ---------- */
-let hard = store.get("hard") === "1";
+let hard = store.get("hard") === "1", collecting = store.get("collecting") === "1";
 const ticked = l => {
   if (l.id === "challenges") return CK.lists.find(x => x.id === "challenges").groups.flatMap(g => g.items).filter(i => FOUND.has(i.ref)).length;
   if (l.id === "story") return CK.lists.find(x => x.id === "story").groups.filter(g => g.items.every(i => FOUND.has(i.ref))).length;
@@ -566,8 +566,8 @@ function hardTotals(got, tot) { // every place on the map, every mission, challe
 }
 function renderHundred(got, tot) {
   const O = official(), H = hardTotals(got, tot), p = hard ? pct(H.got, H.tot) : O.percent;
-  $("#progressview").classList.toggle("hard", hard);
-  document.querySelectorAll("[data-hard]").forEach(b => b.setAttribute("aria-selected", (b.dataset.hard === "1") === hard));
+  $("#progressview").classList.toggle("hard", hard); $("#progressview").classList.toggle("collecting", collecting);
+  document.querySelectorAll("[data-hard]").forEach(b => b.setAttribute("aria-selected", +b.dataset.hard === (collecting ? 2 : +hard)));
   $("#overall").innerHTML = `<div class="big"><b>${hard ? "" : "≈ "}${p > 0 && p < 100 ? p.toFixed(1) : p.toFixed(0)}%</b><span>${hard ? `${H.got.toLocaleString()} of ${H.tot.toLocaleString()}` : `${O.done} of ${O.lines.length} requirements`}</span></div><div class="bar"><i style="--p:${p}%"></i></div><small>${hard
     ? (F.district ? `Map places counted in ${esc(F.district)} only; everything else is game-wide.` : "Everything: every place on the map, mission, challenge and trophy, and every counter at its maximum.")
     : "The game’s own list. Copy your numbers from Progress › Stats and Collections in the game. The percentage is an estimate: here every requirement counts equally."}</small>`;
@@ -588,13 +588,29 @@ function buildHundred() {
   $("#lines").innerHTML = groups.map(g => `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">${g}</span></p><ul class="list inset">${CK.lines.filter(l => l.group === g).map(l =>
     `<li class="line" data-line="${l.id}"><input type="checkbox" class="check green" aria-label="${esc(l.name)} complete"><span class="tx"><b>${esc(l.name)}</b>${l.note ? `<small>${esc(l.note)}</small>` : ""}${l.map ? `<button type="button" class="onmap" aria-label="Show on Map: ${esc(l.name)}">Show on Map</button>` : ""}<span class="minibar"><i></i></span></span><span class="num${l.unit === "$" ? " money" : ""}"><input type="number" inputmode="numeric" min="0" placeholder="0" aria-label="${esc(l.name)} so far"><span></span></span></li>`).join("")}</ul></section>`).join("");
   $("#clists").innerHTML = `<section class="fgroup"><p class="sechead"><span role="heading" aria-level="3">Missions, Challenges and Trophies</span></p><ul class="list inset">${CK.lists.map(L => `<li class="clist tap" data-list="${L.id}"><span class="tx"><b>${esc(L.name)}</b>${L.spoiler ? "<small>Names may spoil the story</small>" : ""}<span class="minibar"><i></i></span></span><span class="acc"></span><button class="fopen" type="button" aria-label="List ${esc(L.name)}">${CHEV}</button></li>`).join("")}</ul></section>`;
-  document.querySelectorAll("[data-hard]").forEach(b => b.onclick = () => { hard = b.dataset.hard === "1"; store.set("hard", hard ? "1" : null); renderFilterCounts(); });
+  document.querySelectorAll("[data-hard]").forEach(b => b.onclick = () => { collecting = b.dataset.hard === "2"; store.set("collecting", collecting ? "1" : null);
+    if (!collecting) { hard = b.dataset.hard === "1"; store.set("hard", hard ? "1" : null); } renderFilterCounts(); });
   const of = e => CK.lines.find(l => l.id === e.target.closest(".line")?.dataset.line);
   $("#lines").addEventListener("change", e => { const l = of(e); if (!l) return;
     if (e.target.matches(".check")) { setCount(l.id, e.target.checked ? (hard ? l.total || l.target : l.target) : 0); if (!e.target.checked && ticked(l)) renderFilterCounts(); }
     else setCount(l.id, e.target.value); });
   $("#lines").addEventListener("click", e => { const l = e.target.closest(".onmap") && of(e); if (l) { draw({title: l.name, categories: l.map, unfound: true}); sheet("peek"); } });
   $("#clists").addEventListener("click", e => { const li = e.target.closest(".clist"); if (li) renderCheckList(li.dataset.list); });
+}
+/* ---------- Collect: everything there is to collect, a tile for each kind. The same kinds in the same order as in the Apple app (Checklist.collect in Models.swift) ---------- */
+const COLLECT = "card flamingo underwater kenton doubloon waink magazine meteorite watch package streetart mural playlist bookswap bottle carpart noflusher treasure scoop loot clothing hoop stunt bridge knife basejump drone meditation safe portal easteregg".split(" ");
+function collectArt(slug) { // the pin's drawing without the pin, writ large on the pin's colour; the plain cream ones stand on grey
+  const fill = pinLayers(slug)[1][1], n = pinSize(), icon = gameIcon(slug);
+  return `<span class="art" aria-hidden="true" style="background:${!pins || fill === "#FFF1D6" ? "#D1D1D6" : fill}">${icon ? `<img src="${icon}" alt="">` : `<svg viewBox="0 0 ${n} ${n}">${pinLayers(slug).slice(2).map(([d, c]) => `<path fill="${c}" d="${d}"/>`).join("")}</svg>`}</span>`;
+}
+function buildCollect() {
+  const have = new Set([...LOC.values()].map(l => l.cat));
+  $("#collect").innerHTML = COLLECT.filter(s => CAT.has(s) && have.has(s)).map(s => `<li><button type="button" class="ctile" data-slug="${s}">${collectArt(s)}<b>${esc(CAT.get(s).name)}</b><span class="minibar"><i></i></span><small></small></button></li>`).join("");
+  $("#collect").addEventListener("click", e => { const b = e.target.closest(".ctile"); if (b) renderList(b.dataset.slug); });
+}
+function renderCollect(n, f) {
+  document.querySelectorAll(".ctile").forEach(b => { const k = n.get(b.dataset.slug) || 0, d = f.get(b.dataset.slug) || 0;
+    b.classList.toggle("done", d === k); b.querySelector("i").style.setProperty("--p", `${pct(d, k)}%`); b.querySelector("small").textContent = `${d.toLocaleString()} of ${k.toLocaleString()}`; });
 }
 function renderCheckList(id) {
   const L = CK.lists.find(x => x.id === id); listSlug = "list:" + id;
@@ -1284,7 +1300,7 @@ try {
     if (f) openPopup(f.properties.refs.split(","), f.geometry.coordinates);
   });
 
-  buildFilterPanel(); buildHundred(); buildMissables(); foundChanged();
+  buildFilterPanel(); buildHundred(); buildCollect(); buildMissables(); foundChanged();
   window.atlas = {map, ask, tool: runTool, engines: {get engine() { return engine; }}, ll, F, applyFilters, draw, searchAll, pick, get resultCount() { return resultCount; }, setTheme(t) { theme = t; applyTheme(); }, setStyle: setMapStyle};
   notice("nLoad", ""); booted(true);
   if (!$("#resultsview").hidden) $("#search").dispatchEvent(new Event("input")); // opened while loading
