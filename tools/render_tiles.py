@@ -80,6 +80,7 @@ M = 1 / 32  # one game metre in map units
 HILL = {"day": (0x5B9378, 0xD9E4AA), "night": (0x07120F, 0x2B3B25)}
 HOLLOW = .02                                              # per metre below the land around
 HILL_MAX = {1: (.30, .35), 2: (.55, .6), 3: (.85, .9)}      # how much of each tint the steepest slopes get
+HILL_INK = {"day": .5, "night": 0}                       # by day roof edges, brown paths and rails darken with the ground under them (share of its tint), or they would sink into it; by night they stand out more there anyway
 
 def color(c, a=255): return skia.Color((c >> 16) & 255, (c >> 8) & 255, c & 255, a)
 
@@ -262,15 +263,19 @@ def hills(z):
     out = out - HOLLOW * np.clip(hollow, 0, 20)          # gullies are a little darker whichever way they face, or slopes in the light would look smooth
     return (np.tanh(1.25 * out) * G["calm"]).astype(np.float32)
 
-def hill_shade(theme, z, X, Y):
-    """The shading of one block as a see-through picture."""
+def slopes(z, X, Y):
+    """Light and shadow of the ground for every pixel of one block."""
     if z not in G.setdefault("hills", {}): G["hills"][z] = hills(z)
     g = G["hills"][z]; at = lambda n, o, top: np.clip(((n * SIZE + np.arange(SIZE) + .5) * 32 / 2 ** z - o) / 8 - .5, 0, top - 1.001)
     x, y = at(X, 5120, 2048), at(Y, 6144, 2432); i, j = x.astype(int), y.astype(int); fx, fy = (x - i).astype(np.float32), (y - j).astype(np.float32)[:, None]
     row = lambda j: g[np.ix_(j, i)] * (1 - fx) + g[np.ix_(j, i + 1)] * fx
-    t = row(j) * (1 - fy) + row(j + 1) * fy
-    a = np.maximum(-t * HILL_MAX[HILLS][0], t * HILL_MAX[HILLS][1])
-    rgb = np.where(t[..., None] < 0, *([[c >> 16 & 255, c >> 8 & 255, c & 255]] for c in HILL[theme])).astype(np.float32)
+    return row(j) * (1 - fy) + row(j + 1) * fy
+
+def hill_shade(theme, t, ink=False):
+    """The shading of one block as a see-through picture; ink: only its shadow, in black, for the lines that lie on the ground."""
+    a = np.maximum(-t * HILL_MAX[HILLS][0], 0 if ink else t * HILL_MAX[HILLS][1])
+    if ink: a = np.maximum(a - .03, 0) * HILL_INK[theme]      # none at all on flat ground
+    rgb = np.where(t[..., None] < 0, *([[c >> 16 & 255, c >> 8 & 255, c & 255]] for c in HILL[theme])).astype(np.float32) * (not ink)
     return skia.Image.fromarray(np.ascontiguousarray(np.dstack([rgb * a[..., None], a * 255]).round().astype(np.uint8)), colorType=skia.ColorType.kRGBA_8888_ColorType, alphaType=skia.AlphaType.kPremul_AlphaType)
 
 def sampled(m, classes, step=1.5):
@@ -492,6 +497,12 @@ def render(job):
         if dash: p.setPathEffect(skia.DashPathEffect.Make(dash, 0))
         return p
     surfp = lambda k: pick(G["surface"].get(k, NONE), box)
+    slope = slopes(z, X, Y) if HILLS and surfp("park") else None
+    shader = lambda *ink: hill_shade(theme, slope, *ink).makeShader(skia.TileMode.kClamp, skia.TileMode.kClamp, skia.SamplingOptions(), skia.Matrix.Translate(box[0], box[1]).preScale(px, px))
+    dusk = shader(True) if slope is not None and HILL_INK[theme] else None
+    def draw(p, q):                                      # a line that lies on the ground: the shadow of a slope falls on it too
+        c.drawPath(p, q)
+        if dusk: q = skia.Paint(q); q.setShader(dusk); c.drawPath(p, q)
     for p in surfp("deep"): c.drawPath(p, fill(P["deep"]))     # deep channels, darker than the open sea
     for i, k in enumerate(("depth1", "depth2", "depth3")):    # shallows, lighter step by step towards land
         for p in surfp(k): c.drawPath(p, fill(P["depth"][i]))
@@ -510,11 +521,10 @@ def render(job):
             for g in GREENS:
                 for p in surfp(g): c.drawPath(p, fill(P[g]))
             c.restore()
-        if k == "park" and HILLS and surfp(k):           # into the green only, whatever its kind: sand, water's edge, buildings and roads are drawn over it
+        if k == "park" and slope is not None:           # into the green only, whatever its kind: sand, water's edge, buildings and roads are drawn over it
             c.saveLayer()
             for p in surfp(k): c.drawPath(p, fill(0xFFFFFF))
-            shade = hill_shade(theme, z, X, Y).makeShader(skia.TileMode.kClamp, skia.TileMode.kClamp, skia.SamplingOptions(), skia.Matrix.Translate(box[0], box[1]).preScale(px, px))
-            c.drawPaint(skia.Paint(Shader=shade, BlendMode=skia.BlendMode.kSrcIn))
+            c.drawPaint(skia.Paint(Shader=shader(), BlendMode=skia.BlendMode.kSrcIn))
             thin = [(p, 3 * M) for k_ in ("track", "path") if z >= ROADS[k_][2] for p in pick(G["roads"].get(k_, NONE), box, 1)]      # brown paths and grey rails would sink into the shadow: it thins out beside them
             thin += [(p, RAIL.get(kind, RAIL_OTHER)[0] * M) for (where, kind), grp in G["rails"].items() if z >= RAIL.get(kind, RAIL_OTHER)[2] for p in pick(grp, box, 1)]
             soft = skia.Paint(AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeCap=skia.Paint.kRound_Cap, StrokeJoin=skia.Paint.kRound_Join, BlendMode=skia.BlendMode.kDstOut, Alpha=200, MaskFilter=skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, 1.6 * px))
@@ -533,7 +543,7 @@ def render(job):
             bf, bl = fill(P[k]), stroke(P[k + "Line"], px)
             for p in surfp(k):
                 c.drawPath(p, bf)
-                if z >= 4: c.drawPath(p, bl)
+                if z >= 4: draw(p, bl)
     for k in ("building", "enterable") if z >= 2 else ():      # ships: a hull of their own colour; the deck of one you can enter has the colour of such buildings
         for p in surfp(k + "Ship"):
             c.drawPath(p, fill(P["ship"]))
@@ -548,9 +558,9 @@ def render(job):
             return
         if casing:                                       # a bridge: a gap on both sides, so it stands clear of what it crosses
             for p, w in todo: c.drawPath(p, stroke(P["urban"], w + 3.5 * px, **butt))
-        for p, w in todo: c.drawPath(p, stroke(*((P["railCase"], w + 1.6 * px) if w >= 2.5 * px else (P["railLine"], w)), **butt))
+        for p, w in todo: draw(p, stroke(*((P["railCase"], w + 1.6 * px) if w >= 2.5 * px else (P["railLine"], w)), **butt))
         for p, w in todo:                                # tracks side by side lie 4.6 m apart: a thin line stays between them
-            if w >= 2.5 * px: c.drawPath(p, stroke(P["rail"], w, **butt))
+            if w >= 2.5 * px: draw(p, stroke(P["rail"], w, **butt))
     def rails(where, casing=False): draw_rails({kind: grp for (w_, kind), grp in G["rails"].items() if w_ == where}, casing=casing, tunnel=where == "tunnel", wide=VIADUCT if where == "bridge" else 1)
     rails("tunnel")
     order = [k for k in ROADS if z >= ROADS[k][2] and k in G["roads"]]
@@ -565,9 +575,9 @@ def render(job):
         if k == "runway" and "runway" in G["surface"]: continue      # their painted outline is drawn instead
         for p in roads.get(k, []): c.drawPath(p, stroke(P["road"][k][0], wk(k, p), cap=skia.Paint.kButt_Cap))
     if "track" in roads:                                 # dirt tracks: dashed, no casing, drawn lighter than their measured width
-        for p in roads["track"]: c.drawPath(p, stroke(P["road"]["track"][0], max(ROADS["track"][1] * px, .6 * wk("track", p)), [max(3 * px, 6 * M), max(2 * px, 4 * M)]))
+        for p in roads["track"]: draw(p, stroke(P["road"]["track"][0], max(ROADS["track"][1] * px, .6 * wk("track", p)), [max(3 * px, 6 * M), max(2 * px, 4 * M)]))
     if "path" in roads:                                  # footpaths in open country: dotted
-        for p in roads["path"]: c.drawPath(p, stroke(P["road"]["path"][0], max(ROADS["path"][1] * px, .7 * M * 1.5), [max(.5 * px, M), max(2 * px, 3 * M)]))
+        for p in roads["path"]: draw(p, stroke(P["road"]["path"][0], max(ROADS["path"][1] * px, .7 * M * 1.5), [max(.5 * px, M), max(2 * px, 3 * M)]))
     if "footway" in roads:                               # paved footways: thin solid
         for p in roads["footway"]: c.drawPath(p, stroke(P["road"]["footway"][1], max(ROADS["footway"][1] * px, wk("footway", p)) + .6 * px)); c.drawPath(p, stroke(P["road"]["footway"][0], max(ROADS["footway"][1] * px, wk("footway", p))))
     for k in order:                                      # tunnels: faded and dashed, under every road
