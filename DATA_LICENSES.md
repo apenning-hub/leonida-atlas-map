@@ -17,7 +17,6 @@ The code in this repository is MIT licensed (see `LICENSE`). The data in `data/`
 | `tiles/day/`, `tiles/night/` | The "Atlas drawn" style, rendered from `data/map.json` and `data/vector.json` by `tools/render_tiles.py`, with hill shading from `data/terrain.bin` | Open GTA 6 Map, corrected (see below); heights: gtadb.org | CC BY 4.0. Credit for the hills: "Elevation: gtadb.org (CC BY 4.0)" |
 | `data/checklist.json` | 100% checklist lines, mission, challenge and trophy names | Facts cross-checked across public guides; notes are our own words | CC BY 4.0 (our text) |
 | `data/terrain.bin`, `data/gis/contours.geojson`, `tiles/terrain/` | Ground heights (8 m grid, decimetres), 10 m contour lines, hillshade + contour overlay tiles, built by `tools/export_contours.py` and `tools/render_terrain.py` | Elevation grid: [gtadb.org](https://gtadb.org) (`maps/data/6/elevation.bin` at [b79b580](https://github.com/rolux/gtadb.org/tree/b79b580)) | CC BY 4.0, per gtadb's [LICENSE-DATA](https://github.com/rolux/gtadb.org/blob/main/LICENSE-DATA). Changed: resampled to 8 m, contoured, shaded. gtadb rebuilt the grid from a height map that became available in August 2026 (see their FAQ). Credit: "Elevation: gtadb.org (CC BY 4.0)" |
-| `web/titles.json` | The ten areas' lettered titles, drawn by `tools/build_titles.py`; both apps use them | Our own artwork: open-licence fonts (below) turned into outlines, then bent, coloured and outlined, with small drawings of our own | CC BY 4.0 |
 | `web/pins.json` | The pins, one for each kind of place, drawn by `tools/build_pins.py`; both apps use them | Our own artwork, made of simple shapes | CC BY 4.0 |
 
 **Changes made to Open GTA 6 Map data:** coordinates converted to game units (x = 32·x′ − 16384, y = 16384 − 32·y′), each place assigned to a district by position, roads joined into a routable network, loose road ends extended to the road they meet (map.json), ring direction normalised, sea rasterised into a grid. Suggested credit: "Map data from Open GTA 6 Map (fbritoferreira), CC BY 4.0".
@@ -30,23 +29,6 @@ The code in this repository is MIT licensed (see `LICENSE`). The data in `data/`
 
 - MapLibre GL JS 5.6.0 (`web/vendor/`), BSD-3-Clause, https://github.com/maplibre/maplibre-gl-js
 - Noto Sans glyphs (`web/fonts/`), SIL Open Font License 1.1
-
-## Fonts behind the areas' titles
-
-The titles in `web/titles.json` were set in these fonts, all under the [SIL Open Font License 1.1](https://openfontlicense.org), from [google/fonts](https://github.com/google/fonts). Only the outlines of the ten names are in the repository; the fonts themselves are not.
-
-| Title | Font | Copyright |
-|---|---|---|
-| Vice City | Bungee | 2023 The Bungee Project Authors |
-| Vice Beach | Righteous | 2011 Brian J. Bonislawsky DBA Astigmatic |
-| Gloriana Key | Pacifico | 2018 The Pacifico Project Authors |
-| Hamlet | Alfa Slab One | 2016 The Alfa Slab One Project Authors |
-| Capri | Shrikhand | 2015 Jonny Pinhorn |
-| Key Lento | Titan One | 2011 Rodrigo Fuenzalida |
-| Watson Bay | Carter One | 2011 Vernon Adams |
-| Port Gellhorn | Saira Stencil One | 2019 The Saira Stencil Project Authors |
-| Ambrosia | Rye | 2011 Sorkin Type Co |
-| Waning Sands | Spicy Rice | 2011 Brian J. Bonislawsky DBA Astigmatic |
 
 Optional on-device model runtimes and models are downloaded at run time from their own hosts under their own licences; see the README.
 

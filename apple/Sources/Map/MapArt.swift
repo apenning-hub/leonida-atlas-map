@@ -46,46 +46,40 @@ enum Outline {
     }
 }
 
-/// The areas' lettered titles, shown while the map is zoomed out: web/titles.json, drawn by tools/build_titles.py and used by the web app too.
-struct AreaTitles: Decodable, Sendable {
-    struct Title: Decodable, Sendable, Hashable {
+/// The areas' lettering from their postcards (`Fanart`), shown while the map is zoomed out. An area without any has its plain name all the way out.
+struct AreaTitles: Sendable {
+    struct Title: Sendable, Hashable {
         let name: String
-        fileprivate let box: [CGFloat], layers: [[String]]       // bottom to top: outline, day colour, and night colour where that differs
-        fileprivate(set) var postcard: String?                   // the game's own lettering in its place (`Fanart`), the same day and night
-        static let sharp = 640        // pixels: as big as a title gets, on the sharpest screen
         /// Round the area's own point, in screen points at size 1.
-        var bounds: CGRect { CGRect(x: box[0], y: box[1], width: box[2], height: box[3]) }
-        func frame(_ size: CGFloat) -> CGRect { CGRect(x: box[0] * size, y: box[1] * size, width: box[2] * size, height: box[3] * size) }
-        func image(_ theme: MapTheme, grid: CGFloat, scale: CGFloat, art: Fanart = .shared) -> CGImage? {
-            if let postcard { return art.lettering(postcard, px: Self.sharp) }
-            return Outline.image(layers.map { (Outline.path($0[0], grid: grid), Outline.color(theme == .dark ? $0.last! : $0[1])) }, box: bounds, scale: scale)
-        }
+        let bounds: CGRect
+        fileprivate let file: String
+        static let sharp = 640        // pixels: as big as a title gets, on the sharpest screen
+        func frame(_ size: CGFloat) -> CGRect { CGRect(x: bounds.minX * size, y: bounds.minY * size, width: bounds.width * size, height: bounds.height * size) }
+        func image(_ art: Fanart) -> CGImage? { art.lettering(file, px: Self.sharp) }
     }
-    let grid: CGFloat
-    private(set) var titles: [Title]
-    private let scale: [[CGFloat]], fade: [CGFloat]
+    let titles: [Title], art: Fanart
+    private static let scale: [(zoom: CGFloat, size: CGFloat)] = [(7, 0.17), (8, 0.365), (9, 0.74), (10, 1), (11, 1.2)], fade: (from: CGFloat, to: CGFloat) = (10.4, 10.7)       // as in web/app.js
 
-    static let shared: AreaTitles? = (Outline.read(Bundle.main.url(forResource: "titles", withExtension: "json")) as AreaTitles?)?.with(.shared)
+    static let shared = AreaTitles(.shared)
 
-    /// The regions that have a postcard wear its lettering instead of the drawn one. Decodes them too, so call it off the main thread.
-    func with(_ art: Fanart) -> AreaTitles {
-        var t = self
-        for r in Region.all {
-            guard let i = art.lettering(r.title, px: Title.sharp) else { continue }
+    /// The lettering that is there; nil if there is none. Decodes it too, so call it off the main thread.
+    init?(_ art: Fanart) {
+        self.art = art
+        titles = Region.all.compactMap { r in
+            guard let i = art.lettering(r.title, px: Title.sharp) else { return nil }
             let h = r.width * CGFloat(i.height) / CGFloat(i.width)
-            let new = Title(name: r.name, box: [r.off.x - r.width / 2, r.off.y - h / 2, r.width, h], layers: [], postcard: r.title)
-            if let i = t.titles.firstIndex(where: { $0.name == r.name }) { t.titles[i] = new } else if r.at != nil { t.titles.append(new) }
+            return Title(name: r.name, bounds: CGRect(x: r.off.x - r.width / 2, y: r.off.y - h / 2, width: r.width, height: h), file: r.title)
         }
-        return t
+        if titles.isEmpty { return nil }
     }
 
     func title(_ name: String) -> Title? { titles.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } }
     func size(_ zoom: CGFloat) -> CGFloat {
-        let i = max(1, scale.firstIndex { $0[0] >= zoom } ?? scale.count - 1), a = scale[i - 1], b = scale[i]
-        return a[1] + (b[1] - a[1]) * min(1, max(0, (zoom - a[0]) / (b[0] - a[0])))
+        let s = Self.scale, i = max(1, s.firstIndex { $0.zoom >= zoom } ?? s.count - 1), a = s[i - 1], b = s[i]
+        return a.size + (b.size - a.size) * min(1, max(0, (zoom - a.zoom) / (b.zoom - a.zoom)))
     }
     /// How strongly the titles show, and the plain names that take over from them.
-    func strength(_ zoom: CGFloat) -> CGFloat { min(1, max(0, (fade[1] - zoom) / (fade[1] - fade[0]))) }
-    func plain(_ zoom: CGFloat) -> CGFloat { min(1, max(0, (zoom - plainFrom) / (fade[1] - plainFrom))) }
-    var plainFrom: CGFloat { fade[1] - 0.2 }
+    func strength(_ zoom: CGFloat) -> CGFloat { min(1, max(0, (Self.fade.to - zoom) / (Self.fade.to - Self.fade.from))) }
+    func plain(_ zoom: CGFloat) -> CGFloat { min(1, max(0, (zoom - plainFrom) / (Self.fade.to - plainFrom))) }
+    var plainFrom: CGFloat { Self.fade.to - 0.2 }
 }

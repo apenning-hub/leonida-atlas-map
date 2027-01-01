@@ -152,13 +152,12 @@ Both apps show the map as 1024-px picture blocks from `tiles/{set}/{z}/{X}_{Y}`:
 
 Place names, district lines and road shields are drawn over either style by the apps. `rev` in `tiles/index.json` is a hash of each drawn set; the web app puts it in the tile address, so a new render is picked up at once. `tools/game_tiles.py` registers `tiles/game` in the index (sea colour measured from the tiles' outer edge) and makes its two overview levels (z0, z1) from z2. To ship without the game tiles, delete `tiles/game` and the `game` entries in `tiles/index.json`; the apps fall back to Atlas drawn.
 
-### Titles and pins
+### Area names and pins
 
-The ten areas' lettered titles (shown while the map is zoomed out; plain names take over closer in) and the pins are our own drawings, kept as outlines in `web/titles.json` and `web/pins.json`. Both apps read the same two files. To change them, edit `tools/build_titles.py` or `tools/build_pins.py` and run it; a new category needs a drawing in `build_pins.py`, or it gets its group's.
+The areas have plain names, written by the apps. The pins are our own drawings, kept as outlines in `web/pins.json`, which both apps read. To change them, edit `tools/build_pins.py` and run it; a new category needs a drawing there, or it gets its group's.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install skia-python
-.venv/bin/python tools/build_titles.py                  # fetches the ten open-licence fonts the first time
 .venv/bin/python tools/build_pins.py sheet.png          # sheet.png: every pin, large and at map size
 ```
 

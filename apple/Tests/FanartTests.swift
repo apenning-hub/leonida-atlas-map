@@ -1,6 +1,27 @@
 import XCTest
 import AVFoundation
 import CoreGraphics
+import ImageIO
+
+/// Coloured blocks in the place of the six postcards' lettering, as big as the web app expects it (`CARDS` in web/app.js), so the code for it is tested without the real one.
+enum SampleLettering {
+    static let art: Fanart = {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lettering-\(UUID().uuidString)"), t = dir.appendingPathComponent("titles")
+        try! FileManager.default.createDirectory(at: t, withIntermediateDirectories: true)
+        for (id, h) in ["vicecity": 79, "leonidakeys": 72.3, "grassrivers": 41.4, "portgellhorn": 70.8, "ambrosia": 55.7, "mountkalaganationalpark": 75.3] as [String: CGFloat] {
+            // the rim is added on every side, so the letters themselves are that much smaller
+            let w = Region.all.first { $0.id == id }!.width, letters = w / (1 + 2 * Fanart.rim), high = h - 2 * Fanart.rim * letters
+            let c = CGContext(data: nil, width: Int(letters * 4), height: Int(high * 4), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.setFillColor(CGColor(srgbRed: 1, green: 0.4, blue: 0.7, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: c.width, height: c.height))
+            let to = CGImageDestinationCreateWithURL(t.appendingPathComponent("title-\(id).webp") as CFURL, "public.png" as CFString, 1, nil)!       // read by what is in it, not by its name
+            CGImageDestinationAddImage(to, c.makeImage()!, nil); precondition(CGImageDestinationFinalize(to))
+        }
+        let art = Fanart(root: dir)
+        for r in Region.all { precondition(art.lettering(r.title, px: AreaTitles.Title.sharp) != nil) }
+        try? FileManager.default.removeItem(at: dir)
+        return art
+    }()
+}
 
 /// The pictures in `fanart/`: what the app does with it, and that it does without.
 final class FanartTests: XCTestCase {
@@ -8,18 +29,17 @@ final class FanartTests: XCTestCase {
     private static let none = Fanart(root: nil), real = Fanart(root: repo.appendingPathComponent("fanart"))
     private static let open = try! JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: repo.appendingPathComponent("data/locations.json")))
     private static let overlay = MapOverlay.load(vector: repo.appendingPathComponent("data/vector.json"), roads: repo.appendingPathComponent("data/roads.json"))!
-    private static let drawn = (Outline.read(repo.appendingPathComponent("web/titles.json")) as AreaTitles?)!
     private static let pins = (Outline.read(repo.appendingPathComponent("web/pins.json")) as PinArt?)!
     private static let places = AtlasData(open: open).items.filter { $0.kind == .location }
-    private static func names(_ art: Fanart) -> [MapLabel] { MapLabel.all(overlay.names + Region.areas(art), open.sections, open.landmarks) }
-    private static func plan(_ art: Fanart) -> LabelPlan { LabelPlan(names(art), titles: drawn.with(art)) }
+    private static func names() -> [MapLabel] { MapLabel.all(overlay.names + Region.areas(), open.sections, open.landmarks) }
+    private static func plan(_ art: Fanart) -> LabelPlan { LabelPlan(names(), titles: AreaTitles(art)) }
     private func art() throws -> Fanart { if Self.real.isEmpty { throw XCTSkip("no fanart folder") }; return Self.real }
     private static let steps = LabelPlan.step(MapCamera.farthest)...LabelPlan.step(MapCamera.closest)
     private static let screens = [CGSize(width: 393, height: 852), CGSize(width: 820, height: 1180), CGSize(width: 1180, height: 820), CGSize(width: 1280, height: 800), CGSize(width: 1440, height: 900)]
 
     // MARK: without it
 
-    /// No folder, an empty one, or one with the list but none of the pictures: the drawn titles and pins, no stickers and no Cal.
+    /// No folder, an empty one, or one with the list but none of the pictures: plain names, our own pins, no stickers and no Cal.
     @MainActor func testWithoutTheFolder() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fanart-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -28,7 +48,7 @@ final class FanartTests: XCTestCase {
         for art in [Self.none, Fanart(root: dir), Fanart(root: dir.appendingPathComponent("nowhere"))] {
             XCTAssertTrue(art.isEmpty); XCTAssertFalse(art.hasArt); XCTAssertNil(art.sticker("g:vehicle-spawn-001")); XCTAssertNil(art.ride)
             XCTAssertNil(art.picture("art/cal", px: 100)); XCTAssertNil(art.size("art/cal"))
-            XCTAssertTrue(Region.areas(art).isEmpty); XCTAssertEqual(Self.drawn.with(art).titles, Self.drawn.titles)
+            XCTAssertNil(AreaTitles(art))
             XCTAssertTrue(Stickers.room(Self.places, art: art).isEmpty)
             let cal = Cal(art: art); cal.on = true
             XCTAssertFalse(cal.here); XCTAssertNil(cal.aside(for: "where are the gun shops", chance: 1)); cal.say(.done); XCTAssertNil(cal.line)
@@ -36,22 +56,21 @@ final class FanartTests: XCTestCase {
         }
         let c = MapCamera.fitting(GameWorld.island, in: Self.screens[0], top: 60, left: 0, bottom: 420, right: 0)
         let areas = Self.plan(Self.none).placed(LabelPlan.step(c.units)).filter { $0.label.kind == .region }
-        XCTAssertEqual(areas.count, 10); XCTAssertTrue(areas.allSatisfy { $0.title != nil && $0.title?.postcard == nil })
+        XCTAssertEqual(areas.filter { !$0.label.extra }.count, 10); XCTAssertTrue(areas.allSatisfy { $0.title == nil && !$0.lines.isEmpty })
     }
 
     // MARK: titles
 
     func testPostcardTitles() throws {
-        let art = try art(), t = Self.drawn.with(art)
-        XCTAssertEqual(Set(t.titles.filter { $0.postcard != nil }.map(\.name)), Set(Region.all.map(\.name)))
-        XCTAssertEqual(t.titles.count, 13); XCTAssertEqual(Set(t.titles.map(\.name)).count, 13)
-        for x in t.titles where x.postcard != nil {
-            let i = try XCTUnwrap(x.image(.light, grid: t.grid, scale: 2, art: art))
+        let t = try XCTUnwrap(AreaTitles(SampleLettering.art))
+        XCTAssertEqual(t.titles.map(\.name), Region.all.map(\.name))
+        for x in t.titles {
+            let i = try XCTUnwrap(x.image(t.art))
             XCTAssertEqual(CGFloat(i.width) / CGFloat(i.height), x.bounds.width / x.bounds.height, accuracy: 0.03, "\(x.name) is stretched")
         }
         // none touches another, at any zoom they're shown at
-        let at = (Self.overlay.names + Region.areas(art)).filter { $0.kind == .region }
-        XCTAssertEqual(at.count, 13)
+        let at = (Self.overlay.names + Region.areas()).filter { t.title($0.text) != nil }
+        XCTAssertEqual(at.count, 6)
         for z in stride(from: LabelPlan.zoom(MapCamera.farthest), through: 10.7, by: 0.05) {
             let u = 64 / pow(2, z - 8), r = at.map { l in t.title(l.text)!.frame(t.size(z)).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }
             for i in r.indices { for j in 0..<i { XCTAssertFalse(r[i].intersects(r[j]), "\(at[i].text) and \(at[j].text) at \(z)") } }
@@ -59,8 +78,8 @@ final class FanartTests: XCTestCase {
     }
 
     /// With the lettering or the plain names, as a filter makes it: no name twice at one zoom, none touching another, the ten areas always there, and the seas still named.
-    func testNoNameTwiceAndNoneTouching() throws {
-        let art = try art(), plan = Self.plan(art)
+    func testNoNameTwiceAndNoneTouching() {
+        let plan = Self.plan(SampleLettering.art)
         for lettered in [true, false] {
             plan.lettered = lettered
             for step in Self.steps {
@@ -81,14 +100,14 @@ final class FanartTests: XCTestCase {
         }
     }
 
-    /// Every place at once: the numbers still find room beside thirteen titles.
+    /// Every place at once: the numbers still find room beside the lettering.
     func testGroupsKeepClearOfPostcardTitles() throws {
-        let art = try art(), plan = Self.plan(art), t = Self.drawn.with(art)
+        let plan = Self.plan(SampleLettering.art), t = try XCTUnwrap(AreaTitles(SampleLettering.art))
         for level in 7...13 {
             let far = MapPin.far(level), pins = MapPin.groups(Self.places, level, names: plan.areaBoxes(level))
             XCTAssertEqual(pins.reduce(0) { $0 + $1.items.count }, Self.places.count)
             for u in [far, far / 1.4] {
-                let boxes = plan.areas.map { t.title($0.1.text)!.frame(t.size(LabelPlan.zoom(u))).offsetBy(dx: $0.1.at.x / u, dy: $0.1.at.y / u) }
+                let boxes = plan.areas.compactMap { a in t.title(a.1.text)?.frame(t.size(LabelPlan.zoom(u))).offsetBy(dx: a.1.at.x / u, dy: a.1.at.y / u) }
                 for g in pins where g.item == nil {
                     let c = CGPoint(x: g.at.x / u, y: g.at.y / u)
                     XCTAssertFalse(boxes.contains { hypot(max($0.minX - c.x, 0, c.x - $0.maxX), max($0.minY - c.y, 0, c.y - $0.maxY)) < g.radius }, "\(g.items.count) under a title at level \(level)")
@@ -99,7 +118,7 @@ final class FanartTests: XCTestCase {
 
     /// With a filter on, the plain names make way for the numbers, and the numbers still keep off each other.
     func testNumbersKeepOffEachOther() throws {
-        let cars = Self.places.filter { $0.cat == "vehicle" }, plan = Self.plan(Self.none)
+        let cars = Self.places.filter { $0.cat == "vehicle" }, plan = Self.plan(SampleLettering.art)
         for lettered in [true, false] {
             plan.lettered = lettered
             for level in 7...13 {

@@ -70,10 +70,7 @@ targets:
       - path: ../web/answers.js          # the quick answers' rules, shared with the web app
         group: Data
         buildPhase: resources
-      - path: ../web/titles.json         # the areas' lettering and the pins, shared with the web app
-        group: Data
-        buildPhase: resources
-      - path: ../web/pins.json
+      - path: ../web/pins.json           # the pins, shared with the web app
         group: Data
         buildPhase: resources
     # Pictures for the fun parts: in a folder of their own, and the app works without them, so nothing may need them to be there

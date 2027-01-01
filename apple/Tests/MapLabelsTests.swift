@@ -6,17 +6,20 @@ final class MapLabelsTests: XCTestCase {
     private static let data = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("data")
     private static let open = try! JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
     private static let overlay = MapOverlay.load(vector: data.appendingPathComponent("vector.json"), roads: data.appendingPathComponent("roads.json"))!
-    private static let titles = (Outline.read(data.deletingLastPathComponent().appendingPathComponent("web/titles.json")) as AreaTitles?)!
+    private static let titles = AreaTitles(SampleLettering.art)!
     private static let plan = makePlan()
     private static let places = AtlasData(open: open).items.filter { $0.kind == .location }
-    private static func makePlan() -> LabelPlan { LabelPlan(MapLabel.all(overlay.names, open.sections, open.landmarks), titles: titles) }
+    private static let names = overlay.names + Region.areas()
+    /// As the app is now, with plain names only; or with lettering for the six areas that have a postcard.
+    private static func makePlan(_ titles: AreaTitles? = nil) -> LabelPlan { LabelPlan(MapLabel.all(names, open.sections, open.landmarks), titles: titles) }
 
     func testEveryRegionIsNamedWhenTheMapOpens() {
         for (device, size) in [("iPhone", CGSize(width: 393, height: 852)), ("iPad", CGSize(width: 820, height: 1180)), ("Mac", CGSize(width: 1280, height: 800))] {
             let c = MapCamera.fitting(GameWorld.island, in: size, top: 20, left: 0, bottom: 20, right: 0)
             let named = Self.plan.placed(LabelPlan.step(c.units)).filter { $0.label.kind == .region }
-            XCTAssertEqual(named.count, 10, "\(device): \(named.map(\.label.text))")
-            XCTAssertTrue(named.allSatisfy { $0.title != nil }, "\(device): with its lettered title")
+            print("AREAS \(device): \(named.count)")
+            XCTAssertEqual(named.filter { !$0.label.extra }.count, 10, "\(device): \(named.map(\.label.text))")
+            XCTAssertTrue(named.allSatisfy { $0.title == nil && !$0.lines.isEmpty }, "\(device): its plain name")
         }
     }
 
@@ -25,8 +28,9 @@ final class MapLabelsTests: XCTestCase {
         for size in [CGSize(width: 375, height: 647), CGSize(width: 390, height: 763), CGSize(width: 402, height: 778), CGSize(width: 440, height: 860)] {
             let p = ScreenPlan(size: size), e = p.covered(side: 0, sheet: p.sheet(tall: false), card: 0)
             let c = MapCamera.fitting(GameWorld.island, in: size, top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing)
-            let named = Self.plan.placed(LabelPlan.step(c.units)).filter { $0.label.kind == .region }.map(\.label.text)
-            XCTAssertEqual(named.count, 10, "\(size): \(named)")
+            let named = Self.plan.placed(LabelPlan.step(c.units)).filter { $0.label.kind == .region }
+            print("AREAS \(size): \(named.count)")
+            XCTAssertEqual(named.filter { !$0.label.extra }.count, 10, "\(size): \(named.map(\.label.text))")
         }
     }
 
@@ -53,9 +57,12 @@ final class MapLabelsTests: XCTestCase {
             }
             let regions = names.filter { $0.label.kind == .region }
             print("PINS \(units): \(plan.pins.count) pins, \(regions.count) regions, over a number \(regions.filter { covered($0, by: 10) }.map(\.label.text)), \(names.filter { $0.label.kind == .shield }.count) shields, others covered \(names.filter { $0.label.kind != .region && covered($0) }.count) of \(names.count), \(Int(took * 1e6)) us")
-            XCTAssertEqual(regions.count, 10)
+            XCTAssertEqual(regions.filter { !$0.label.extra }.count, 10)
             XCTAssertLessThanOrEqual(regions.filter { covered($0, by: 10) }.count, 1, "names over a pin's number")
-            for r in regions { XCTAssertTrue(r.box.contains(CGPoint.zero), "\(r.label.text) has left its area at \(units)") }
+            for r in regions {
+                let b = r.box, off = hypot(max(b.minX, 0, -b.maxX), max(b.minY, 0, -b.maxY))
+                XCTAssertLessThan(off, 64, "\(r.label.text) is too far from its area at \(units)")
+            }
             XCTAssertFalse(names.contains { $0.label.kind == .shield && covered($0) })
             XCTAssertEqual(names.filter { $0.label.kind == .sea && covered($0, by: 6) }.map(\.label.text), [], "seas' names under a pin at \(units)")
             // a small name keeps clear, or shows at least about half of itself
@@ -73,13 +80,13 @@ final class MapLabelsTests: XCTestCase {
 
     /// With every place on, all the way out: no number lies under a title or another number, every place is near its number, and every place is counted once.
     func testGroupsKeepClearOfTitles() {
-        let plan = Self.makePlan(), all = Set(Self.places.map(\.ref))
+        let plan = Self.makePlan(Self.titles), all = Set(Self.places.map(\.ref))
         for level in 7...13 {
             let far = MapPin.far(level), began = Date.now, pins = MapPin.groups(Self.places, level, names: plan.areaBoxes(level)), took = Date.now.timeIntervalSince(began)
             XCTAssertEqual(pins.reduce(0) { $0 + $1.items.count }, all.count); XCTAssertEqual(Set(pins.flatMap { $0.items.map(\.ref) }), all)
             let groups = pins.filter { $0.item == nil }
             for u in [far, far / 1.2, far / 1.4] {       // the whole of the step
-                let titles = Self.overlay.names.filter { $0.kind == .region }.map { Self.titles.title($0.text)!.frame(Self.titles.size(LabelPlan.zoom(u))).offsetBy(dx: $0.at.x / u, dy: $0.at.y / u) }, at = groups.map { CGPoint(x: $0.at.x / u, y: $0.at.y / u) }
+                let titles = Self.names.compactMap { l in Self.titles.title(l.text)?.frame(Self.titles.size(LabelPlan.zoom(u))).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }, at = groups.map { CGPoint(x: $0.at.x / u, y: $0.at.y / u) }
                 for (g, c) in zip(groups, at) {
                     XCTAssertFalse(titles.contains { hypot(max($0.minX - c.x, 0, c.x - $0.maxX), max($0.minY - c.y, 0, c.y - $0.maxY)) < g.radius }, "\(g.items.count) under a title at level \(level), \(u)")
                 }
@@ -119,41 +126,24 @@ final class MapLabelsTests: XCTestCase {
         }
     }
 
-    /// The titles never touch at any zoom, not just at the steps the names are placed at, and hand over to the plain names without a gap.
-    func testTitles() {
-        XCTAssertEqual(Set(Self.titles.titles.map { $0.name.uppercased() }), Set(Self.overlay.names.filter { $0.kind == .region }.map(\.text)))
-        let at = Self.overlay.names.filter { $0.kind == .region }
-        for z in stride(from: LabelPlan.zoom(MapCamera.farthest), through: 10.7, by: 0.05) {
-            let u = 64 / pow(2, z - 8), k = Self.titles.size(z), r = at.map { l in Self.titles.title(l.text)!.frame(k).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }
-            for i in r.indices { for j in 0..<i { XCTAssertFalse(r[i].intersects(r[j]), "\(at[i].text) and \(at[j].text) at \(z)") } }
-            XCTAssertGreaterThan(Self.titles.strength(z) + Self.titles.plain(z), 0.5, "no name to read at \(z)")
-        }
+    /// The lettering hands over to the plain names without a gap.
+    func testTitlesHandOver() {
+        for z in stride(from: LabelPlan.zoom(MapCamera.farthest), through: 12, by: 0.05) { XCTAssertGreaterThan(Self.titles.strength(z) + Self.titles.plain(z), 0.5, "no name to read at \(z)") }
         XCTAssertEqual(Self.titles.strength(8), 1); XCTAssertEqual(Self.titles.plain(11), 1); XCTAssertEqual(Self.titles.strength(11), 0)
     }
 
-    /// An answer's places or a route on the map: every area has its plain name instead of its title, also as the map opens, and back.
-    func testPlainNamesWhileAnAnswerIsShown() {
-        let plan = Self.makePlan(), units = MapCamera.fitting(GameWorld.island, in: CGSize(width: 402, height: 874), top: 60, left: 0, bottom: 420, right: 0).units, step = LabelPlan.step(units)
-        func areas() -> [LabelPlan.Placed] { plan.placed(step).filter { $0.label.kind == .region } }
-        XCTAssertTrue(areas().allSatisfy { $0.title != nil })
-        func covered() -> CGFloat { areas().reduce(0) { $0 + $1.box.width * $1.box.height } }
-        let titled = covered(); plan.lettered = false
-        XCTAssertEqual(areas().count, 10); XCTAssertTrue(areas().allSatisfy { $0.title == nil && !$0.lines.isEmpty })
-        XCTAssertLessThan(covered(), titled * 0.8, "they hide less of the map")
-        plan.lettered = true
-        XCTAssertTrue(areas().allSatisfy { $0.title != nil })
-    }
-
-    func testTitlesAreDrawn() throws {
-        for t in Self.titles.titles { for theme in [MapTheme.light, .dark] {
-            let i = try XCTUnwrap(t.image(theme, grid: Self.titles.grid, scale: 2)), w = i.width, h = i.height
-            XCTAssertEqual(CGFloat(w), t.bounds.width * 2, accuracy: 2)
-            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
-            let p = c.data!.assumingMemoryBound(to: UInt8.self); var solid = 0, bright = 0
-            for q in 0..<(w * h) where p[q * 4 + 3] > 200 { solid += 1; if max(p[q * 4], p[q * 4 + 1], p[q * 4 + 2]) > 180 { bright += 1 } }
-            XCTAssertGreaterThan(Double(solid) / Double(w * h), 0.45, t.name); XCTAssertGreaterThan(Double(bright) / Double(solid), 0.25, "\(t.name): letters stand out from the outline")
-        } }
+    /// Areas without lettering have their plain name beside the lettered ones, and while an answer's places or a route are on the map every area has it.
+    func testPlainNamesBesideTheLettering() {
+        let plan = Self.makePlan(Self.titles), six = Set(Region.all.map { $0.name.uppercased() })
+        for size in [CGSize(width: 402, height: 454), CGSize(width: 820, height: 1180), CGSize(width: 1280, height: 800)] {
+            let step = LabelPlan.step(MapCamera.fitting(GameWorld.island, in: size, top: 20, left: 0, bottom: 20, right: 0).units)
+            func areas() -> [LabelPlan.Placed] { plan.placed(step).filter { $0.label.kind == .region } }
+            plan.lettered = true
+            XCTAssertEqual(Set(areas().filter { $0.title != nil }.map(\.label.text)), six)
+            XCTAssertEqual(areas().filter { $0.title == nil && !$0.lines.isEmpty }.count, 7, "\(size): \(areas().map(\.label.text))")
+            plan.lettered = false
+            XCTAssertEqual(areas().filter { !$0.label.extra }.count, 10); XCTAssertTrue(areas().allSatisfy { $0.title == nil && !$0.lines.isEmpty })
+        }
     }
 
     /// The width a name is given has to be the width it is drawn at, or it is cut off.

@@ -152,7 +152,7 @@ final class TilesTests: XCTestCase {
         let l = try JSONDecoder().decode(OpenFile.self, from: Data(contentsOf: data.appendingPathComponent("locations.json")))
         let overlay = try XCTUnwrap(MapOverlay.load(vector: data.appendingPathComponent("vector.json"), roads: data.appendingPathComponent("roads.json")))
         overlay.setDistricts(l.sections)
-        let plan = LabelPlan(MapLabel.all(overlay.names, l.sections, l.landmarks), titles: Outline.read(repo.appendingPathComponent("web/titles.json")))
+        let plan = LabelPlan(MapLabel.all(overlay.names + Region.areas(), l.sections, l.landmarks))
         let shots: [(String, CGPoint, CGFloat)] = [("island", GameWorld.point(x: 0, y: 0), 26), ("bay", GameWorld.point(x: 500, y: 1000), 5), ("street", GameWorld.point(x: 1500, y: 1000), 1)]
         for theme in [MapTheme.light, .dark] { for (name, c, units) in shots {      // TEST_RUNNER_ATLAS_STYLE=atlas writes our drawn map instead
             let w = 2560, h = 1600, scale = CGFloat(2) / units          // a 1280 x 800 pt window on a 2x screen
@@ -176,7 +176,7 @@ final class TilesTests: XCTestCase {
             }
             for p in plan.placed(LabelPlan.step(units)) {
                 let q = p.box.offsetBy(dx: p.label.at.x / units, dy: p.label.at.y / units), at = CGPoint(x: (q.midX * units - r.minX) * scale, y: CGFloat(h) - (q.midY * units - r.minY) * scale)
-                guard at.x > 0, at.y > 0, at.x < CGFloat(w), at.y < CGFloat(h), let i = p.title.map({ $0.image(theme, grid: plan.titles!.grid, scale: 2 * p.size) }) ?? LabelArt.image(p, .of(theme, t.style), scale: 2) else { continue }
+                guard at.x > 0, at.y > 0, at.x < CGFloat(w), at.y < CGFloat(h), let i = LabelArt.image(p, .of(theme, t.style), scale: 2) else { continue }
                 ctx.draw(i, in: CGRect(x: at.x - CGFloat(i.width) / 2, y: at.y - CGFloat(i.height) / 2, width: CGFloat(i.width), height: CGFloat(i.height)))
             }
             print("frame \(name) \(theme == .dark ? "dark" : "light"): z\(z), \(blocks) blocks composed in \(ms) ms")

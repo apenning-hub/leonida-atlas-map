@@ -3,7 +3,7 @@ import CoreGraphics
 import ImageIO
 
 /// The pictures for the fun parts, in a folder of their own, `fanart/`: postcards and their lettering, Cal, map icons, stickers of cars, weapons and animals. There are none at the moment.
-/// Everything here can be missing. Then the app has its drawn titles and pins, and no Cal.
+/// Everything here can be missing. Then the areas have their plain names and the pins are all our own, and there is no Cal.
 final class Fanart: @unchecked Sendable {
     static let shared = Fanart(root: Bundle.main.resourceURL?.appendingPathComponent("fanart", isDirectory: true))
 
@@ -50,7 +50,7 @@ final class Fanart: @unchecked Sendable {
         cache.setObject(i, forKey: key(f, px), cost: i.bytesPerRow * i.height)
         return i
     }
-    /// A postcard's lettering cut out like our drawn titles, with a dark edge and a white rim, so that it stands out from any ground, day and night.
+    /// A postcard's lettering cut out with a dark edge and a white rim, so that it stands out from any ground, day and night.
     /// `px`: the width of the letters. The edges add `rim` of that on every side.
     func lettering(_ f: String, px: Int) -> CGImage? {
         let name = f + " cut"
@@ -88,7 +88,7 @@ struct Region: Identifiable, Hashable, Sendable {
     let sections: [String]
     /// Its lettering on the map, as in web/app.js (`CARDS`): how wide with its rim at size 1 (`AreaTitles.size`), and how far its middle is from the area's own point.
     let width: CGFloat, off: CGPoint
-    /// That point, in game coordinates, for the three that have no drawn title (and no name in the map's own data).
+    /// That point, in game coordinates, for the three that the map's own data has no name for.
     var at: CGPoint? = nil
 
     var title: String { "titles/title-" + id }
@@ -102,10 +102,10 @@ struct Region: Identifiable, Hashable, Sendable {
         Region(id: "ambrosia", name: "Ambrosia", sections: ["Ambrosia"], width: 162, off: CGPoint(x: -5, y: 0)),
         Region(id: "mountkalaganationalpark", name: "Mount Kalaga", sections: ["Mount Kalaga", "West Kalaga", "East Kalaga"], width: 142, off: .zero, at: CGPoint(x: -3600, y: 6450)),
     ]
-    /// The names to add to the map's own, where their lettering is here to go with them.
-    static func areas(_ art: Fanart = .shared) -> [MapLabel] {
+    /// The names to add to the map's own.
+    static func areas() -> [MapLabel] {
         all.compactMap { r in
-            guard let p = r.at, art.has(r.title) else { return nil }
+            guard let p = r.at else { return nil }
             return MapLabel(text: r.name.uppercased(), at: GameWorld.point(x: p.x, y: p.y), kind: .region, extra: true)
         }
     }

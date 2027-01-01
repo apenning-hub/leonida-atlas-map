@@ -8,7 +8,7 @@ struct MapLabel: Hashable, Sendable {
     enum Kind: Int, Sendable { case region, district, sea, sight, water, hill, shield, place, minor }      // hill: a canyon, a park or a key too, any land with a name
     let text: String, at: CGPoint, kind: Kind
     var again = false      // a district called like its region: it waits until the region's name is gone
-    var extra = false      // a region that only its postcard names (`Region`): its plain name is there only where it finds room next to the others
+    var extra = false      // a region the map's own data has no name for (`Region`): its plain name is there only where it finds room next to the others
 
     /// The zooms it is shown at, the same as on the web map: 8 is all of Leonida, 15 a few streets.
     var zooms: Range<CGFloat> {
@@ -40,7 +40,7 @@ struct MapLabel: Hashable, Sendable {
     var spacing: CGFloat { switch kind { case .region, .sea: 0.12; case .district, .water, .hill: 0.05; default: 0 } }
     /// Longer names than this (in text sizes) go onto two or more lines.
     var widest: CGFloat { switch kind { case .region: 11; case .shield: 99; default: 9 } }
-    /// Zoomed out on a phone, without the titles, this one goes first, out over the sea, or Hamlet's name would take its place (as on the web, AT_SEA in web/app.js).
+    /// Zoomed out on a phone this one goes first, out over the sea, or Hamlet's name would take its place (as on the web, AT_SEA in web/app.js).
     var atSea: Bool { kind == .region && text.caseInsensitiveCompare("Watson Bay") == .orderedSame }
 
     private static let sea = #"\b(ocean|gulf|straits?)\b"#
@@ -77,7 +77,7 @@ final class LabelPlan: @unchecked Sendable {
         init(at: CGPoint, radius: CGFloat, lift: CGFloat = 0) { self.at = at; self.radius = radius; self.lift = lift }
     }
     struct Placed { let id: Int, label: MapLabel, lines: [String], size: CGFloat, box: CGRect      // box: screen points, from the label's spot
-        var title: AreaTitles.Title? = nil                       // an area's lettered title in place of its plain name
+        var title: AreaTitles.Title? = nil                       // an area's lettering in place of its plain name
     }
     /// Steps per doubling of the zoom.
     static let steps: CGFloat = 4
@@ -86,8 +86,8 @@ final class LabelPlan: @unchecked Sendable {
 
     private struct Shape { let lines: [String], em: CGFloat }       // width of the longest line, in text sizes
     private let labels: [MapLabel]
-    private let shapes: [Shape], tight: [Shape]                     // `tight`: areas' names folded shorter, for the whole of Leonida on a phone without the titles
-    private let order: [Int]                                        // whose turn it is to find a place, without the titles
+    private let shapes: [Shape], tight: [Shape]                     // `tight`: areas' names folded shorter, for the whole of Leonida on a phone
+    private let order: [Int]                                        // whose turn it is to find a place
     /// Off while an answer's places or a route are on the map: then the areas have their plain names all the way out, which hide less.
     var lettered = true { didSet { if lettered != oldValue { plans = [:] } } }
     private let art: AreaTitles?
@@ -99,14 +99,15 @@ final class LabelPlan: @unchecked Sendable {
     /// The areas, by the id their names are placed under.
     var areas: [(Int, MapLabel)] { Array(labels.enumerated().prefix { $0.element.kind == .region }.map { ($0.offset, $0.element) }) }
 
-    /// Where the areas' titles and plain names are at the far end of a zoom step of the pins' (`MapPin.level`), in screen points. The numbered groups keep clear of them.
-    /// Without the titles it is the names that move clear of the groups.
+    /// Where the lettered areas' titles and plain names are at the far end of a zoom step of the pins' (`MapPin.level`), in screen points. The numbered groups keep clear of them.
+    /// The other areas' names move clear of the groups instead.
     func areaBoxes(_ level: Int) -> [CGRect] {
         guard let titles else { return [] }
         let units = MapPin.far(level), zoom = Self.zoom(units), end = zoom + 0.5
-        return areas.flatMap { i, l in
+        return areas.flatMap { i, l -> [CGRect] in
+            guard let t = titles.title(l.text) else { return [] }
             var boxes: [CGRect] = []
-            if titles.strength(zoom) > 0, let t = titles.title(l.text) { boxes.append(t.frame(titles.size(zoom))) }
+            if titles.strength(zoom) > 0 { boxes.append(t.frame(titles.size(zoom))) }
             if end > titles.plainFrom, l.zooms.contains(zoom) {
                 let w = shapes[i].em * l.size(end), h = 1.2 * CGFloat(shapes[i].lines.count) * l.size(end)
                 boxes.append(CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
@@ -157,7 +158,7 @@ final class LabelPlan: @unchecked Sendable {
     }
 
     /// The names that fit at a zoom step, none touching another. An area's title stays where it is, and its plain name on its area: the numbered groups keep clear of them (`areaBoxes`), and single pins under one are faint.
-    /// Without the titles an area's name may sit beside its spot too, so that all ten find room on a phone.
+    /// An area without one may have its name beside its spot too, so that all of them find room on a phone.
     /// Otherwise a name moves aside for the pins, as far as there is room; a small one with no room, or a road number under a pin, is left out.
     func placed(_ step: Int) -> [Placed] {
         if let p = plans[step] { return p }
@@ -173,16 +174,16 @@ final class LabelPlan: @unchecked Sendable {
             pinned[Cell(x: Int(r.midX / side), y: Int(r.midY / side)), default: []].append(r)
             widest = max(widest, p.radius)
         }
-        let titles = titles
-        for i in titles == nil ? order : Array(labels.indices) where labels[i].zooms.contains(zoom) {
-            let l = labels[i]
-            if l.kind == .region, let titles, zoom < titles.plainFrom, let t = titles.title(l.text) {
+        let signs = titles.map { t in Dictionary(uniqueKeysWithValues: areas.compactMap { i, l in t.title(l.text).map { (i, $0) } }) } ?? [:]        // they don't move, so they come first
+        for i in order.filter({ signs[$0] != nil }) + order.filter({ signs[$0] == nil }) where labels[i].zooms.contains(zoom) {
+            let l = labels[i], sign = signs[i]
+            if let titles, let t = sign, zoom < titles.plainFrom {
                 let k = titles.size(zoom), r = t.frame(titles.size(zoom + 1 / Self.steps)).offsetBy(dx: l.at.x / units, dy: l.at.y / units)       // room for it to grow into
                 for c in cells(r) { taken[c, default: []].append(r) }
                 out.append(Placed(id: i, label: l, lines: [], size: k, box: t.frame(k), title: t))
                 continue
             }
-            let s = titles == nil && zoom < 8.8 ? tight[i] : shapes[i], size = l.size(zoom), w = s.em * size + (l.kind == .shield ? 8 : 0), h = size * (l.kind == .shield ? 1.5 : 1.2 * CGFloat(s.lines.count))
+            let s = sign == nil && zoom < 8.8 ? tight[i] : shapes[i], size = l.size(zoom), w = s.em * size + (l.kind == .shield ? 8 : 0), h = size * (l.kind == .shield ? 1.5 : 1.2 * CGFloat(s.lines.count))
             let roams = l.kind == .region || l.kind == .sea, pad: CGFloat = l.kind == .region ? 2 : 4
             func box(_ d: (CGFloat, CGFloat)) -> CGRect { CGRect(x: d.0 - w / 2, y: d.1 - h / 2, width: w, height: h) }
             func onMap(_ d: (CGFloat, CGFloat), _ u: CGFloat) -> CGRect { box(d).offsetBy(dx: l.at.x / u, dy: l.at.y / u) }
@@ -196,9 +197,9 @@ final class LabelPlan: @unchecked Sendable {
                 }
                 return sum
             }
-            func near(_ d: (CGFloat, CGFloat)) -> Bool { l.kind != .region || titles == nil || abs(d.0) < w / 2 && abs(d.1) < h / 2 }      // under its title's place an area's name stays on its area
+            func near(_ d: (CGFloat, CGFloat)) -> Bool { l.kind != .region || sign == nil || abs(d.0) < w / 2 && abs(d.1) < h / 2 }      // under its title's place an area's name stays on its area
             var spots: [(CGFloat, CGFloat)] = [(0, 0)]
-            if l.kind == .region, titles == nil { spots += [(w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)]; if l.atSea, zoom < 9 { spots.insert((-w / 2, 0), at: 0) } }
+            if l.kind == .region, sign == nil { spots += [(w / 2, 0), (-w / 2, 0), (0, h / 2), (0, -h / 2), (w / 2 + size * 1.5, 0)]; if l.atSea, zoom < 9 { spots.insert((-w / 2, 0), at: 0) } }
             guard var spot = spots.first(where: free) ?? (roams && !l.extra ? round(w).first { near($0) && free($0) } : nil) else { continue }
             if !pinned.isEmpty, case var least = hidden(spot), least > 0 {
                 if l.kind == .shield { continue }
@@ -284,18 +285,18 @@ final class MapLabels {
         plan.pins = pins() + (you.map { [LabelPlan.Pin(at: $0, radius: 20, lift: 32), LabelPlan.Pin(at: $0, radius: 6, lift: 6)] } ?? [])
     }
 
-    /// Where the areas' names and titles are on the screen. Pins under one sit back, so that it can be read.
+    /// Where the lettered areas' titles and names are on the screen. Pins under one sit back, so that it can be read.
     func areas(_ camera: MapCamera, in s: CGSize) -> [CGRect] {
         guard let plan, let titles = plan.titles else { return [] }        // what was asked for stays bright
         let zoom = LabelPlan.zoom(camera.units)
-        return plan.placed(LabelPlan.step(camera.units)).prefix { $0.label.kind == .region }.map { p in
+        return plan.placed(LabelPlan.step(camera.units)).filter { $0.label.kind == .region && titles.title($0.label.text) != nil }.map { p in
             let c = camera.screen(p.label.at, in: s)
             return (p.title.map { $0.frame(titles.size(zoom)) } ?? p.box).offsetBy(dx: c.x, dy: c.y)
         }
     }
 
     /// The titles grow smoothly with the zoom and fade out as the plain names come in.
-    private func renderTitles(_ plan: LabelPlan, _ camera: MapCamera, in s: CGSize, _ theme: MapTheme) {
+    private func renderTitles(_ plan: LabelPlan, _ camera: MapCamera, in s: CGSize) {
         let zoom = LabelPlan.zoom(camera.units), strength = plan.titles?.strength(zoom) ?? 0
         guard let t = plan.titles, strength > 0 else { for l in signs.values { l.isHidden = true }; return }
         let k = t.size(zoom)
@@ -303,7 +304,7 @@ final class MapLabels {
             guard let title = t.title(l.text) else { continue }
             let sign = signs[i] ?? {
                 let n = CALayer(); n.actions = Self.still; n.minificationFilter = .trilinear
-                n.contents = title.image(theme, grid: t.grid, scale: scale); top.addSublayer(n); signs[i] = n
+                n.contents = title.image(t.art); top.addSublayer(n); signs[i] = n
                 return n
             }()
             sign.isHidden = false; sign.opacity = Float(strength)
@@ -316,8 +317,8 @@ final class MapLabels {
         let now = "\(theme) \(style) \(pixels)"
         if now != look { look = now; palette = .of(theme, style); scale = pixels; art = [:]; clear() }
         guard let plan else { return }
-        renderTitles(plan, camera, in: s, theme)
-        let plain = Float(plan.titles?.plain(LabelPlan.zoom(camera.units)) ?? 1)
+        renderTitles(plan, camera, in: s)
+        let titles = plan.titles, plain = Float(titles?.plain(LabelPlan.zoom(camera.units)) ?? 1)
         let next = LabelPlan.step(camera.units), view = CGRect(origin: .zero, size: s).insetBy(dx: -20, dy: -20)
         var gone = Set(layers.keys)
         for p in plan.placed(next) where p.title == nil {
@@ -341,7 +342,7 @@ final class MapLabels {
                 }
                 l = (new, p.size, p.box); layers[p.id] = l
             }
-            if p.label.kind == .region { l!.layer.opacity = plain }
+            if p.label.kind == .region { l!.layer.opacity = titles?.title(p.label.text) == nil ? 1 : plain }
             // on whole pixels, so the text stays sharp
             l!.layer.position = CGPoint(x: ((c.x + p.box.midX - l!.layer.bounds.width / 2) * scale).rounded() / scale + l!.layer.bounds.width / 2, y: ((c.y + p.box.midY - l!.layer.bounds.height / 2) * scale).rounded() / scale + l!.layer.bounds.height / 2)
         }

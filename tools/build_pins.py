@@ -4,7 +4,7 @@
 Original artwork, drawn here from simple shapes: a thick black outline, one flat colour and a bold black drawing. The outline tells the group
 (coin: collectibles, hexagon: activities, shield: crime, tile: places, bottle cap: secrets), the colour what sort of thing it is.
 
-pins.json: "size" = the square a pin is drawn in, "grid" = path units per unit of it (paths as in titles.json); "pins" = {kind: [its layers, bottom to top, as path numbers and colours]};
+pins.json: "size" = the square a pin is drawn in, "grid" = path units per unit of it; "pins" = {kind: [its layers, bottom to top, as path numbers and colours]};
 "paths" and "colors" are shared. A kind that isn't listed uses the part before its colon, then "other".
 
 Needs: pip install skia-python      Usage: python3 tools/build_pins.py [sheet.png]     also draws them all, large and at map size, to look at

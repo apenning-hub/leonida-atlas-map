@@ -169,7 +169,7 @@ final class GameMapView: PlatformView {
         }
     }
     private func setNames(_ p: LabelPlan) { p.lettered = lettered; names.plan = p; regroup() }
-    /// The areas' lettered titles, or their plain names while filters, an answer's places or a route are on the map.
+    /// The areas' lettering, where there is any, or only plain names while filters, an answer's places or a route are on the map.
     private var lettered = true
     func setLettered(_ on: Bool) {
         if on == lettered { return }

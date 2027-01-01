@@ -1,4 +1,4 @@
-"""Shapes for the two drawing tools (build_titles.py, build_pins.py): simple outlines, joined, cut and bent with Skia, y running downwards. Needs: pip install skia-python"""
+"""Shapes for the pins' drawing tool (build_pins.py): simple outlines, joined, cut and bent with Skia, y running downwards. Needs: pip install skia-python"""
 import math
 import skia
 
