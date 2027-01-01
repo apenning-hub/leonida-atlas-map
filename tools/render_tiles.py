@@ -138,6 +138,10 @@ def load():
     G["through"] = boxed([line(a) for a in through_links(m)])
     G["median"] = {k: boxed(v) for k, v in medians(m, line).items()}
     G["whole"] = bool(m.get("street_surface"))           # surface.paved is the whole street surface and surface.main the yellow of the main roads on it
+    track = skia.Path()                                  # a track line that runs on a surface traced from the game (or under a stand's roof) is not drawn as well: wider than it, it would fill the grass between the bends
+    for k in ("raceway", "building", "enterable"): [track.addPath(p) for p, b in zip(*G["surface"].get(k, NONE)) if k == "raceway" or b[2] - b[0] > 100 * M]
+    G["traced"] = {id(p) for p in G["roads"].get("raceway", NONE)[0] if sum(track.contains(*p.getPoint(i)) for i in range(p.countPoints())) >= .5 * p.countPoints()}
+    G["over"] = boxed([line(sp["line"]) for sp in m.get("spans", []) if sp.get("sides") == [] and sp.get("of", "road") == "road"])      # streets over a railway
     G["sides"] = {tuple(sp["line"]): sp["sides"] for sp in m.get("spans", []) if "sides" in sp}      # a street on a bridge: its right and its left edge; [] = the street surface is the bridge
     attrs = m.get("rail_attrs") or [{} for _ in m["rails"]]
     G["rails"], G["bridge_layers"], G["rail_spans"] = {}, {}, {}
@@ -571,6 +575,7 @@ def render(job):
         if low and k in HIGH: return max(ROADS[k][1] * px, G["nogap"].get(k, {}).get(id(p), ROADS[k][0]) * M)
         return max(ROADS[k][1] * px, G["width"][k][id(p)] * M) if id(p) in G["width"].get(k, {}) else width[k]
     roads = {k: [p for p in pick(G["roads"][k], box, 1) if (z >= 5 or G["kind"].get(id(p)) != "parking_aisle") and id(p) not in G["alone"].get(z, ())] for k in order}
+    if "raceway" in roads: roads["raceway"] = [p for p in roads["raceway"] if id(p) not in G["traced"]]
     for k in AERO:                                       # runways and taxiways: flat ends, no casing, under everything
         if k == "runway" and "runway" in G["surface"]: continue      # their painted outline is drawn instead
         for p in roads.get(k, []): c.drawPath(p, stroke(P["road"][k][0], wk(k, p), cap=skia.Paint.kButt_Cap))
@@ -629,7 +634,14 @@ def render(job):
         if ground and z >= 2:                            # a street ends where the track begins
             for p in surfp("raceway"): c.drawPath(p, fill(P["road"]["raceway"][0]))
     draw_roads([k for k in paved if k not in HIGH], ground=True)
+    under = pick(G["over"], box, .5) if not low else []
+    if under: c.saveLayer(None, None)
     rails("ground")
+    if under:                                            # the rail goes under the street: it stops where the street surface begins
+        strip = skia.Path(); street = skia.Path(); street.setFillType(skia.PathFillType.kEvenOdd)
+        for p in under: q = skia.Path(); stroke(0, 40 * M, cap=skia.Paint.kButt_Cap).getFillPath(p, q); strip.addPath(q)
+        for p in pv: street.addPath(p)
+        c.save(); c.clipPath(strip, doAntiAlias=True); c.clipPath(street, doAntiAlias=True); c.clear(0); c.restore(); c.restore()
     if z < ROADS["motorway_link"][2]:                    # the ramps a highway goes on over, before ramps are drawn
         w = max(ROADS["trunk"][1] * px, ROADS["motorway_link"][0] * M); ps = pick(G["through"], box, 1)
         for p in ps: c.drawPath(p, stroke(P["road"]["trunk"][1], edge(w, "trunk")))

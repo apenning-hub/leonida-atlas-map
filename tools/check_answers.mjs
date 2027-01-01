@@ -9,8 +9,10 @@ import {spawn} from "node:child_process";
 import {createServer} from "node:http";
 import {readFileSync, writeFileSync, existsSync, statSync, rmSync} from "node:fs";
 import {join, extname, normalize} from "node:path";
+import {network} from "../web/roads.js";
 const ROOT = join(import.meta.dirname, ".."), json = f => JSON.parse(readFileSync(join(ROOT, f)));
 const arg = f => { const i = process.argv.indexOf(f); return i < 0 ? null : process.argv[i + 1] || true; };
+const ROADS = network(json("data/roads.json")), quickest = (c, all) => all.map(l => [ROADS.trip(c, l)?.s ?? Infinity, l]).sort((x, y) => x[0] - y[0]).slice(0, 1).map(x => x[1]);
 const G = arg("-g"), wanted = g => !G || (G[0] === "!" ? g !== G.slice(1) : g === G), QS = json("tools/questions.json").filter(q => wanted(q.g));
 
 /* ---------- what data/ says ---------- */
@@ -30,6 +32,7 @@ const fill = s => s.replace(/\{([^}]+)\}/g, (_, k) => { // {spec} a count from t
   const n = k === "*" ? LOC.size : k === "=cats" ? L.categories.length + 1 : k === "=districts" ? L.sections.length : what === "=list" ? nth ? list.groups[nth - 1].items.length : items(list) : what === "=total" ? line.total : what === "=need" ? line.target : k === "=lines" ? CK.lines.length : what === "=before" ? NR.find(n => n.mission.startsWith(id)).locks.length : what === "=left" ? pick(id).length - FOUND.filter(r => LOC.has(r)).length : k.startsWith("miss:") ? MS.filter(m => k === "miss:*" || m.chapter === +k.slice(5)).length : pick(k).length;
   return `(?<![\\d,.])${n < 1000 ? n : `(?:${n}|${n.toLocaleString("en")})`}(?![\\d]|,\\d)`; });
 const middle = a => { const p = L.sections.filter(s => s.name === a || s.municipality === a).flatMap(s => s.points); return {x: p.reduce((t, v) => t + v[0], 0) / p.length, y: p.reduce((t, v) => t + v[1], 0) / p.length}; };
+const half = ns => ns.sort((x, y) => x - y)[ns.length >> 1], heart = a => { const on = pick("#Places@" + a), c = {x: half(on.map(l => l.x)), y: half(on.map(l => l.y))}; return on.length > 4 ? on.sort((u, v) => Math.hypot(u.x - c.x, u.y - c.y) - Math.hypot(v.x - c.x, v.y - c.y))[0] : middle(a); }; // where a drive from an area starts: the place nearest the middle of its places
 // a player who has found ten flamingos, handled one missable and studied 40 animals
 const FOUND = [...pick("flamingo").slice(0, 10).map(l => l.ref), "m:macizo-cigars"], COUNTS = {animals: {v: 40, t: 1}};
 
@@ -55,9 +58,9 @@ function faults(q, r) {
   if (q.unfound) need(!r.refs.some(x => FOUND.includes(x)), "pins found things");
   if (q.top) { const by = {}; pick(q.top).forEach(l => by[l.district] = (by[l.district] || 0) + 1); const [d, n] = Object.entries(by).sort((x, y) => y[1] - x[1])[0]; need(a.includes(d) && a.includes(String(n)), `should name ${d} (${n})`); }
   if (q.km) { const m = a.match(/([\d.]+) (km|m)\b/), v = m ? m[1] / (m[2] === "m" ? 1000 : 1) : -1; need(v >= q.km[0] && v <= q.km[1], `distance ${m?.[0]}, should be ${q.km.join(" to ")} km`); }
-  if (q.near) { // the first one named is inside the area, or one of the three closest to its middle
+  if (q.near) { // the first one named is inside the area, one of the three closest to its middle, or the quickest to drive to from there
     const [cat, to] = q.near.split(">"), place = to[0] === "=", c = place ? [...LOC.values()].find(l => l.name === to.slice(1)) : middle(to), all = pick(cat);
-    const good = all.filter(l => !place && inArea(l, to)).concat(all.map(l => [Math.hypot(l.x - c.x, l.y - c.y), l]).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1])).map(l => plain(l.name));
+    const good = all.filter(l => !place && inArea(l, to)).concat(all.map(l => [Math.hypot(l.x - c.x, l.y - c.y), l]).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => x[1])).concat(quickest(place ? c : heart(to), all)).map(l => plain(l.name));
     const text = a.replace(plain(place ? to.slice(1) : to) + ":", "·"), first = [...new Set(all.map(l => plain(l.name)))].map(n => [text.indexOf(n), n]).filter(x => x[0] >= 0).sort((x, y) => x[0] - y[0] || y[1].length - x[1].length)[0]?.[1];
     need(good.includes(first), `first names ${first}, should be ${[...new Set(good)].slice(0, 4).join(" / ")}`); need(pins.some(l => isCat(l, cat)), "nearest isn't pinned"); }
   return out;
