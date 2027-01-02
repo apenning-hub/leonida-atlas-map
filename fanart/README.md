@@ -12,7 +12,7 @@ If you own any of it, or made one of the pictures, and want it gone, please open
 | `icons/` | The game's map icons | [GTAVIMap](https://jeanropke.github.io/GTAVIMap/) by jeanropke, `images/icons/`, fetched 2027-01-01 | Put on our own coloured pin shapes by `tools/build_game_icons.py`, which lists the source file of each |
 | `pins/` | Vehicles, weapons and animals | [GTA VI Explorer](https://six.mics.dev) by Mic Scripts: their own renders of the game's models, `img/renders/vehicles`, `weapons` and `characters`, same file names, fetched 2027-01-01 | Trimmed, made smaller |
 
-`pics.json` says which place shows which picture of `pins/`. A place has one only when its name is exactly that model's. One-of-a-kind vehicles and weapons, and animals with a rare coat, have none, because the picture would show the plain kind. Nor have models whose picture came without its colours, with parts missing or too thin to see: most deer, a dozen fish and a few others. The picture is of the model: the one you find may have another colour.
+`pics.json` says which place shows which picture of `pins/`. A place has one only when its name is exactly that model's. One-of-a-kind vehicles and weapons, and animals with a rare coat, have none, because the picture would show the plain kind. Nor have standout vehicles known to look different where they stand: another colour, another paint job or other wheels. Nor have models whose picture came without its colours, with parts missing or too thin to see: most deer, a dozen fish and a few others. The picture is of the model: the one you find may have another colour.
 
 What Cal says in the apps is our own writing, not the game's.
 
