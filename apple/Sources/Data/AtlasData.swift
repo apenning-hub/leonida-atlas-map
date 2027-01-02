@@ -101,6 +101,8 @@ final class AtlasData: @unchecked Sendable {
     func group(_ slug: String) -> String { categoryBySlug[slug]?.group?.lowercased() ?? "places" }
     /// Does it count towards Hard 100%?
     func counts(_ slug: String) -> Bool { Checklist.counted.contains(group(slug)) }
+    /// Can it be ticked off as found? The same rule as on the web (canTick in web/answers.js).
+    func canTick(_ slug: String) -> Bool { counts(slug) || Checklist.extra.contains(slug) }
     /// How many of each kind there are, and how many are found, among these refs or everywhere.
     func tally(_ refs: Set<String>?, found: Set<String>) -> [String: (found: Int, total: Int)] {
         itemsByCat.mapValues { its in its.reduce(into: (0, 0)) { n, i in if refs?.contains(i.ref) ?? true { n.1 += 1; if found.contains(i.ref) { n.0 += 1 } } } }

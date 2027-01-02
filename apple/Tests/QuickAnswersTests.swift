@@ -85,7 +85,7 @@ final class QuickAnswersTests: XCTestCase {
         var out = ["100%": String(format: "%.1f%%, %d of %d", o.percent, o.done, h.lines.count)]
         for area in [""] + data.districtNames {
             let t = data.tally(area.isEmpty ? nil : data.refs(inArea: area), found: found), all = h.hardTotals(p, places: data.overall(t), everywhere: area.isEmpty), at = area.isEmpty ? "Everywhere" : area
-            for (c, n) in t where n.total > 0 && c != "landmark" { out["\(at) · \(c)"] = data.counts(c) ? "\(n.found)/\(n.total)" : "\(n.total)" }
+            for (c, n) in t where n.total > 0 && c != "landmark" { out["\(at) · \(c)"] = data.canTick(c) ? "\(n.found)/\(n.total)" : "\(n.total)" }
             out["\(at) · Hard 100%"] = "\(all.found) of \(all.total)"
         }
         for c in [0] + m.chapters {
@@ -94,6 +94,22 @@ final class QuickAnswersTests: XCTestCase {
         }
         out["Collections"] = "\(m.sets.count)"
         return out
+    }
+
+    /// Everything on the Collect page can be ticked off. Easter eggs are no part of any 100%, so ticking them moves their own count alone.
+    func testEverythingToCollectCanBeTicked() throws {
+        func file(_ n: String) throws -> URL { try XCTUnwrap(Self.bundle.url(forResource: n, withExtension: "json")) }
+        let data = try AtlasData.load(openURL: file("locations"), roadworksURL: file("roadworks")), h = try JSONDecoder().decode(Hundred.self, from: Data(contentsOf: file("checklist")))
+        for c in data.itemsByCat.keys where data.counts(c) || Checklist.collect.contains(c) { XCTAssertTrue(data.canTick(c), "\(c) shows a count with nothing to tick") }
+        XCTAssertFalse(data.canTick("transport:bus-stop")); XCTAssertFalse(data.counts("easteregg"))
+        let eggs = Set(try XCTUnwrap(data.itemsByCat["easteregg"]).map(\.ref)), some = Set(try XCTUnwrap(data.itemsByCat["flamingo"]).prefix(3).map(\.ref))
+        func sums(_ found: Set<String>) -> [Double] {
+            let p = Hundred.Progress(data: data, found: found), o = h.official(p), all = h.hardTotals(p, places: data.overall(data.tally(nil, found: found)), everywhere: true)
+            return [o.percent, Double(o.done), Double(all.found), Double(all.total)]
+        }
+        XCTAssertEqual(sums(some), sums(some.union(eggs)))
+        let n = try XCTUnwrap(data.tally(nil, found: some.union(eggs))["easteregg"])
+        XCTAssertEqual(n.found, eggs.count); XCTAssertEqual(n.total, eggs.count)
     }
 
     // MARK: the answer as it's shown

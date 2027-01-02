@@ -68,12 +68,12 @@ function faults(q, r) {
 
 /* ---------- the numbers in the panel, as "Key Lento · flamingo": "2/9" ---------- */
 function numbers() {
-  const out = {}, got = ls => ls.filter(l => FOUND.includes(l.ref)).length, sum = (ls, f) => ls.reduce((n, x) => n + f(x), 0), all = [...LOC.values()].filter(l => l.cat !== "landmark"), counted = l => /^(Collectibles|Activities|Crime)$/.test(GROUP[l.cat.replace("bank-atm", "bank")]);
+  const out = {}, got = ls => ls.filter(l => FOUND.includes(l.ref)).length, sum = (ls, f) => ls.reduce((n, x) => n + f(x), 0), all = [...LOC.values()].filter(l => l.cat !== "landmark"), counted = l => /^(Collectibles|Activities|Crime)$/.test(GROUP[l.cat.replace("bank-atm", "bank")]), ticks = l => counted(l) || l.cat === "easteregg"; // easter eggs are ticked off too, but are no part of any 100%
   const value = l => Math.max(COUNTS[l.id]?.v || 0, l.auto ? got(all.filter(p => l.auto.includes(p.cat) && !(l.skip || []).some(k => p.name.includes(k)))) : 0), listed = CK.lists.flatMap(l => l.groups.flatMap(g => g.items));
   out["100%"] = `${(100 * sum(CK.lines, l => Math.min(1, value(l) / l.target)) / CK.lines.length).toFixed(1)}%, ${CK.lines.filter(l => value(l) >= l.target).length} of ${CK.lines.length}`;
   for (const a of ["", ...new Set(L.sections.flatMap(s => [s.name, s.municipality]).filter(Boolean))]) {
     const here = a ? all.filter(l => inArea(l, a)) : all, at = a || "Everywhere", by = Map.groupBy(here, l => l.cat.replace("bank-atm", "bank")), sure = here.filter(counted);
-    for (const [c, ls] of by) out[`${at} · ${c}`] = counted(ls[0]) ? `${got(ls)}/${ls.length}` : `${ls.length}`;
+    for (const [c, ls] of by) out[`${at} · ${c}`] = ticks(ls[0]) ? `${got(ls)}/${ls.length}` : `${ls.length}`;
     out[`${at} · Hard 100%`] = `${got(sure) + got(listed) + sum(CK.lines, l => Math.floor((l.hard || 0) * Math.min(1, value(l) / (l.total || l.target))))} of ${sure.length + listed.length + sum(CK.lines, l => l.hard || 0)}`;
   }
   const M = json("data/missables.json"), fits = (m, c) => !c || (m.chapter ? m.chapter === c : (m.from || 1) <= c);
@@ -103,7 +103,7 @@ const PANEL = `(() => { // the same numbers, read off the web app's panel
 // Collect, in the web app's 100% tab: the Apple app's kinds in its order, each with what's found of how many, everywhere and in one area; its lists tick the same saved places as the rest of the app, and the keyboard gets there and back
 const KINDS = [...readFileSync(join(ROOT, "apple/Sources/Data/Models.swift"), "utf8").match(/static let collect = \[([^\]]+)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]).filter(c => pick(c).length);
 const tiles = (area = "", more = []) => KINDS.map(c => { const ls = [...LOC.values()].filter(l => l.cat === c && (!area || inArea(l, area))); return `${L.categories.find(x => x.slug === c).name} ${ls.filter(l => FOUND.includes(l.ref) || more.includes(l.ref)).length.toLocaleString("en")} of ${ls.length.toLocaleString("en")}`; });
-const COLLECT = `(() => {
+const COLLECT = `(async () => {
   const bad = [], $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], area = $("[data-area]"), go = a => { area.value = a; area.onchange({target: area}); }, saved = () => localStorage.getItem("found"), before = saved();
   const same = (when, want) => { const got = $$(".ctile").map(b => b.innerText.replace(/\\s+/g, " ").trim()); if (got.length !== want.length) bad.push("Collect " + when + ": " + got.length + " tiles, should be " + want.length); want.forEach((w, i) => { if (got[i] !== w) bad.push("Collect " + when + ": tile " + (i + 1) + " says “" + got[i] + "”, should be “" + w + "”"); }); };
   const need = (ok, what) => { if (!ok) bad.push("Collect: " + what); }, key = k => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true}));
@@ -115,6 +115,13 @@ const COLLECT = `(() => {
   const box = $('#flist [data-ref="${pick("card")[0].ref}"] .fd'); box.click(); need(JSON.parse(saved()).length === ${FOUND.length + 1}, "a tick isn't saved beside the others");
   $("#flist .back").click(); need(document.activeElement === t, "Back doesn't return to the tile"); same("after a tick", ${JSON.stringify(tiles("", [pick("card")[0].ref]))});
   t.click(); $('#flist [data-ref="${pick("card")[0].ref}"] .fd').click(); need(saved() === before, "taking the tick off changes the other ticks"); $('[data-tab="progress"]').click();
+  // whatever has a tile has a tick, in its list and on its card; an easter egg's moves its own count and no 100%
+  for (const b of $$(".ctile")) { b.click(); need($$("#flist .it").length && $$("#flist .it").every(i => i.querySelector(".fd")), b.dataset.slug + " has nothing to tick in its list"); $("#flist .back").click(); }
+  const egg = "${pick("easteregg")[0].ref}", card = () => $('.pop [data-found="' + egg + '"]'), hundreds = () => { const r = [0, 1].map(h => { $('[data-hard="' + h + '"]').click(); return $("#overall").innerText; }).join(" / "); $('[data-hard="2"]').click(); return r; }, was = hundreds();
+  atlas.draw({title: "Egg", refs: [egg]}); for (let i = 0; i < 50 && !card(); i++) await new Promise(r => setTimeout(r, 100));
+  need(card()?.textContent === "Mark Found", "an easter egg's card has no tick"); card()?.click(); need(JSON.parse(saved()).includes(egg) && card()?.textContent === "Found ✓", "an easter egg's tick isn't saved");
+  same("after an easter egg", ${JSON.stringify(tiles("", [pick("easteregg")[0].ref]))}); need(hundreds() === was, "an easter egg changes a 100% figure");
+  card()?.click(); need(saved() === before, "an easter egg's tick doesn't come off"); atlas.draw({});
   $('[data-hard="0"]').click(); need($("#overall").checkVisibility() && !$("#collect").checkVisibility(), "Official 100% doesn't come back");
   return bad; })()`;
 // what the data says of itself: every place stands in the district it names, and there are as many of each kind as it says

@@ -67,4 +67,4 @@ TEST_RUNNER_ANSWERS=/tmp/answers.json xcodebuild test …          # the tests s
 node ../tools/check_answers.mjs -a /tmp/answers.json
 ```
 
-Both runs also compare every number in the panel with the data: each kind of place in each area, both sorts of 100%, and the missables and tips of each chapter. What's in an area, and what counts, has one rule in each app: `inDistrict` and `isCounted` in `../web/answers.js`, `within` and `counts` in `Sources/Data/AtlasData.swift`.
+Both runs also compare every number in the panel with the data: each kind of place in each area, both sorts of 100%, and the missables and tips of each chapter. What's in an area, what counts, and what can be ticked off, has one rule in each app: `inDistrict`, `isCounted` and `canTick` in `../web/answers.js`, `within`, `counts` and `canTick` in `Sources/Data/AtlasData.swift`.

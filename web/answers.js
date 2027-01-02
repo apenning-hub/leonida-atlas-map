@@ -24,6 +24,7 @@ export function load({places, works, missables, checklist}, host) {
 }
 const COUNTED = new Set(["Collectibles", "Activities", "Crime"]); // the groups that make up Hard 100%
 export const groupOf = slug => CAT.get(slug)?.group || "Places", isCounted = slug => COUNTED.has(groupOf(slug)); // the data says which group a kind is in; only the landmarks have no kind
+export const canTick = slug => isCounted(slug) || slug === "easteregg"; // what can be ticked off as found: all that, and the easter eggs, which no 100% counts
 export const inChapter = (x, c) => !c || (x.chapter ?? c) === c && (x.from || 1) <= c; // what a chapter's list may show: its own, and what belongs to none, unless that only turns up later
 const AREAS = new Set(); // everything the borders are called: districts, cities, counties
 const KEYS = "Leonida Keys"; // the island chain in the south: everyone calls it that, but no border on the map does

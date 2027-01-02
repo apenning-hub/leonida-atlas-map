@@ -234,7 +234,7 @@ struct Callout: View {
                 if !item.real.isEmpty { Text("Based on \(item.real)").font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
                 FindIt(atlas: atlas, item: item).padding(.vertical, 6)
                 ButtonRow {
-                    if atlas.data?.counts(item.cat) == true {
+                    if atlas.data?.canTick(item.cat) == true {
                         let on = atlas.found.contains(item.ref)
                         Button { withAnimation(.snappy) { atlas.setFound(item, !on) }; if !on { burst += 1 } } label: {
                             Label(on ? "Found" : "Mark Found", systemImage: on ? "checkmark.circle.fill" : "circle").contentTransition(.symbolEffect(.replace))

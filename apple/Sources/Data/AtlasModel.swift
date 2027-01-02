@@ -458,7 +458,7 @@ final class AtlasModel {
         recount()
         if hideFound { rebuild() }
         if on, refs.count == 1 {
-            let whole = counts.first { c in c.value.total > 1 && c.value.found == c.value.total && (was[c.key]?.found ?? 0) < c.value.total && data?.counts(c.key) == true }
+            let whole = counts.first { c in c.value.total > 1 && c.value.found == c.value.total && (was[c.key]?.found ?? 0) < c.value.total && data?.canTick(c.key) == true }
             if let w = whole, let c = data?.categoryBySlug[w.key] { pass("all found", c.name); cal.say(.complete, after: Self.banner) }
         }
     }

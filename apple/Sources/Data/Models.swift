@@ -157,6 +157,8 @@ struct Missables: Codable, Sendable {
 enum Checklist {
     static let groups = ["collectibles", "activities", "crime", "places", "other"]
     static let counted: Set<String> = ["collectibles", "activities", "crime"]
+    /// Ticked off like the rest, but no part of any 100%.
+    static let extra: Set<String> = ["easteregg"]
     /// The Collect tab, in order.
     static let collect = ["card", "flamingo", "underwater", "kenton", "doubloon", "waink", "magazine", "meteorite", "watch", "package", "streetart", "mural", "playlist", "bookswap", "bottle", "carpart", "noflusher", "treasure", "scoop", "loot", "clothing",
                           "hoop", "stunt", "bridge", "knife", "basejump", "drone", "meditation", "safe", "portal", "easteregg"]

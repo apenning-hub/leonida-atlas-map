@@ -1,8 +1,8 @@
 // Leonida Atlas: an unofficial fan map with chat, search and filters. Vector map drawn on the GPU with MapLibre GL.
 // Engines: quick (rules, offline), claude and openai (your own key, called from the browser), device (WebLLM, opt-in download).
 // what the data and the quick answers' rules (web/answers.js) share, filled in once they have arrived: the map doesn't wait for them
-let CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick;
-const SHARED = m => ({CAT, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick} = m);
+let CAT, canTick, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick;
+const SHARED = m => ({CAT, canTick, CK, D, LOC, MS, MSBY, SEC, book, dkey, fmtLine, groupOf, inChapter, inDistrict, isCounted, keyOf, matchCategory, matchDistrict, missionName, norm, quick} = m);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const store = {get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch { return false; } }};
@@ -341,7 +341,7 @@ const T = {
   show_on_map(a) { return draw(a); },
   progress({category, district}) {
     const rows = new Map();
-    for (const l of LOC.values()) { const c = l.cat || "landmarks"; if (!isCounted(c) || (category && c !== category) || (district && !inDistrict(l, district))) continue;
+    for (const l of LOC.values()) { const c = l.cat || "landmarks"; if (!(category ? c === category && canTick(c) : isCounted(c)) || (district && !inDistrict(l, district))) continue;
       const r = rows.get(c) || rows.set(c, {slug: c, name: CAT.get(c)?.name, found: 0, total: 0}).get(c); r.total++; if (FOUND.has(l.ref)) r.found++; }
     const list = [...rows.values()]; const t = list.reduce((a, r) => a + r.total, 0), f = list.reduce((a, r) => a + r.found, 0);
     return {found: f, total: t, percent: t ? +(100 * f / t).toFixed(1) : 0, categories: list.sort((a, b) => (b.total - b.found) - (a.total - a.found))};
@@ -398,7 +398,7 @@ function popupFor(items) {
   const l = items[0];
   if (items.length === 1) {
     const where = [l.district, l.area !== l.district ? l.area : ""].filter(Boolean).join(", ");
-    return `<div class="pop">${PICS?.[l.ref] ? `<img class="popic" src="${picUrl(PICS[l.ref])}" alt="">` : ""}<h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${isCounted(l.cat || "landmarks") ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
+    return `<div class="pop">${PICS?.[l.ref] ? `<img class="popic" src="${picUrl(PICS[l.ref])}" alt="">` : ""}<h3>${esc(l.name)}</h3><p class="where">${esc(catName(l))}${where ? " · " + esc(where) : ""}${l.precision === "district" ? " · approximate spot" : ""}${l.community ? " · reported by players" : ""}</p>${l.desc ? `<p>${esc(l.desc)}</p>` : ""}${l.real ? `<p class="where">Based on ${esc(l.real)}</p>` : ""}${l.sources?.length ? `<div class="src">${msrc(l.sources)}</div>` : ""}<div class="pacts">${canTick(l.cat || "landmarks") ? `<button class="found${FOUND.has(l.ref) ? " on" : ""}" type="button" data-found="${esc(l.ref)}" aria-pressed="${FOUND.has(l.ref)}">${FOUND.has(l.ref) ? "Found ✓" : "Mark Found"}</button>` : ""}${engine === "quick" ? "" : `<button class="ask" type="button" data-ask="Tell me about ${esc(l.name)}${l.district ? " in " + esc(l.district) : ""}">Ask About This</button>`}</div></div>`; // Quick Answers would only repeat the card
   }
   return `<div class="pop"><h3>${items.length} ${esc(catName(l))}</h3><p class="where">${esc(l.district)} · approximate spots</p><ol>${items.map(i => `<li>${esc(i.name)}</li>`).join("")}</ol></div>`;
 }
@@ -484,7 +484,7 @@ const allDone = () => !!D && official().done === CK.lines.length;
 function cheer(was, fresh = []) {
   if (!D) return; if (!was && allDone()) return fun.passed("100%", "The game’s whole list");
   const now = new Set(fresh), left = new Set(); for (const l of LOC.values()) if (!FOUND.has(l.ref)) left.add(l.cat);
-  const cat = [...new Set(fresh.map(r => LOC.get(r)?.cat))].find(c => c && isCounted(c) && !left.has(c)); if (cat) return fun.passed("all found", CAT.get(cat).name, cat);
+  const cat = [...new Set(fresh.map(r => LOC.get(r)?.cat))].find(c => c && canTick(c) && !left.has(c)); if (cat) return fun.passed("all found", CAT.get(cat).name, cat);
   const all = L => L.groups.flatMap(g => g.items.map(i => i.ref)), L = CK.lists.find(L => all(L).some(r => now.has(r)) && all(L).every(r => FOUND.has(r))); if (L) return fun.passed("all done", L.name);
   if (MS && fresh.some(r => r.startsWith("m:")) && MS.missables.every(m => FOUND.has("m:" + m.id))) fun.passed("all done", "Missables");
 }
@@ -537,7 +537,7 @@ function renderFilterCounts() {
     if (isCounted(c)) { tot++; if (done) got++; } }
   countCache = F.hideFound ? new Map([...n].map(([c, k]) => [c, k - (f.get(c) || 0)])) : n;
   renderHundred(got, tot); renderCollect(n, f);
-  document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = isCounted(s);
+  document.querySelectorAll(".frow").forEach(r => { const s = r.dataset.slug, k = n.get(s) || 0, d = f.get(s) || 0, track = canTick(s);
     r.querySelector(".acc").textContent = track ? `${d.toLocaleString()}/${k.toLocaleString()}` : k.toLocaleString();
     r.classList.toggle("zero", !k); r.classList.toggle("nohere", !!F.district && !k && !F.cats.has(s)); r.classList.toggle("done", track && k > 0 && d === k);
     const mb = r.querySelector(".minibar i"); if (mb) mb.style.setProperty("--p", `${pct(d, k)}%`);
@@ -653,7 +653,7 @@ function buildFilterPanel() {
 function headOnTop() { const F = $("#flist"), s = document.createElement("div"); s.className = "scroll"; s.append(...[...F.childNodes].filter(n => !n.classList?.contains("lhead"))); F.append(s); }
 let listSlug = null;
 function renderList(slug) {
-  listSlug = slug; const c = CAT.get(slug) || {name: "Landmarks and named places"}, track = isCounted(slug);
+  listSlug = slug; const c = CAT.get(slug) || {name: "Landmarks and named places"}, track = canTick(slug);
   const items = [...LOC.values()].filter(l => (l.cat || "landmarks") === slug && (!F.district || inDistrict(l, F.district)))
     .sort((a, b) => (a.district || "~").localeCompare(b.district || "~") || a.name.localeCompare(b.name, undefined, {numeric: true}));
   const done = items.filter(l => FOUND.has(l.ref)).length;

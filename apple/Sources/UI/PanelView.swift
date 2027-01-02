@@ -398,7 +398,7 @@ struct CategoryList: View {
         let items = atlas.items(in: category.slug)
         let groups = Dictionary(grouping: items) { category.slug == "kenton" ? $0.name.split(separator: "(").last.map { $0.replacingOccurrences(of: ")", with: "") } ?? "" : $0.district.isEmpty ? "Elsewhere" : $0.district }
             .map { ($0.key, $0.value.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }.sorted { $0.0 < $1.0 }
-        let ticks = atlas.data?.counts(category.slug) ?? false
+        let ticks = atlas.data?.canTick(category.slug) ?? false
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 BlipView(slug: category.slug, size: 34)
